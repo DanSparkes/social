@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexopia - Your Network</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            nex: {
+              primary: '#3b82f6',
+              secondary: '#06b6d4',
+              accent: '#0ea5e9',
+              dark: '#0f172a',
+              card: '#1e293b',
+              muted: '#64748b',
+              surface: '#334155'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .gradient-text { background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 50%, #0ea5e9 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .glass { background: rgba(30, 41, 59, 0.8); backdrop-filter: blur(12px); }
+    .hover-lift { transition: transform 0.2s, box-shadow 0.2s; }
+    .hover-lift:hover { transform: translateY(-2px); box-shadow: 0 10px 40px rgba(59, 130, 246, 0.2); }
+    .avatar-ring { box-shadow: 0 0 0 2px #3b82f6, 0 0 0 4px rgba(59, 130, 246, 0.3); }
+    .btn-primary { background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 100%); }
+    .btn-primary:hover { box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4); }
+    .connection-line {
+      stroke: rgba(59, 130, 246, 0.3);
+      stroke-width: 1;
+    }
+  </style>
+</head>
+<body class="bg-nex-dark text-slate-100 min-h-screen">
+  
+  <!-- Navigation -->
+  <nav class="glass sticky top-0 z-50 border-b border-slate-700/50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex justify-between h-16 items-center">
+        <a href="index.html" class="flex items-center space-x-2">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-nex-primary to-nex-secondary flex items-center justify-center">
+            <span class="text-white font-bold text-lg">N</span>
+          </div>
+          <span class="text-xl font-bold gradient-text">Nexopia</span>
+        </a>
+        
+        <div class="hidden md:flex items-center space-x-8">
+          <a href="discover.html" class="text-slate-300 hover:text-white transition">Discover</a>
+          <a href="forums.html" class="text-slate-300 hover:text-white transition">Forums</a>
+          <a href="profile.html" class="text-slate-300 hover:text-white transition">Your Space</a>
+          <a href="network.html" class="text-white font-medium">Network</a>
+        </div>
+        
+        <div class="flex items-center space-x-4">
+          <a href="index.html" class="w-10 h-10 rounded-full bg-gradient-to-r from-nex-primary to-nex-accent avatar-ring cursor-pointer"></a>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Header -->
+  <section class="py-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-2xl mx-auto">
+        <h1 class="text-4xl font-bold mb-4">Your Network</h1>
+        <p class="text-slate-400 mb-8">
+          247 connections across 5 relationship depths. 
+          Relationships evolve naturally based on interaction, not just connections.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
+    
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-12">
+      <div class="glass rounded-2xl p-6 text-center">
+        <div class="w-3 h-3 rounded-full bg-nex-accent mx-auto mb-3"></div>
+        <p class="text-3xl font-bold">12</p>
+        <p class="text-sm text-slate-400 mt-1">Close</p>
+      </div>
+      <div class="glass rounded-2xl p-6 text-center">
+        <div class="w-3 h-3 rounded-full bg-nex-primary mx-auto mb-3"></div>
+        <p class="text-3xl font-bold">28</p>
+        <p class="text-sm text-slate-400 mt-1">Trusted</p>
+      </div>
+      <div class="glass rounded-2xl p-6 text-center">
+        <div class="w-3 h-3 rounded-full bg-nex-secondary mx-auto mb-3"></div>
+        <p class="text-3xl font-bold">47</p>
+        <p class="text-sm text-slate-400 mt-1">Frequent</p>
+      </div>
+      <div class="glass rounded-2xl p-6 text-center">
+        <div class="w-3 h-3 rounded-full bg-slate-500 mx-auto mb-3"></div>
+        <p class="text-3xl font-bold">89</p>
+        <p class="text-sm text-slate-400 mt-1">Mutual</p>
+      </div>
+      <div class="glass rounded-2xl p-6 text-center">
+        <div class="w-3 h-3 rounded-full bg-slate-600 mx-auto mb-3"></div>
+        <p class="text-3xl font-bold">71</p>
+        <p class="text-sm text-slate-400 mt-1">Known</p>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      
+      <!-- Network Visualization -->
+      <div class="lg:col-span-2 space-y-6">
+        <!-- Filter -->
+        <div class="glass rounded-2xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex space-x-2">
+              <button onclick="filterNetwork('all')" id="filter-all" class="px-4 py-2 rounded-full bg-nex-primary text-white text-sm font-medium transition">All</button>
+              <button onclick="filterNetwork('close')" id="filter-close" class="px-4 py-2 rounded-full text-slate-400 hover:text-white text-sm font-medium transition">Close</button>
+              <button onclick="filterNetwork('trusted')" id="filter-trusted" class="px-4 py-2 rounded-full text-slate-400 hover:text-white text-sm font-medium transition">Trusted</button>
+              <button onclick="filterNetwork('frequent')" id="filter-frequent" class="px-4 py-2 rounded-full text-slate-400 hover:text-white text-sm font-medium transition">Frequent</button>
+            </div>
+            <div class="flex space-x-2">
+              <button onclick="toggleView('grid')" id="view-grid" class="p-2 rounded-lg bg-nex-primary/20 text-nex-primary">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+              </button>
+              <button onclick="toggleView('list')" id="view-list" class="p-2 rounded-lg text-slate-400 hover:bg-slate-700/50">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Network Grid -->
+        <div id="network-grid" class="grid grid-cols-2 md:grid-cols-3 gap-4">
+          <!-- Close Nodes -->
+          <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="close">
+            <div class="flex items-center space-x-3 mb-3">
+              <div class="w-12 h-12 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"></div>
+              <div>
+                <h4 class="font-semibold">Jordan Lee</h4>
+                <p class="text-xs text-nex-accent">Close</p>
+              </div>
+            </div>
+            <p class="text-sm text-slate-400 mb-3">@jordanl</p>
+            <div class="flex space-x-2">
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Tech</span>
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Design</span>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-700 flex justify-between">
+              <span class="text-xs text-slate-500">12 mutual</span>
+              <button onclick="openMessage('jordanl')" class="text-nex-primary text-xs hover:underline">Message</button>
+            </div>
+          </div>
+          
+          <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="close">
+            <div class="flex items-center space-x-3 mb-3">
+              <div class="w-12 h-12 rounded-full bg-gradient-to-r from-cyan-500 to-sky-500"></div>
+              <div>
+                <h4 class="font-semibold">Sam Torres</h4>
+                <p class="text-xs text-nex-accent">Close</p>
+              </div>
+            </div>
+            <p class="text-sm text-slate-400 mb-3">@sam_t</p>
+            <div class="flex space-x-2">
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Writing</span>
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Art</span>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-700 flex justify-between">
+              <span class="text-xs text-slate-500">8 mutual</span>
+              <button onclick="openMessage('sam_t')" class="text-nex-primary text-xs hover:underline">Message</button>
+            </div>
+          </div>
+          
+          <!-- Trusted Nodes -->
+          <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="trusted">
+            <div class="flex items-center space-x-3 mb-3">
+              <div class="w-12 h-12 rounded-full bg-gradient-to-r from-sky-500 to-blue-500"></div>
+              <div>
+                <h4 class="font-semibold">Maya Patel</h4>
+                <p class="text-xs text-nex-primary">Trusted</p>
+              </div>
+            </div>
+            <p class="text-sm text-slate-400 mb-3">@maya_writes</p>
+            <div class="flex space-x-2">
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Writing</span>
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Science</span>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-700 flex justify-between">
+              <span class="text-xs text-slate-500">5 mutual</span>
+              <button onclick="openMessage('maya_writes')" class="text-nex-primary text-xs hover:underline">Message</button>
+            </div>
+          </div>
+          
+          <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="trusted">
+            <div class="flex items-center space-x-3 mb-3">
+              <div class="w-12 h-12 rounded-full bg-gradient-to-r from-blue-600 to-sky-600"></div>
+              <div>
+                <h4 class="font-semibold">Riley Chen</h4>
+                <p class="text-xs text-nex-primary">Trusted</p>
+              </div>
+            </div>
+            <p class="text-sm text-slate-400 mb-3">@rileyc</p>
+            <div class="flex space-x-2">
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Music</span>
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Tech</span>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-700 flex justify-between">
+              <span class="text-xs text-slate-500">3 mutual</span>
+              <button onclick="openMessage('rileyc')" class="text-nex-primary text-xs hover:underline">Message</button>
+            </div>
+          </div>
+          
+          <!-- Frequent Nodes -->
+          <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="frequent">
+            <div class="flex items-center space-x-3 mb-3">
+              <div class="w-12 h-12 rounded-full bg-gradient-to-r from-sky-600 to-cyan-600"></div>
+              <div>
+                <h4 class="font-semibold">Taylor Kim</h4>
+                <p class="text-xs text-nex-secondary">Frequent</p>
+              </div>
+            </div>
+            <p class="text-sm text-slate-400 mb-3">@tayk</p>
+            <div class="flex space-x-2">
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Art</span>
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Gaming</span>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-700 flex justify-between">
+              <span class="text-xs text-slate-500">2 mutual</span>
+              <button onclick="openMessage('tayk')" class="text-nex-primary text-xs hover:underline">Message</button>
+            </div>
+          </div>
+          
+          <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="frequent">
+            <div class="flex items-center space-x-3 mb-3">
+              <div class="w-12 h-12 rounded-full bg-gradient-to-r from-cyan-600 to-blue-600"></div>
+              <div>
+                <h4 class="font-semibold">Avery Singh</h4>
+                <p class="text-xs text-nex-secondary">Frequent</p>
+              </div>
+            </div>
+            <p class="text-sm text-slate-400 mb-3">@avery_s</p>
+            <div class="flex space-x-2">
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Science</span>
+              <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-300">Tech</span>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-700 flex justify-between">
+              <span class="text-xs text-slate-500">1 mutual</span>
+              <button onclick="openMessage('avery_s')" class="text-nex-primary text-xs hover:underline">Message</button>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Load More -->
+        <div class="text-center">
+          <button onclick="loadMore()" class="px-8 py-3 border border-slate-600 rounded-full text-slate-300 hover:bg-slate-800 transition hover-lift">
+            Load More Connections
+          </button>
+        </div>
+      </div>
+      
+      <!-- Sidebar -->
+      <div class="lg:col-span-1 space-y-6">
+        <!-- Network Growth -->
+        <div class="glass rounded-2xl p-6">
+          <h3 class="font-bold text-lg mb-4">Network Growth</h3>
+          <div class="space-y-4">
+            <div>
+              <div class="flex justify-between text-sm mb-1">
+                <span class="text-slate-400">This Week</span>
+                <span class="text-nex-primary">+12</span>
+              </div>
+              <div class="h-2 bg-slate-700 rounded-full">
+                <div class="h-full w-3/4 bg-nex-primary rounded-full"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-sm mb-1">
+                <span class="text-slate-400">This Month</span>
+                <span class="text-nex-secondary">+47</span>
+              </div>
+              <div class="h-2 bg-slate-700 rounded-full">
+                <div class="h-full w-1/2 bg-nex-secondary rounded-full"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Relationship Info -->
+        <div class="glass rounded-2xl p-6">
+          <h3 class="font-bold text-lg mb-4">How It Works</h3>
+          <div class="space-y-4 text-sm">
+            <div class="flex items-start space-x-3">
+              <div class="w-2 h-2 rounded-full bg-nex-accent mt-1.5 flex-shrink-0"></div>
+              <div>
+                <p class="font-medium text-slate-200">Close</p>
+                <p class="text-slate-400">Frequent deep interactions over time</p>
+              </div>
+            </div>
+            <div class="flex items-start space-x-3">
+              <div class="w-2 h-2 rounded-full bg-nex-primary mt-1.5 flex-shrink-0"></div>
+              <div>
+                <p class="font-medium text-slate-200">Trusted</p>
+                <p class="text-slate-400">Verified mutual respect and engagement</p>
+              </div>
+            </div>
+            <div class="flex items-start space-x-3">
+              <div class="w-2 h-2 rounded-full bg-nex-secondary mt-1.5 flex-shrink-0"></div>
+              <div>
+                <p class="font-medium text-slate-200">Frequent</p>
+                <p class="text-slate-400">Regular interactions and replies</p>
+              </div>
+            </div>
+            <div class="flex items-start space-x-3">
+              <div class="w-2 h-2 rounded-full bg-slate-500 mt-1.5 flex-shrink-0"></div>
+              <div>
+                <p class="font-medium text-slate-200">Mutual</p>
+                <p class="text-slate-400">Connected but limited interaction</p>
+              </div>
+            </div>
+            <div class="flex items-start space-x-3">
+              <div class="w-2 h-2 rounded-full bg-slate-600 mt-1.5 flex-shrink-0"></div>
+              <div>
+                <p class="font-medium text-slate-200">Known</p>
+                <p class="text-slate-400">Aware of each other, minimal contact</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Discover More -->
+        <div class="glass rounded-2xl p-6">
+          <h3 class="font-bold text-lg mb-4">Discover More</h3>
+          <div class="space-y-3">
+            <button class="w-full py-3 px-4 rounded-xl bg-nex-primary/20 text-nex-primary hover:bg-nex-primary/30 transition text-left flex items-center space-x-2">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+              <span>Find People</span>
+            </button>
+            <button class="w-full py-3 px-4 rounded-xl hover:bg-slate-700/50 transition text-left flex items-center space-x-2 text-slate-300">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+              <span>Import Contacts</span>
+            </button>
+            <button class="w-full py-3 px-4 rounded-xl hover:bg-slate-700/50 transition text-left flex items-center space-x-2 text-slate-300">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"></path></svg>
+              <span>Invite Friends</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function filterNetwork(type) {
+      // Update buttons
+      ['all', 'close', 'trusted', 'frequent'].forEach(t => {
+        const btn = document.getElementById(`filter-${t}`);
+        if (t === type) {
+          btn.className = 'px-4 py-2 rounded-full bg-nex-primary text-white text-sm font-medium transition';
+        } else {
+          btn.className = 'px-4 py-2 rounded-full text-slate-400 hover:text-white text-sm font-medium transition';
+        }
+      });
+      
+      // Filter items
+      const items = document.querySelectorAll('.network-item');
+      items.forEach(item => {
+        if (type === 'all' || item.dataset.relationship === type) {
+          item.style.display = 'block';
+        } else {
+          item.style.display = 'none';
+        }
+      });
+    }
+    
+    function toggleView(view) {
+      const gridBtn = document.getElementById('view-grid');
+      const listBtn = document.getElementById('view-list');
+      
+      if (view === 'grid') {
+        gridBtn.className = 'p-2 rounded-lg bg-nex-primary/20 text-nex-primary';
+        listBtn.className = 'p-2 rounded-lg text-slate-400 hover:bg-slate-700/50';
+      } else {
+        listBtn.className = 'p-2 rounded-lg bg-nex-primary/20 text-nex-primary';
+        gridBtn.className = 'p-2 rounded-lg text-slate-400 hover:bg-slate-700/50';
+      }
+    }
+    
+    function openMessage(username) {
+      showToast(`Opening message to @${username}`);
+    }
+    
+    function loadMore() {
+      showToast('Loading more connections...');
+    }
+    
+    function showToast(message) {
+      const toast = document.createElement('div');
+      toast.className = 'fixed bottom-4 right-4 glass px-6 py-3 rounded-xl shadow-2xl z-50';
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+  </script>
+</body>
+</html>

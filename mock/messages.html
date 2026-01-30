@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexopia - Messages</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            nex: {
+              primary: '#3b82f6',
+              secondary: '#06b6d4',
+              accent: '#0ea5e9',
+              dark: '#0f172a',
+              card: '#1e293b',
+              muted: '#64748b',
+              surface: '#334155'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .gradient-text { background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 50%, #0ea5e9 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .glass { background: rgba(30, 41, 59, 0.8); backdrop-filter: blur(12px); }
+    .hover-lift { transition: transform 0.2s, box-shadow 0.2s; }
+    .hover-lift:hover { transform: translateY(-2px); box-shadow: 0 10px 40px rgba(59, 130, 246, 0.2); }
+    .avatar-ring { box-shadow: 0 0 0 2px #3b82f6, 0 0 0 4px rgba(59, 130, 246, 0.3); }
+    .btn-primary { background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 100%); }
+    .btn-primary:hover { box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4); }
+    .message-bubble-sent { background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 100%); }
+    .message-bubble-received { background: rgba(51, 65, 85, 0.8); }
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-nex-dark text-slate-100 min-h-screen">
+  
+  <!-- Navigation -->
+  <nav class="glass sticky top-0 z-50 border-b border-slate-700/50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex justify-between h-16 items-center">
+        <a href="index.html" class="flex items-center space-x-2">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-nex-primary to-nex-secondary flex items-center justify-center">
+            <span class="text-white font-bold text-lg">N</span>
+          </div>
+          <span class="text-xl font-bold gradient-text">Nexopia</span>
+        </a>
+        
+        <div class="hidden md:flex items-center space-x-8">
+          <a href="discover.html" class="text-slate-300 hover:text-white transition">Discover</a>
+          <a href="forums.html" class="text-slate-300 hover:text-white transition">Forums</a>
+          <a href="profile.html" class="text-slate-300 hover:text-white transition">Your Space</a>
+          <a href="network.html" class="text-slate-300 hover:text-white transition">Network</a>
+        </div>
+        
+        <div class="flex items-center space-x-4">
+          <a href="index.html" class="px-4 py-2 rounded-full text-slate-300 hover:bg-slate-800 transition text-sm">
+            Back to Feed
+          </a>
+          <a href="profile.html" class="w-10 h-10 rounded-full bg-gradient-to-r from-nex-primary to-nex-accent avatar-ring cursor-pointer"></a>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[calc(100vh-140px)]">
+      
+      <!-- Conversations List -->
+      <div class="lg:col-span-1 glass rounded-2xl overflow-hidden flex flex-col">
+        <!-- Header -->
+        <div class="p-4 border-b border-slate-700/50">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-xl font-bold">Messages</h2>
+            <button onclick="openNewMessage()" class="p-2 rounded-lg bg-nex-primary/20 text-nex-primary hover:bg-nex-primary/30 transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+            </button>
+          </div>
+          <div class="relative">
+            <input type="text" placeholder="Search conversations..." class="w-full bg-slate-800/50 rounded-lg pl-10 pr-4 py-2 text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none text-sm">
+            <svg class="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          </div>
+        </div>
+        
+        <!-- Conversation List -->
+        <div class="flex-1 overflow-y-auto scrollbar-hide">
+          <!-- Active Conversation -->
+          <div onclick="selectConversation('jordan')" class="conversation-item p-4 border-b border-slate-700/50 bg-nex-primary/10 cursor-pointer hover:bg-slate-700/30 transition">
+            <div class="flex items-start space-x-3">
+              <div class="relative">
+                <div class="w-12 h-12 rounded-full bg-gradient-to-r from-sky-500 to-blue-500"></div>
+                <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-green-500 rounded-full border-2 border-nex-card"></span>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-semibold text-white">Jordan Lee</h3>
+                  <span class="text-xs text-nex-primary">2m ago</span>
+                </div>
+                <p class="text-sm text-slate-300 truncate">That sounds awesome! I'd love to hear more about your AI experiments...</p>
+                <div class="flex items-center mt-1">
+                  <span class="w-2 h-2 bg-nex-primary rounded-full"></span>
+                  <span class="text-xs text-nex-primary ml-1">3 new</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Conversation 2 -->
+          <div onclick="selectConversation('maya')" class="conversation-item p-4 border-b border-slate-700/50 cursor-pointer hover:bg-slate-700/30 transition">
+            <div class="flex items-start space-x-3">
+              <div class="relative">
+                <div class="w-12 h-12 rounded-full bg-gradient-to-r from-cyan-500 to-sky-500"></div>
+                <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-green-500 rounded-full border-2 border-nex-card"></span>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-semibold">Maya Patel</h3>
+                  <span class="text-xs text-slate-500">1h ago</span>
+                </div>
+                <p class="text-sm text-slate-400 truncate">Thanks for the feedback on my design!</p>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Conversation 3 -->
+          <div onclick="selectConversation('sam')" class="conversation-item p-4 border-b border-slate-700/50 cursor-pointer hover:bg-slate-700/30 transition">
+            <div class="flex items-start space-x-3">
+              <div class="relative">
+                <div class="w-12 h-12 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"></div>
+                <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-slate-500 rounded-full border-2 border-nex-card"></span>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-semibold">Sam Torres</h3>
+                  <span class="text-xs text-slate-500">3h ago</span>
+                </div>
+                <p class="text-sm text-slate-400 truncate">Are you going to the tech meetup next week?</p>
+                <div class="flex items-center mt-1">
+                  <span class="w-2 h-2 bg-nex-primary rounded-full"></span>
+                  <span class="text-xs text-nex-primary ml-1">1 new</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Conversation 4 -->
+          <div onclick="selectConversation('riley')" class="conversation-item p-4 border-b border-slate-700/50 cursor-pointer hover:bg-slate-700/30 transition">
+            <div class="flex items-start space-x-3">
+              <div class="w-12 h-12 rounded-full bg-gradient-to-r from-blue-600 to-sky-600"></div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-semibold">Riley Chen</h3>
+                  <span class="text-xs text-slate-500">Yesterday</span>
+                </div>
+                <p class="text-sm text-slate-400 truncate">Let me know when you're free to jam!</p>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Conversation 5 -->
+          <div onclick="selectConversation('taylor')" class="conversation-item p-4 border-b border-slate-700/50 cursor-pointer hover:bg-slate-700/30 transition">
+            <div class="flex items-start space-x-3">
+              <div class="w-12 h-12 rounded-full bg-gradient-to-r from-sky-600 to-blue-600"></div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-semibold">Taylor Kim</h3>
+                  <span class="text-xs text-slate-500">2 days ago</span>
+                </div>
+                <p class="text-sm text-slate-400 truncate">Check out this portfolio I found!</p>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Conversation 6 -->
+          <div onclick="selectConversation('avery')" class="conversation-item p-4 cursor-pointer hover:bg-slate-700/30 transition">
+            <div class="flex items-start space-x-3">
+              <div class="w-12 h-12 rounded-full bg-gradient-to-r from-cyan-600 to-blue-600"></div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-semibold">Avery Singh</h3>
+                  <span class="text-xs text-slate-500">3 days ago</span>
+                </div>
+                <p class="text-sm text-slate-400 truncate">Great discussion in the Tech Forum today!</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Chat Area -->
+      <div class="lg:col-span-2 glass rounded-2xl overflow-hidden flex flex-col">
+        <!-- Chat Header -->
+        <div class="p-4 border-b border-slate-700/50 flex items-center justify-between">
+          <div class="flex items-center space-x-3">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-r from-sky-500 to-blue-500"></div>
+            <div>
+              <h3 class="font-semibold">Jordan Lee</h3>
+              <p class="text-xs text-green-400">Active now</p>
+            </div>
+          </div>
+          <div class="flex items-center space-x-2">
+            <button class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/50 transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
+            </button>
+            <button class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/50 transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            </button>
+            <button class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/50 transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"></path></svg>
+            </button>
+          </div>
+        </div>
+        
+        <!-- Messages -->
+        <div id="messagesContainer" class="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-hide">
+          <!-- Date Divider -->
+          <div class="flex items-center justify-center">
+            <span class="text-xs text-slate-500 bg-slate-800/50 px-3 py-1 rounded-full">Today</span>
+          </div>
+          
+          <!-- Received Message -->
+          <div class="flex items-start space-x-3">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-r from-sky-500 to-blue-500 flex-shrink-0 mt-1"></div>
+            <div class="max-w-[70%]">
+              <div class="message-bubble-received rounded-2xl rounded-tl-none px-4 py-3">
+                <p class="text-slate-200">Hey! Saw your post about AI in 2025. Really interesting thoughts!</p>
+              </div>
+              <span class="text-xs text-slate-500 mt-1 ml-1">10:30 AM</span>
+            </div>
+          </div>
+          
+          <!-- Sent Message -->
+          <div class="flex items-start justify-end space-x-3">
+            <div class="max-w-[70%]">
+              <div class="message-bubble-sent rounded-2xl rounded-tr-none px-4 py-3">
+                <p class="text-white">Thanks! I've been thinking a lot about where the industry is headed.</p>
+              </div>
+              <span class="text-xs text-slate-500 mt-1 mr-1 text-right block">10:32 AM</span>
+            </div>
+            <div class="w-8 h-8 rounded-full bg-gradient-to-r from-nex-primary to-nex-accent flex-shrink-0 mt-1"></div>
+          </div>
+          
+          <!-- Received Message -->
+          <div class="flex items-start space-x-3">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-r from-sky-500 to-blue-500 flex-shrink-0 mt-1"></div>
+            <div class="max-w-[70%]">
+              <div class="message-bubble-received rounded-2xl rounded-tl-none px-4 py-3">
+                <p class="text-slate-200">That sounds awesome! I'd love to hear more about your AI experiments. Are you running any local models?</p>
+              </div>
+              <span class="text-xs text-slate-500 mt-1 ml-1">10:33 AM</span>
+            </div>
+          </div>
+          
+          <!-- Sent Message -->
+          <div class="flex items-start justify-end space-x-3">
+            <div class="max-w-[70%]">
+              <div class="message-bubble-sent rounded-2xl rounded-tr-none px-4 py-3">
+                <p class="text-white">Yeah! I'm running Mistral 7B locally. It's surprisingly capable for coding assistance. Way faster than cloud APIs too.</p>
+              </div>
+              <span class="text-xs text-slate-500 mt-1 mr-1 text-right block">10:35 AM</span>
+            </div>
+            <div class="w-8 h-8 rounded-full bg-gradient-to-r from-nex-primary to-nex-accent flex-shrink-0 mt-1"></div>
+          </div>
+          
+          <!-- Received Message with Image -->
+          <div class="flex items-start space-x-3">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-r from-sky-500 to-blue-500 flex-shrink-0 mt-1"></div>
+            <div class="max-w-[70%]">
+              <div class="message-bubble-received rounded-2xl rounded-tl-none px-4 py-3">
+                <p class="text-slate-200 mb-2">Check out this benchmark comparison I found:</p>
+                <div class="rounded-lg bg-slate-700/50 p-3 border border-slate-600">
+                  <div class="flex items-center space-x-2">
+                    <div class="w-10 h-10 rounded bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center">
+                      <span class="text-white font-bold text-xs">AI</span>
+                    </div>
+                    <div>
+                      <p class="text-sm font-medium">Local vs Cloud Performance</p>
+                      <p class="text-xs text-slate-400">benchmark-results.pdf</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <span class="text-xs text-slate-500 mt-1 ml-1">10:38 AM</span>
+            </div>
+          </div>
+          
+          <!-- Sent Message -->
+          <div class="flex items-start justify-end space-x-3">
+            <div class="max-w-[70%]">
+              <div class="message-bubble-sent rounded-2xl rounded-tr-none px-4 py-3">
+                <p class="text-white">Wow, those numbers are impressive! The latency difference is huge.</p>
+              </div>
+              <span class="text-xs text-slate-500 mt-1 mr-1 text-right block">10:40 AM</span>
+            </div>
+            <div class="w-8 h-8 rounded-full bg-gradient-to-r from-nex-primary to-nex-accent flex-shrink-0 mt-1"></div>
+          </div>
+          
+          <!-- Received Message -->
+          <div class="flex items-start space-x-3">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-r from-sky-500 to-blue-500 flex-shrink-0 mt-1"></div>
+            <div class="max-w-[70%]">
+              <div class="message-bubble-received rounded-2xl rounded-tl-none px-4 py-3">
+                <p class="text-slate-200">Right? And with the privacy benefits, it's a no-brainer for sensitive work.</p>
+              </div>
+              <span class="text-xs text-slate-500 mt-1 ml-1">10:41 AM</span>
+            </div>
+          </div>
+          
+          <!-- Typing Indicator -->
+          <div class="flex items-start space-x-3">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-r from-sky-500 to-blue-500 flex-shrink-0 mt-1"></div>
+            <div class="message-bubble-received rounded-2xl rounded-tl-none px-4 py-3">
+              <div class="flex space-x-1">
+                <span class="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></span>
+                <span class="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style="animation-delay: 0.1s"></span>
+                <span class="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style="animation-delay: 0.2s"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Message Input -->
+        <div class="p-4 border-t border-slate-700/50">
+          <div class="flex items-end space-x-3">
+            <button class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/50 transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+            </button>
+            <div class="flex-1">
+              <textarea id="messageInput" placeholder="Type a message..." rows="1" class="w-full bg-slate-800/50 rounded-xl px-4 py-3 text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none resize-none" style="min-height: 44px; max-height: 120px;"></textarea>
+            </div>
+            <button onclick="sendMessage()" class="p-3 rounded-xl btn-primary text-white hover:shadow-lg transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+            </button>
+          </div>
+          <div class="flex items-center justify-between mt-2">
+            <div class="flex space-x-2">
+              <button class="p-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-700/50 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+              </button>
+              <button class="p-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-700/50 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+              </button>
+              <button class="p-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-700/50 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg>
+              </button>
+            </div>
+            <span class="text-xs text-slate-500">Press Enter to send</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Message Modal -->
+  <div id="newMessageModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+    <div class="glass rounded-2xl p-6 w-full max-w-md mx-4">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-xl font-bold">New Message</h3>
+        <button onclick="closeNewMessage()" class="text-slate-400 hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <div class="relative mb-4">
+        <input type="text" placeholder="Search for a user..." class="w-full bg-slate-800/50 rounded-lg pl-10 pr-4 py-3 text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none">
+        <svg class="w-5 h-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+      </div>
+      <div class="space-y-2 max-h-64 overflow-y-auto">
+        <div class="flex items-center space-x-3 p-3 rounded-lg hover:bg-slate-700/50 cursor-pointer transition">
+          <div class="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-pink-500"></div>
+          <div>
+            <p class="font-semibold">Quinn Martinez</p>
+            <p class="text-xs text-slate-400">@quinn_m</p>
+          </div>
+        </div>
+        <div class="flex items-center space-x-3 p-3 rounded-lg hover:bg-slate-700/50 cursor-pointer transition">
+          <div class="w-10 h-10 rounded-full bg-gradient-to-r from-amber-500 to-orange-500"></div>
+          <div>
+            <p class="font-semibold">Casey Johnson</p>
+            <p class="text-xs text-slate-400">@caseyj</p>
+          </div>
+        </div>
+        <div class="flex items-center space-x-3 p-3 rounded-lg hover:bg-slate-700/50 cursor-pointer transition">
+          <div class="w-10 h-10 rounded-full bg-gradient-to-r from-rose-500 to-pink-500"></div>
+          <div>
+            <p class="font-semibold">Jordan Park</p>
+            <p class="text-xs text-slate-400">@jordanp</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Auto-resize textarea
+    const textarea = document.getElementById('messageInput');
+    textarea.addEventListener('input', function() {
+      this.style.height = 'auto';
+      this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+    });
+    
+    // Send on Enter
+    textarea.addEventListener('keypress', function(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+    
+    function sendMessage() {
+      const input = document.getElementById('messageInput');
+      const message = input.value.trim();
+      
+      if (message) {
+        const container = document.getElementById('messagesContainer');
+        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        
+        const messageHTML = `
+          <div class="flex items-start justify-end space-x-3 animate-fade-in">
+            <div class="max-w-[70%]">
+              <div class="message-bubble-sent rounded-2xl rounded-tr-none px-4 py-3">
+                <p class="text-white">${escapeHtml(message)}</p>
+              </div>
+              <span class="text-xs text-slate-500 mt-1 mr-1 text-right block">${time}</span>
+            </div>
+            <div class="w-8 h-8 rounded-full bg-gradient-to-r from-nex-primary to-nex-accent flex-shrink-0 mt-1"></div>
+          </div>
+        `;
+        
+        container.insertAdjacentHTML('beforeend', messageHTML);
+        input.value = '';
+        input.style.height = 'auto';
+        container.scrollTop = container.scrollHeight;
+        
+        // Simulate reply after 2 seconds
+        setTimeout(() => {
+          showReply();
+        }, 2000);
+      }
+    }
+    
+    function showReply() {
+      const container = document.getElementById('messagesContainer');
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      
+      const replyHTML = `
+        <div class="flex items-start space-x-3 animate-fade-in">
+          <div class="w-8 h-8 rounded-full bg-gradient-to-r from-sky-500 to-blue-500 flex-shrink-0 mt-1"></div>
+          <div class="max-w-[70%]">
+            <div class="message-bubble-received rounded-2xl rounded-tl-none px-4 py-3">
+              <p class="text-slate-200">Exactly! The privacy aspect is huge. No more worrying about sending proprietary code to third-party APIs.</p>
+            </div>
+            <span class="text-xs text-slate-500 mt-1 ml-1">${time}</span>
+          </div>
+        </div>
+      `;
+      
+      container.insertAdjacentHTML('beforeend', replyHTML);
+      container.scrollTop = container.scrollHeight;
+    }
+    
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+    
+    function selectConversation(user) {
+      showToast(`Loading conversation with ${user}...`);
+      // In a real app, this would load different conversation data
+    }
+    
+    function openNewMessage() {
+      document.getElementById('newMessageModal').classList.remove('hidden');
+    }
+    
+    function closeNewMessage() {
+      document.getElementById('newMessageModal').classList.add('hidden');
+    }
+    
+    function showToast(message) {
+      const toast = document.createElement('div');
+      toast.className = 'fixed bottom-4 right-4 glass px-6 py-3 rounded-xl shadow-2xl z-50';
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+    
+    // Close modal on outside click
+    document.getElementById('newMessageModal').addEventListener('click', function(e) {
+      if (e.target === this) {
+        closeNewMessage();
+      }
+    });
+    
+    // Scroll to bottom on load
+    window.onload = function() {
+      const container = document.getElementById('messagesContainer');
+      container.scrollTop = container.scrollHeight;
+    };
+  </script>
+  
+  <style>
+    @keyframes fade-in {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fade-in 0.3s ease-out;
+    }
+  </style>
+</body>
+</html>

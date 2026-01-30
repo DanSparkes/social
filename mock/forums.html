@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexopia - Forums</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            nex: {
+              primary: '#3b82f6',
+              secondary: '#06b6d4',
+              accent: '#0ea5e9',
+              dark: '#0f172a',
+              card: '#1e293b',
+              muted: '#64748b',
+              surface: '#334155'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .gradient-text { background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 50%, #0ea5e9 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .glass { background: rgba(30, 41, 59, 0.8); backdrop-filter: blur(12px); }
+    .hover-lift { transition: transform 0.2s, box-shadow 0.2s; }
+    .hover-lift:hover { transform: translateY(-2px); box-shadow: 0 10px 40px rgba(59, 130, 246, 0.2); }
+    .avatar-ring { box-shadow: 0 0 0 2px #3b82f6, 0 0 0 4px rgba(59, 130, 246, 0.3); }
+    .btn-primary { background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 100%); }
+    .btn-primary:hover { box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4); }
+  </style>
+</head>
+<body class="bg-nex-dark text-slate-100 min-h-screen">
+  
+  <!-- Navigation -->
+  <nav class="glass sticky top-0 z-50 border-b border-slate-700/50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex justify-between h-16 items-center">
+        <a href="index.html" class="flex items-center space-x-2">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-nex-primary to-nex-secondary flex items-center justify-center">
+            <span class="text-white font-bold text-lg">N</span>
+          </div>
+          <span class="text-xl font-bold gradient-text">Nexopia</span>
+        </a>
+        
+        <div class="hidden md:flex items-center space-x-8">
+          <a href="discover.html" class="text-slate-300 hover:text-white transition">Discover</a>
+          <a href="forums.html" class="text-white font-medium">Forums</a>
+          <a href="profile.html" class="text-slate-300 hover:text-white transition">Your Space</a>
+          <a href="network.html" class="text-slate-300 hover:text-white transition">Network</a>
+        </div>
+        
+        <div class="flex items-center space-x-4">
+          <a href="index.html" class="px-4 py-2 rounded-full text-slate-300 hover:bg-slate-800 transition text-sm">
+            Back to Feed
+          </a>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <section class="py-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-2xl mx-auto">
+        <h1 class="text-4xl font-bold mb-4">Forums</h1>
+        <p class="text-slate-400 mb-8">
+          Thematic gathering spaces where ideas clash, conversations sprawl, and communities emerge organically.
+        </p>
+        <div class="flex justify-center space-x-4">
+          <button onclick="openCreateForum()" class="px-6 py-3 btn-primary text-white rounded-full font-semibold hover:shadow-lg transition">
+            + Create Forum
+          </button>
+          <div class="relative">
+            <input type="text" placeholder="Search forums..." class="px-6 py-3 bg-slate-800/50 rounded-full text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none w-64">
+            <svg class="w-5 h-5 absolute right-4 top-1/2 transform -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+      
+      <!-- Sidebar -->
+      <div class="lg:col-span-1 space-y-6">
+        <!-- Categories -->
+        <div class="glass rounded-2xl p-6">
+          <h3 class="font-bold text-lg mb-4">Categories</h3>
+          <div class="space-y-2">
+            <button class="w-full text-left px-4 py-2 rounded-lg bg-nex-primary/20 text-nex-primary font-medium">All Forums</button>
+            <button class="w-full text-left px-4 py-2 rounded-lg text-slate-300 hover:bg-slate-700/50 transition">Technology</button>
+            <button class="w-full text-left px-4 py-2 rounded-lg text-slate-300 hover:bg-slate-700/50 transition">Arts & Culture</button>
+            <button class="w-full text-left px-4 py-2 rounded-lg text-slate-300 hover:bg-slate-700/50 transition">Lifestyle</button>
+            <button class="w-full text-left px-4 py-2 rounded-lg text-slate-300 hover:bg-slate-700/50 transition">Science</button>
+            <button class="w-full text-left px-4 py-2 rounded-lg text-slate-300 hover:bg-slate-700/50 transition">Gaming</button>
+          </div>
+        </div>
+        
+        <!-- My Forums -->
+        <div class="glass rounded-2xl p-6">
+          <h3 class="font-bold text-lg mb-4">My Forums</h3>
+          <div class="space-y-3">
+            <a href="forum.html" class="flex items-center space-x-3 p-2 rounded-lg hover:bg-slate-700/50 transition">
+              <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-cyan-600 flex items-center justify-center text-white text-sm font-bold">T</div>
+              <div>
+                <p class="font-medium text-sm">Technology</p>
+                <p class="text-xs text-slate-400">Subscribed</p>
+              </div>
+            </a>
+            <a href="forum.html" class="flex items-center space-x-3 p-2 rounded-lg hover:bg-slate-700/50 transition">
+              <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white text-sm font-bold">A</div>
+              <div>
+                <p class="font-medium text-sm">Art & Design</p>
+                <p class="text-xs text-slate-400">Subscribed</p>
+              </div>
+            </a>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Forum Grid -->
+      <div class="lg:col-span-3">
+        <div class="flex items-center justify-between mb-6">
+          <h2 class="text-2xl font-bold">All Forums</h2>
+          <div class="flex space-x-2">
+            <select class="bg-slate-800/50 text-slate-300 rounded-lg px-4 py-2 border border-slate-700 focus:border-nex-primary focus:outline-none text-sm">
+              <option>Most Active</option>
+              <option>Newest</option>
+              <option>Most Members</option>
+              <option>Alphabetical</option>
+            </select>
+          </div>
+        </div>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Forum Card 1 - Technology -->
+          <div onclick="window.location.href='forum.html'" class="glass rounded-2xl p-6 hover-lift cursor-pointer">
+            <div class="flex items-start justify-between mb-4">
+              <div class="flex items-center space-x-3">
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-600 flex items-center justify-center text-white font-bold text-xl">
+                  T
+                </div>
+                <div>
+                  <h3 class="font-bold text-lg">Technology</h3>
+                  <p class="text-xs text-slate-400">Category: Tech</p>
+                </div>
+              </div>
+            </div>
+            <p class="text-slate-300 text-sm mb-4">Discussion about emerging technologies, programming, AI, and the future of tech.</p>
+            <div class="flex items-center justify-between text-sm">
+              <div class="flex space-x-4">
+                <span class="text-slate-400">2.4k members</span>
+                <span class="text-slate-400">127 new today</span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Forum Card 2 - Art & Design -->
+          <div onclick="window.location.href='forum.html'" class="glass rounded-2xl p-6 hover-lift cursor-pointer">
+            <div class="flex items-start justify-between mb-4">
+              <div class="flex items-center space-x-3">
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white font-bold text-xl">
+                  A
+                </div>
+                <div>
+                  <h3 class="font-bold text-lg">Art & Design</h3>
+                  <p class="text-xs text-slate-400">Category: Arts</p>
+                </div>
+              </div>
+            </div>
+            <p class="text-slate-300 text-sm mb-4">Share your creative work, get feedback, and discuss design principles and aesthetics.</p>
+            <div class="flex items-center justify-between text-sm">
+              <div class="flex space-x-4">
+                <span class="text-slate-400">1.8k members</span>
+                <span class="text-slate-400">89 new today</span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Forum Card 3 - Music -->
+          <div onclick="window.location.href='forum.html'" class="glass rounded-2xl p-6 hover-lift cursor-pointer">
+            <div class="flex items-start justify-between mb-4">
+              <div class="flex items-center space-x-3">
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-sky-600 to-blue-600 flex items-center justify-center text-white font-bold text-xl">
+                  M
+                </div>
+                <div>
+                  <h3 class="font-bold text-lg">Music</h3>
+                  <p class="text-xs text-slate-400">Category: Arts</p>
+                </div>
+              </div>
+            </div>
+            <p class="text-slate-300 text-sm mb-4">Discover new music, share favorites, and discuss everything from theory to production.</p>
+            <div class="flex items-center justify-between text-sm">
+              <div class="flex space-x-4">
+                <span class="text-slate-400">3.1k members</span>
+                <span class="text-slate-400">203 new today</span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Forum Card 4 - Writing -->
+          <div onclick="window.location.href='forum.html'" class="glass rounded-2xl p-6 hover-lift cursor-pointer">
+            <div class="flex items-start justify-between mb-4">
+              <div class="flex items-center space-x-3">
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-cyan-600 to-sky-600 flex items-center justify-center text-white font-bold text-xl">
+                  W
+                </div>
+                <div>
+                  <h3 class="font-bold text-lg">Writing</h3>
+                  <p class="text-xs text-slate-400">Category: Arts</p>
+                </div>
+              </div>
+            </div>
+            <p class="text-slate-300 text-sm mb-4">For writers of all kinds. Share your work, get feedback, and discuss the craft.</p>
+            <div class="flex items-center justify-between text-sm">
+              <div class="flex space-x-4">
+                <span class="text-slate-400">956 members</span>
+                <span class="text-slate-400">45 new today</span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Forum Card 5 - Science -->
+          <div onclick="window.location.href='forum.html'" class="glass rounded-2xl p-6 hover-lift cursor-pointer">
+            <div class="flex items-start justify-between mb-4">
+              <div class="flex items-center space-x-3">
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 flex items-center justify-center text-white font-bold text-xl">
+                  S
+                </div>
+                <div>
+                  <h3 class="font-bold text-lg">Science</h3>
+                  <p class="text-xs text-slate-400">Category: Science</p>
+                </div>
+              </div>
+            </div>
+            <p class="text-slate-300 text-sm mb-4">Discuss discoveries, theories, and the wonder of the natural world.</p>
+            <div class="flex items-center justify-between text-sm">
+              <div class="flex space-x-4">
+                <span class="text-slate-400">1.5k members</span>
+                <span class="text-slate-400">67 new today</span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Forum Card 6 - Gaming -->
+          <div onclick="window.location.href='forum.html'" class="glass rounded-2xl p-6 hover-lift cursor-pointer">
+            <div class="flex items-start justify-between mb-4">
+              <div class="flex items-center space-x-3">
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-violet-600 to-pink-600 flex items-center justify-center text-white font-bold text-xl">
+                  G
+                </div>
+                <div>
+                  <h3 class="font-bold text-lg">Gaming</h3>
+                  <p class="text-xs text-slate-400">Category: Entertainment</p>
+                </div>
+              </div>
+            </div>
+            <p class="text-slate-300 text-sm mb-4">From indie gems to AAA blockbusters. Share reviews, strategies, and find friends to play with.</p>
+            <div class="flex items-center justify-between text-sm">
+              <div class="flex space-x-4">
+                <span class="text-slate-400">4.2k members</span>
+                <span class="text-slate-400">312 new today</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function openCreateForum() {
+      showToast('Forum creation coming soon');
+    }
+    
+    function showToast(message) {
+      const toast = document.createElement('div');
+      toast.className = 'fixed bottom-4 right-4 glass px-6 py-3 rounded-xl shadow-2xl z-50';
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+  </script>
+</body>
+</html>

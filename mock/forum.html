@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexopia - Technology Forum</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            nex: {
+              primary: '#3b82f6',
+              secondary: '#06b6d4',
+              accent: '#0ea5e9',
+              dark: '#0f172a',
+              card: '#1e293b',
+              muted: '#64748b',
+              surface: '#334155'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .gradient-text { background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 50%, #0ea5e9 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .glass { background: rgba(30, 41, 59, 0.8); backdrop-filter: blur(12px); }
+    .hover-lift { transition: transform 0.2s, box-shadow 0.2s; }
+    .hover-lift:hover { transform: translateY(-2px); box-shadow: 0 10px 40px rgba(59, 130, 246, 0.2); }
+    .avatar-ring { box-shadow: 0 0 0 2px #3b82f6, 0 0 0 4px rgba(59, 130, 246, 0.3); }
+    .btn-primary { background: linear-gradient(135deg, #3b82f6 0%, #06b6d4 100%); }
+    .btn-primary:hover { box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4); }
+    .topic-row:hover { background: rgba(59, 130, 246, 0.05); }
+    .sticky-topic { border-left: 3px solid #3b82f6; }
+  </style>
+</head>
+<body class="bg-nex-dark text-slate-100 min-h-screen">
+  
+  <!-- Navigation -->
+  <nav class="glass sticky top-0 z-50 border-b border-slate-700/50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex justify-between h-16 items-center">
+        <a href="index.html" class="flex items-center space-x-2">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-nex-primary to-nex-secondary flex items-center justify-center">
+            <span class="text-white font-bold text-lg">N</span>
+          </div>
+          <span class="text-xl font-bold gradient-text">Nexopia</span>
+        </a>
+        
+        <div class="hidden md:flex items-center space-x-8">
+          <a href="discover.html" class="text-slate-300 hover:text-white transition">Discover</a>
+          <a href="forums.html" class="text-white font-medium">Forums</a>
+          <a href="profile.html" class="text-slate-300 hover:text-white transition">Your Space</a>
+          <a href="network.html" class="text-slate-300 hover:text-white transition">Network</a>
+        </div>
+        
+        <div class="flex items-center space-x-4">
+          <a href="index.html" class="w-10 h-10 rounded-full bg-gradient-to-r from-nex-primary to-nex-accent avatar-ring cursor-pointer"></a>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Forum Header -->
+  <section class="py-8 border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between">
+        <div class="flex items-center space-x-4">
+          <div class="w-16 h-16 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-600 flex items-center justify-center text-white font-bold text-2xl">
+            T
+          </div>
+          <div>
+            <div class="flex items-center space-x-3">
+              <h1 class="text-2xl font-bold">Technology</h1>
+              <span class="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs rounded-full">324 online</span>
+            </div>
+            <p class="text-slate-400 text-sm mt-1">Discussion about emerging technologies, programming, AI, and the future of tech.</p>
+          </div>
+        </div>
+        
+        <div class="flex items-center space-x-4 mt-4 md:mt-0">
+          <div class="text-right">
+            <p class="text-2xl font-bold">12.5k</p>
+            <p class="text-xs text-slate-400">Topics</p>
+          </div>
+          <div class="text-right">
+            <p class="text-2xl font-bold">48.2k</p>
+            <p class="text-xs text-slate-400">Posts</p>
+          </div>
+          <button onclick="openNewTopic()" class="px-5 py-2.5 btn-primary text-white rounded-lg font-semibold hover:shadow-lg transition flex items-center space-x-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+            <span>New Topic</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20">
+    
+    <!-- Filters & Sort -->
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div class="flex space-x-1 bg-slate-800/50 rounded-lg p-1">
+        <button onclick="filterTopics('all')" id="filter-all" class="px-4 py-2 rounded-md bg-nex-primary text-white text-sm font-medium transition">All Topics</button>
+        <button onclick="filterTopics('sticky')" id="filter-sticky" class="px-4 py-2 rounded-md text-slate-400 hover:text-white text-sm font-medium transition">Sticky</button>
+        <button onclick="filterTopics('unread')" id="filter-unread" class="px-4 py-2 rounded-md text-slate-400 hover:text-white text-sm font-medium transition">Unread</button>
+        <button onclick="filterTopics('mine')" id="filter-mine" class="px-4 py-2 rounded-md text-slate-400 hover:text-white text-sm font-medium transition">My Topics</button>
+      </div>
+      
+      <div class="flex items-center space-x-3">
+        <select id="sortSelect" onchange="sortTopics()" class="bg-slate-800/50 text-slate-300 rounded-lg px-4 py-2 border border-slate-700 focus:border-nex-primary focus:outline-none text-sm">
+          <option value="newest">Newest First</option>
+          <option value="active">Last Active</option>
+          <option value="replies">Most Replies</option>
+          <option value="views">Most Views</option>
+        </select>
+        <div class="relative">
+          <input type="text" placeholder="Search topics..." class="px-4 py-2 bg-slate-800/50 rounded-lg text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none text-sm w-48">
+          <svg class="w-4 h-4 absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- New Topic Form (Hidden by default) -->
+    <div id="newTopicForm" class="hidden glass rounded-xl p-6 mb-6 border border-nex-primary/30">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-bold text-lg">Create New Topic</h3>
+        <button onclick="closeNewTopic()" class="text-slate-400 hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <input type="text" id="topicTitle" placeholder="Topic title" class="w-full bg-slate-800/50 rounded-lg p-3 mb-3 text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none">
+      <textarea id="topicContent" placeholder="What's on your mind?" rows="4" class="w-full bg-slate-800/50 rounded-lg p-3 mb-3 text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none resize-none"></textarea>
+      <div class="flex items-center space-x-2 mb-4">
+        <label class="flex items-center space-x-2 text-sm text-slate-400 cursor-pointer">
+          <input type="checkbox" class="rounded bg-slate-700 border-slate-600 text-nex-primary focus:ring-nex-primary">
+          <span>Make this sticky</span>
+        </label>
+      </div>
+      <div class="flex justify-end space-x-3">
+        <button onclick="closeNewTopic()" class="px-4 py-2 text-slate-400 hover:text-white transition">Cancel</button>
+        <button onclick="submitTopic()" class="px-6 py-2 btn-primary text-white rounded-lg font-semibold hover:shadow-lg transition">Post Topic</button>
+      </div>
+    </div>
+    
+    <!-- Topics Table -->
+    <div class="glass rounded-xl overflow-hidden">
+      <!-- Table Header -->
+      <div class="grid grid-cols-12 gap-4 px-6 py-3 bg-slate-800/50 border-b border-slate-700 text-xs font-semibold text-slate-400 uppercase tracking-wider">
+        <div class="col-span-6">Topic</div>
+        <div class="col-span-2 text-center">Author</div>
+        <div class="col-span-1 text-center">Replies</div>
+        <div class="col-span-1 text-center">Views</div>
+        <div class="col-span-2 text-right">Last Post</div>
+      </div>
+      
+      <!-- Topics List -->
+      <div id="topicsList" class="divide-y divide-slate-700/50">
+        
+        <!-- Sticky Topic 1 -->
+        <div class="topic-row sticky-topic grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('welcome')">
+          <div class="col-span-6">
+            <div class="flex items-start space-x-3">
+              <span class="text-nex-primary mt-1">📌</span>
+              <div>
+                <h3 class="font-semibold text-nex-primary hover:underline">Welcome to the Technology Forum - Read This First!</h3>
+                <p class="text-xs text-slate-400 mt-1">Posted by <span class="text-slate-300">@tech_mod</span> • 3 days ago</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-span-2 text-center">
+            <div class="flex items-center justify-center space-x-2">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"></div>
+              <span class="text-sm text-slate-300">@tech_mod</span>
+            </div>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm font-medium text-slate-300">45</span>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm text-slate-400">1.2k</span>
+          </div>
+          <div class="col-span-2 text-right">
+            <p class="text-xs text-slate-400">2 hours ago</p>
+            <p class="text-xs text-nex-primary">by @jordanl</p>
+          </div>
+        </div>
+        
+        <!-- Sticky Topic 2 -->
+        <div class="topic-row sticky-topic grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('guidelines')">
+          <div class="col-span-6">
+            <div class="flex items-start space-x-3">
+              <span class="text-nex-primary mt-1">📌</span>
+              <div>
+                <h3 class="font-semibold text-nex-primary hover:underline">Forum Guidelines & Rules - Updated 2025</h3>
+                <p class="text-xs text-slate-400 mt-1">Posted by <span class="text-slate-300">@tech_mod</span> • 1 week ago</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-span-2 text-center">
+            <div class="flex items-center justify-center space-x-2">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"></div>
+              <span class="text-sm text-slate-300">@tech_mod</span>
+            </div>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm font-medium text-slate-300">28</span>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm text-slate-400">856</span>
+          </div>
+          <div class="col-span-2 text-right">
+            <p class="text-xs text-slate-400">5 hours ago</p>
+            <p class="text-xs text-nex-primary">by @sam_t</p>
+          </div>
+        </div>
+        
+        <!-- Regular Topic 1 -->
+        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('ai-2025')">
+          <div class="col-span-6">
+            <div class="flex items-start space-x-3">
+              <span class="text-nex-secondary mt-1">💬</span>
+              <div>
+                <h3 class="font-semibold hover:text-nex-primary transition">The State of AI in 2025: What I'm Excited About</h3>
+                <div class="flex flex-wrap gap-1 mt-1">
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#AI</span>
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#machinelearning</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-span-2 text-center">
+            <div class="flex items-center justify-center space-x-2">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-sky-500 to-blue-500"></div>
+              <span class="text-sm text-slate-300">@jordanl</span>
+            </div>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm font-medium text-slate-300">32</span>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm text-slate-400">892</span>
+          </div>
+          <div class="col-span-2 text-right">
+            <p class="text-xs text-slate-400">30 mins ago</p>
+            <p class="text-xs text-nex-primary">by @maya_writes</p>
+          </div>
+        </div>
+        
+        <!-- Regular Topic 2 -->
+        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('react-ui-kit')">
+          <div class="col-span-6">
+            <div class="flex items-start space-x-3">
+              <span class="text-green-400 mt-1">🚀</span>
+              <div>
+                <h3 class="font-semibold hover:text-nex-primary transition">Just launched my open-source React component library!</h3>
+                <div class="flex flex-wrap gap-1 mt-1">
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#opensource</span>
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#react</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-span-2 text-center">
+            <div class="flex items-center justify-center space-x-2">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-cyan-500 to-sky-500"></div>
+              <span class="text-sm text-slate-300">@maya_writes</span>
+            </div>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm font-medium text-slate-300">18</span>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm text-slate-400">445</span>
+          </div>
+          <div class="col-span-2 text-right">
+            <p class="text-xs text-slate-400">2 hours ago</p>
+            <p class="text-xs text-nex-primary">by @rileyc</p>
+          </div>
+        </div>
+        
+        <!-- Regular Topic 3 -->
+        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('m4-macbook')">
+          <div class="col-span-6">
+            <div class="flex items-start space-x-3">
+              <span class="text-amber-400 mt-1">💻</span>
+              <div>
+                <h3 class="font-semibold hover:text-nex-primary transition">Thoughts on the new M4 MacBook Pro?</h3>
+                <div class="flex flex-wrap gap-1 mt-1">
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#apple</span>
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#hardware</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-span-2 text-center">
+            <div class="flex items-center justify-center space-x-2">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-600 to-sky-600"></div>
+              <span class="text-sm text-slate-300">@avery_s</span>
+            </div>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm font-medium text-slate-300">47</span>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm text-slate-400">1.2k</span>
+          </div>
+          <div class="col-span-2 text-right">
+            <p class="text-xs text-slate-400">4 hours ago</p>
+            <p class="text-xs text-nex-primary">by @tayk</p>
+          </div>
+        </div>
+        
+        <!-- Regular Topic 4 -->
+        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('typescript-tips')">
+          <div class="col-span-6">
+            <div class="flex items-start space-x-3">
+              <span class="text-blue-400 mt-1">📘</span>
+              <div>
+                <h3 class="font-semibold hover:text-nex-primary transition">Advanced TypeScript Patterns You Should Know</h3>
+                <div class="flex flex-wrap gap-1 mt-1">
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#typescript</span>
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#javascript</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-span-2 text-center">
+            <div class="flex items-center justify-center space-x-2">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-sky-600 to-blue-600"></div>
+              <span class="text-sm text-slate-300">@rileyc</span>
+            </div>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm font-medium text-slate-300">56</span>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm text-slate-400">2.1k</span>
+          </div>
+          <div class="col-span-2 text-right">
+            <p class="text-xs text-slate-400">6 hours ago</p>
+            <p class="text-xs text-nex-primary">by @jordanl</p>
+          </div>
+        </div>
+        
+        <!-- Regular Topic 5 -->
+        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('remote-work-tools')">
+          <div class="col-span-6">
+            <div class="flex items-start space-x-3">
+              <span class="text-purple-400 mt-1">🏠</span>
+              <div>
+                <h3 class="font-semibold hover:text-nex-primary transition">Best tools for remote development teams in 2025?</h3>
+                <div class="flex flex-wrap gap-1 mt-1">
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#remote</span>
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#productivity</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-span-2 text-center">
+            <div class="flex items-center justify-center space-x-2">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-cyan-600 to-blue-600"></div>
+              <span class="text-sm text-slate-300">@caseyj</span>
+            </div>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm font-medium text-slate-300">23</span>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm text-slate-400">678</span>
+          </div>
+          <div class="col-span-2 text-right">
+            <p class="text-xs text-slate-400">8 hours ago</p>
+            <p class="text-xs text-nex-primary">by @sam_t</p>
+          </div>
+        </div>
+        
+        <!-- Regular Topic 6 -->
+        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('rust-learning')">
+          <div class="col-span-6">
+            <div class="flex items-start space-x-3">
+              <span class="text-orange-400 mt-1">🦀</span>
+              <div>
+                <h3 class="font-semibold hover:text-nex-primary transition">Learning Rust in 2025 - Resources and tips</h3>
+                <div class="flex flex-wrap gap-1 mt-1">
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#rust</span>
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#learning</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-span-2 text-center">
+            <div class="flex items-center justify-center space-x-2">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-sky-500"></div>
+              <span class="text-sm text-slate-300">@quinn_m</span>
+            </div>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm font-medium text-slate-300">41</span>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm text-slate-400">1.5k</span>
+          </div>
+          <div class="col-span-2 text-right">
+            <p class="text-xs text-slate-400">12 hours ago</p>
+            <p class="text-xs text-nex-primary">by @avery_s</p>
+          </div>
+        </div>
+        
+        <!-- Regular Topic 7 -->
+        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('css-frameworks')">
+          <div class="col-span-6">
+            <div class="flex items-start space-x-3">
+              <span class="text-pink-400 mt-1">🎨</span>
+              <div>
+                <h3 class="font-semibold hover:text-nex-primary transition">Tailwind vs CSS-in-JS in 2025 - What's your take?</h3>
+                <div class="flex flex-wrap gap-1 mt-1">
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#css</span>
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#tailwind</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-span-2 text-center">
+            <div class="flex items-center justify-center space-x-2">
+              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-sky-500 to-cyan-500"></div>
+              <span class="text-sm text-slate-300">@tayk</span>
+            </div>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm font-medium text-slate-300">67</span>
+          </div>
+          <div class="col-span-1 text-center">
+            <span class="text-sm text-slate-400">2.8k</span>
+          </div>
+          <div class="col-span-2 text-right">
+            <p class="text-xs text-slate-400">1 day ago</p>
+            <p class="text-xs text-nex-primary">by @maya_writes</p>
+          </div>
+        </div>
+        
+      </div>
+    </div>
+    
+    <!-- Pagination -->
+    <div class="flex items-center justify-between mt-6">
+      <div class="flex items-center space-x-2">
+        <button class="px-4 py-2 bg-slate-800/50 rounded-lg text-slate-400 hover:text-white transition text-sm">← Previous</button>
+        <div class="flex space-x-1">
+          <button class="px-3 py-2 bg-nex-primary text-white rounded-lg text-sm">1</button>
+          <button class="px-3 py-2 bg-slate-800/50 text-slate-400 hover:text-white rounded-lg text-sm transition">2</button>
+          <button class="px-3 py-2 bg-slate-800/50 text-slate-400 hover:text-white rounded-lg text-sm transition">3</button>
+          <span class="px-2 py-2 text-slate-500">...</span>
+          <button class="px-3 py-2 bg-slate-800/50 text-slate-400 hover:text-white rounded-lg text-sm transition">42</button>
+        </div>
+        <button class="px-4 py-2 bg-slate-800/50 rounded-lg text-slate-400 hover:text-white transition text-sm">Next →</button>
+      </div>
+      <div class="text-sm text-slate-400">
+        Showing 1-7 of 12,547 topics
+      </div>
+    </div>
+    
+  </div>
+
+  <script>
+    function openNewTopic() {
+      document.getElementById('newTopicForm').classList.remove('hidden');
+      document.getElementById('topicTitle').focus();
+    }
+    
+    function closeNewTopic() {
+      document.getElementById('newTopicForm').classList.add('hidden');
+      document.getElementById('topicTitle').value = '';
+      document.getElementById('topicContent').value = '';
+    }
+    
+    function submitTopic() {
+      const title = document.getElementById('topicTitle').value;
+      if (title.trim()) {
+        showToast('Topic posted successfully!');
+        closeNewTopic();
+      } else {
+        showToast('Please enter a topic title');
+      }
+    }
+    
+    function openTopic(topicId) {
+      window.location.href = `topic.html?id=${topicId}`;
+    }
+    
+    function filterTopics(filter) {
+      // Update button states
+      ['all', 'sticky', 'unread', 'mine'].forEach(f => {
+        const btn = document.getElementById(`filter-${f}`);
+        if (f === filter) {
+          btn.className = 'px-4 py-2 rounded-md bg-nex-primary text-white text-sm font-medium transition';
+        } else {
+          btn.className = 'px-4 py-2 rounded-md text-slate-400 hover:text-white text-sm font-medium transition';
+        }
+      });
+      
+      // Show/hide topics based on filter
+      const topics = document.querySelectorAll('.topic-row');
+      topics.forEach(topic => {
+        if (filter === 'all') {
+          topic.style.display = 'grid';
+        } else if (filter === 'sticky') {
+          topic.style.display = topic.classList.contains('sticky-topic') ? 'grid' : 'none';
+        } else {
+          // For demo purposes, just show all for other filters
+          topic.style.display = 'grid';
+        }
+      });
+      
+      showToast(`Filtered by: ${filter}`);
+    }
+    
+    function sortTopics() {
+      const sortValue = document.getElementById('sortSelect').value;
+      showToast(`Sorted by: ${sortValue}`);
+    }
+    
+    function showToast(message) {
+      const toast = document.createElement('div');
+      toast.className = 'fixed bottom-4 right-4 glass px-6 py-3 rounded-xl shadow-2xl z-50';
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+  </script>
+</body>
+</html>
