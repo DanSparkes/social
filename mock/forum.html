@@ -151,7 +151,7 @@
           <option value="views">Most Views</option>
         </select>
         <div class="relative">
-          <input type="text" placeholder="Search topics..." class="px-4 py-2 bg-slate-800/50 rounded-lg text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none text-sm w-48">
+          <input type="text" placeholder="Search topics..." class="px-4 py-2 bg-slate-800/50 rounded-lg text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none text-sm w-full sm:w-48">
           <svg class="w-4 h-4 absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
         </div>
       </div>
@@ -285,192 +285,180 @@
         </div>
         
         <!-- Regular Topic 2 -->
-        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('react-ui-kit')">
-          <div class="col-span-6">
-            <div class="flex items-start space-x-3">
-              <span class="text-green-400 mt-1">🚀</span>
-              <div>
-                <h3 class="font-semibold hover:text-nex-primary transition">Just launched my open-source React component library!</h3>
+        <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('react-ui-kit')">
+          <div class="col-span-10 md:col-span-6">
+            <div class="flex items-start space-x-2 md:space-x-3">
+              <span class="text-green-400 mt-1 flex-shrink-0">🚀</span>
+              <div class="min-w-0">
+                <h3 class="font-semibold hover:text-nex-primary transition text-sm md:text-base truncate">Just launched my open-source React component library!</h3>
                 <div class="flex flex-wrap gap-1 mt-1">
                   <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#opensource</span>
-                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#react</span>
+                  <span class="hidden sm:inline px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#react</span>
                 </div>
               </div>
             </div>
           </div>
-          <div class="col-span-2 text-center">
-            <div class="flex items-center justify-center space-x-2">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-cyan-500 to-sky-500"></div>
-              <span class="text-sm text-slate-300">@maya_writes</span>
-            </div>
+          <div class="col-span-2 md:col-span-2 text-center hidden md:flex items-center justify-center space-x-2">
+            <div class="w-6 h-6 rounded-full bg-gradient-to-r from-cyan-500 to-sky-500 flex-shrink-0"></div>
+            <span class="text-sm text-slate-300">@maya_writes</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-2 md:col-span-1 text-center">
             <span class="text-sm font-medium text-slate-300">18</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-1 text-center hidden md:block">
             <span class="text-sm text-slate-400">445</span>
           </div>
-          <div class="col-span-2 text-right">
+          <div class="col-span-2 text-right hidden md:block">
             <p class="text-xs text-slate-400">2 hours ago</p>
             <p class="text-xs text-nex-primary">by @rileyc</p>
           </div>
         </div>
         
         <!-- Regular Topic 3 -->
-        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('m4-macbook')">
-          <div class="col-span-6">
-            <div class="flex items-start space-x-3">
-              <span class="text-amber-400 mt-1">💻</span>
-              <div>
-                <h3 class="font-semibold hover:text-nex-primary transition">Thoughts on the new M4 MacBook Pro?</h3>
+        <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('m4-macbook')">
+          <div class="col-span-10 md:col-span-6">
+            <div class="flex items-start space-x-2 md:space-x-3">
+              <span class="text-amber-400 mt-1 flex-shrink-0">💻</span>
+              <div class="min-w-0">
+                <h3 class="font-semibold hover:text-nex-primary transition text-sm md:text-base truncate">Thoughts on the new M4 MacBook Pro?</h3>
                 <div class="flex flex-wrap gap-1 mt-1">
                   <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#apple</span>
-                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#hardware</span>
+                  <span class="hidden sm:inline px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#hardware</span>
                 </div>
               </div>
             </div>
           </div>
-          <div class="col-span-2 text-center">
-            <div class="flex items-center justify-center space-x-2">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-600 to-sky-600"></div>
-              <span class="text-sm text-slate-300">@avery_s</span>
-            </div>
+          <div class="col-span-2 md:col-span-2 text-center hidden md:flex items-center justify-center space-x-2">
+            <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-600 to-sky-600 flex-shrink-0"></div>
+            <span class="text-sm text-slate-300">@avery_s</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-2 md:col-span-1 text-center">
             <span class="text-sm font-medium text-slate-300">47</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-1 text-center hidden md:block">
             <span class="text-sm text-slate-400">1.2k</span>
           </div>
-          <div class="col-span-2 text-right">
+          <div class="col-span-2 text-right hidden md:block">
             <p class="text-xs text-slate-400">4 hours ago</p>
             <p class="text-xs text-nex-primary">by @tayk</p>
           </div>
         </div>
         
         <!-- Regular Topic 4 -->
-        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('typescript-tips')">
-          <div class="col-span-6">
-            <div class="flex items-start space-x-3">
-              <span class="text-blue-400 mt-1">📘</span>
-              <div>
-                <h3 class="font-semibold hover:text-nex-primary transition">Advanced TypeScript Patterns You Should Know</h3>
+        <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('typescript-tips')">
+          <div class="col-span-10 md:col-span-6">
+            <div class="flex items-start space-x-2 md:space-x-3">
+              <span class="text-blue-400 mt-1 flex-shrink-0">📘</span>
+              <div class="min-w-0">
+                <h3 class="font-semibold hover:text-nex-primary transition text-sm md:text-base truncate">Advanced TypeScript Patterns You Should Know</h3>
                 <div class="flex flex-wrap gap-1 mt-1">
-                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#typescript</span>
-                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#javascript</span>
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#ts</span>
+                  <span class="hidden sm:inline px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#js</span>
                 </div>
               </div>
             </div>
           </div>
-          <div class="col-span-2 text-center">
-            <div class="flex items-center justify-center space-x-2">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-sky-600 to-blue-600"></div>
-              <span class="text-sm text-slate-300">@rileyc</span>
-            </div>
+          <div class="col-span-2 md:col-span-2 text-center hidden md:flex items-center justify-center space-x-2">
+            <div class="w-6 h-6 rounded-full bg-gradient-to-r from-sky-600 to-blue-600 flex-shrink-0"></div>
+            <span class="text-sm text-slate-300">@rileyc</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-2 md:col-span-1 text-center">
             <span class="text-sm font-medium text-slate-300">56</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-1 text-center hidden md:block">
             <span class="text-sm text-slate-400">2.1k</span>
           </div>
-          <div class="col-span-2 text-right">
+          <div class="col-span-2 text-right hidden md:block">
             <p class="text-xs text-slate-400">6 hours ago</p>
             <p class="text-xs text-nex-primary">by @jordanl</p>
           </div>
         </div>
         
         <!-- Regular Topic 5 -->
-        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('remote-work-tools')">
-          <div class="col-span-6">
-            <div class="flex items-start space-x-3">
-              <span class="text-purple-400 mt-1">🏠</span>
-              <div>
-                <h3 class="font-semibold hover:text-nex-primary transition">Best tools for remote development teams in 2025?</h3>
+        <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('remote-work-tools')">
+          <div class="col-span-10 md:col-span-6">
+            <div class="flex items-start space-x-2 md:space-x-3">
+              <span class="text-purple-400 mt-1 flex-shrink-0">🏠</span>
+              <div class="min-w-0">
+                <h3 class="font-semibold hover:text-nex-primary transition text-sm md:text-base truncate">Best tools for remote development teams in 2025?</h3>
                 <div class="flex flex-wrap gap-1 mt-1">
                   <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#remote</span>
-                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#productivity</span>
+                  <span class="hidden sm:inline px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#productivity</span>
                 </div>
               </div>
             </div>
           </div>
-          <div class="col-span-2 text-center">
-            <div class="flex items-center justify-center space-x-2">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-cyan-600 to-blue-600"></div>
-              <span class="text-sm text-slate-300">@caseyj</span>
-            </div>
+          <div class="col-span-2 md:col-span-2 text-center hidden md:flex items-center justify-center space-x-2">
+            <div class="w-6 h-6 rounded-full bg-gradient-to-r from-cyan-600 to-blue-600 flex-shrink-0"></div>
+            <span class="text-sm text-slate-300">@caseyj</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-2 md:col-span-1 text-center">
             <span class="text-sm font-medium text-slate-300">23</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-1 text-center hidden md:block">
             <span class="text-sm text-slate-400">678</span>
           </div>
-          <div class="col-span-2 text-right">
+          <div class="col-span-2 text-right hidden md:block">
             <p class="text-xs text-slate-400">8 hours ago</p>
             <p class="text-xs text-nex-primary">by @sam_t</p>
           </div>
         </div>
         
         <!-- Regular Topic 6 -->
-        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('rust-learning')">
-          <div class="col-span-6">
-            <div class="flex items-start space-x-3">
-              <span class="text-orange-400 mt-1">🦀</span>
-              <div>
-                <h3 class="font-semibold hover:text-nex-primary transition">Learning Rust in 2025 - Resources and tips</h3>
+        <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('rust-learning')">
+          <div class="col-span-10 md:col-span-6">
+            <div class="flex items-start space-x-2 md:space-x-3">
+              <span class="text-orange-400 mt-1 flex-shrink-0">🦀</span>
+              <div class="min-w-0">
+                <h3 class="font-semibold hover:text-nex-primary transition text-sm md:text-base truncate">Learning Rust in 2025 - Resources and tips</h3>
                 <div class="flex flex-wrap gap-1 mt-1">
                   <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#rust</span>
-                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#learning</span>
+                  <span class="hidden sm:inline px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#learning</span>
                 </div>
               </div>
             </div>
           </div>
-          <div class="col-span-2 text-center">
-            <div class="flex items-center justify-center space-x-2">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-sky-500"></div>
-              <span class="text-sm text-slate-300">@quinn_m</span>
-            </div>
+          <div class="col-span-2 md:col-span-2 text-center hidden md:flex items-center justify-center space-x-2">
+            <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-sky-500 flex-shrink-0"></div>
+            <span class="text-sm text-slate-300">@quinn_m</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-2 md:col-span-1 text-center">
             <span class="text-sm font-medium text-slate-300">41</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-1 text-center hidden md:block">
             <span class="text-sm text-slate-400">1.5k</span>
           </div>
-          <div class="col-span-2 text-right">
+          <div class="col-span-2 text-right hidden md:block">
             <p class="text-xs text-slate-400">12 hours ago</p>
             <p class="text-xs text-nex-primary">by @avery_s</p>
           </div>
         </div>
         
         <!-- Regular Topic 7 -->
-        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('css-frameworks')">
-          <div class="col-span-6">
-            <div class="flex items-start space-x-3">
-              <span class="text-pink-400 mt-1">🎨</span>
-              <div>
-                <h3 class="font-semibold hover:text-nex-primary transition">Tailwind vs CSS-in-JS in 2025 - What's your take?</h3>
+        <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('css-frameworks')">
+          <div class="col-span-10 md:col-span-6">
+            <div class="flex items-start space-x-2 md:space-x-3">
+              <span class="text-pink-400 mt-1 flex-shrink-0">🎨</span>
+              <div class="min-w-0">
+                <h3 class="font-semibold hover:text-nex-primary transition text-sm md:text-base truncate">Tailwind vs CSS-in-JS in 2025 - What's your take?</h3>
                 <div class="flex flex-wrap gap-1 mt-1">
                   <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#css</span>
-                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#tailwind</span>
+                  <span class="hidden sm:inline px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#tailwind</span>
                 </div>
               </div>
             </div>
           </div>
-          <div class="col-span-2 text-center">
-            <div class="flex items-center justify-center space-x-2">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-sky-500 to-cyan-500"></div>
-              <span class="text-sm text-slate-300">@tayk</span>
-            </div>
+          <div class="col-span-2 md:col-span-2 text-center hidden md:flex items-center justify-center space-x-2">
+            <div class="w-6 h-6 rounded-full bg-gradient-to-r from-sky-500 to-cyan-500 flex-shrink-0"></div>
+            <span class="text-sm text-slate-300">@tayk</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-2 md:col-span-1 text-center">
             <span class="text-sm font-medium text-slate-300">67</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-1 text-center hidden md:block">
             <span class="text-sm text-slate-400">2.8k</span>
           </div>
-          <div class="col-span-2 text-right">
+          <div class="col-span-2 text-right hidden md:block">
             <p class="text-xs text-slate-400">1 day ago</p>
             <p class="text-xs text-nex-primary">by @maya_writes</p>
           </div>
