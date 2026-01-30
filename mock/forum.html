@@ -51,19 +51,50 @@
           <span class="text-xl font-bold gradient-text">Nexopia</span>
         </a>
         
+        <!-- Desktop Navigation -->
         <div class="hidden md:flex items-center space-x-8">
           <a href="discover.html" class="text-slate-300 hover:text-white transition">Discover</a>
           <a href="forums.html" class="text-white font-medium">Forums</a>
           <a href="profile.html" class="text-slate-300 hover:text-white transition">Your Space</a>
           <a href="network.html" class="text-slate-300 hover:text-white transition">Network</a>
         </div>
-        
+
         <div class="flex items-center space-x-4">
+          <!-- Mobile Menu Button -->
+          <button onclick="toggleMobileMenu()" class="md:hidden text-slate-300 hover:text-white transition p-2">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+          </button>
           <a href="index.html" class="w-10 h-10 rounded-full bg-gradient-to-r from-nex-primary to-nex-accent avatar-ring cursor-pointer"></a>
         </div>
       </div>
     </div>
   </nav>
+
+  <!-- Mobile Menu -->
+  <div id="mobileMenu" class="hidden fixed inset-x-0 top-16 z-40 glass border-b border-slate-700/50 p-4 md:hidden max-h-[calc(100vh-4rem)] overflow-y-auto">
+    <div class="flex flex-col space-y-2">
+      <a href="discover.html" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+        <span>Discover</span>
+      </a>
+      <a href="forums.html" class="px-4 py-3 rounded-xl bg-nex-primary/20 text-nex-primary font-medium flex items-center space-x-3">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8h2a2 2 0 012 2v6a2 2 0 01-2 2h-2v4l-4-4H9a1.994 1.994 0 01-1.414-.586m0 0L11 14h4a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2v4l.586-.586z"></path></svg>
+        <span>Forums</span>
+      </a>
+      <a href="profile.html" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+        <span>Your Space</span>
+      </a>
+      <a href="network.html" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        <span>Network</span>
+      </a>
+      <a href="messages.html" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"></path></svg>
+        <span>Messages</span>
+      </a>
+    </div>
+  </div>
 
   <!-- Forum Header -->
   <section class="py-8 border-b border-slate-800">
@@ -151,102 +182,103 @@
     <!-- Topics Table -->
     <div class="glass rounded-xl overflow-hidden">
       <!-- Table Header -->
-      <div class="grid grid-cols-12 gap-4 px-6 py-3 bg-slate-800/50 border-b border-slate-700 text-xs font-semibold text-slate-400 uppercase tracking-wider">
+      <div class="hidden md:grid grid-cols-12 gap-4 px-6 py-3 bg-slate-800/50 border-b border-slate-700 text-xs font-semibold text-slate-400 uppercase tracking-wider">
         <div class="col-span-6">Topic</div>
         <div class="col-span-2 text-center">Author</div>
         <div class="col-span-1 text-center">Replies</div>
         <div class="col-span-1 text-center">Views</div>
         <div class="col-span-2 text-right">Last Post</div>
       </div>
+      <!-- Mobile Table Header -->
+      <div class="md:hidden grid grid-cols-12 gap-2 px-4 py-3 bg-slate-800/50 border-b border-slate-700 text-xs font-semibold text-slate-400 uppercase tracking-wider">
+        <div class="col-span-10">Topic</div>
+        <div class="col-span-2 text-center">Replies</div>
+      </div>
       
       <!-- Topics List -->
       <div id="topicsList" class="divide-y divide-slate-700/50">
         
         <!-- Sticky Topic 1 -->
-        <div class="topic-row sticky-topic grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('welcome')">
-          <div class="col-span-6">
-            <div class="flex items-start space-x-3">
-              <span class="text-nex-primary mt-1">📌</span>
-              <div>
-                <h3 class="font-semibold text-nex-primary hover:underline">Welcome to the Technology Forum - Read This First!</h3>
-                <p class="text-xs text-slate-400 mt-1">Posted by <span class="text-slate-300">@tech_mod</span> • 3 days ago</p>
+        <div class="topic-row sticky-topic grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('welcome')">
+          <div class="col-span-10 md:col-span-6">
+            <div class="flex items-start space-x-2 md:space-x-3">
+              <span class="text-nex-primary mt-1 flex-shrink-0">📌</span>
+              <div class="min-w-0">
+                <h3 class="font-semibold text-nex-primary hover:underline text-sm md:text-base truncate">Welcome to the Technology Forum - Read This First!</h3>
+                <p class="text-xs text-slate-400 mt-1 hidden md:block">Posted by <span class="text-slate-300">@tech_mod</span> • 3 days ago</p>
+                <p class="text-xs text-slate-400 mt-1 md:hidden">@tech_mod • 3d ago</p>
               </div>
             </div>
           </div>
-          <div class="col-span-2 text-center">
-            <div class="flex items-center justify-center space-x-2">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"></div>
-              <span class="text-sm text-slate-300">@tech_mod</span>
-            </div>
+          <div class="col-span-2 md:col-span-2 text-center hidden md:flex items-center justify-center space-x-2">
+            <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500 flex-shrink-0"></div>
+            <span class="text-sm text-slate-300">@tech_mod</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-2 md:col-span-1 text-center">
             <span class="text-sm font-medium text-slate-300">45</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-1 text-center hidden md:block">
             <span class="text-sm text-slate-400">1.2k</span>
           </div>
-          <div class="col-span-2 text-right">
+          <div class="col-span-2 text-right hidden md:block">
             <p class="text-xs text-slate-400">2 hours ago</p>
             <p class="text-xs text-nex-primary">by @jordanl</p>
           </div>
         </div>
         
         <!-- Sticky Topic 2 -->
-        <div class="topic-row sticky-topic grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('guidelines')">
-          <div class="col-span-6">
-            <div class="flex items-start space-x-3">
-              <span class="text-nex-primary mt-1">📌</span>
-              <div>
-                <h3 class="font-semibold text-nex-primary hover:underline">Forum Guidelines & Rules - Updated 2025</h3>
-                <p class="text-xs text-slate-400 mt-1">Posted by <span class="text-slate-300">@tech_mod</span> • 1 week ago</p>
+        <div class="topic-row sticky-topic grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('guidelines')">
+          <div class="col-span-10 md:col-span-6">
+            <div class="flex items-start space-x-2 md:space-x-3">
+              <span class="text-nex-primary mt-1 flex-shrink-0">📌</span>
+              <div class="min-w-0">
+                <h3 class="font-semibold text-nex-primary hover:underline text-sm md:text-base truncate">Forum Guidelines & Rules - Updated 2025</h3>
+                <p class="text-xs text-slate-400 mt-1 hidden md:block">Posted by <span class="text-slate-300">@tech_mod</span> • 1 week ago</p>
+                <p class="text-xs text-slate-400 mt-1 md:hidden">@tech_mod • 1w ago</p>
               </div>
             </div>
           </div>
-          <div class="col-span-2 text-center">
-            <div class="flex items-center justify-center space-x-2">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"></div>
-              <span class="text-sm text-slate-300">@tech_mod</span>
-            </div>
+          <div class="col-span-2 md:col-span-2 text-center hidden md:flex items-center justify-center space-x-2">
+            <div class="w-6 h-6 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500 flex-shrink-0"></div>
+            <span class="text-sm text-slate-300">@tech_mod</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-2 md:col-span-1 text-center">
             <span class="text-sm font-medium text-slate-300">28</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-1 text-center hidden md:block">
             <span class="text-sm text-slate-400">856</span>
           </div>
-          <div class="col-span-2 text-right">
+          <div class="col-span-2 text-right hidden md:block">
             <p class="text-xs text-slate-400">5 hours ago</p>
             <p class="text-xs text-nex-primary">by @sam_t</p>
           </div>
         </div>
         
         <!-- Regular Topic 1 -->
-        <div class="topic-row grid grid-cols-12 gap-4 px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('ai-2025')">
-          <div class="col-span-6">
-            <div class="flex items-start space-x-3">
-              <span class="text-nex-secondary mt-1">💬</span>
-              <div>
-                <h3 class="font-semibold hover:text-nex-primary transition">The State of AI in 2025: What I'm Excited About</h3>
+        <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('ai-2025')">
+          <div class="col-span-10 md:col-span-6">
+            <div class="flex items-start space-x-2 md:space-x-3">
+              <span class="text-nex-secondary mt-1 flex-shrink-0">💬</span>
+              <div class="min-w-0">
+                <h3 class="font-semibold hover:text-nex-primary transition text-sm md:text-base truncate">The State of AI in 2025: What I'm Excited About</h3>
                 <div class="flex flex-wrap gap-1 mt-1">
                   <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#AI</span>
-                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#machinelearning</span>
+                  <span class="px-2 py-0.5 bg-slate-700/50 rounded text-xs text-slate-400">#ML</span>
                 </div>
               </div>
             </div>
           </div>
-          <div class="col-span-2 text-center">
-            <div class="flex items-center justify-center space-x-2">
-              <div class="w-6 h-6 rounded-full bg-gradient-to-r from-sky-500 to-blue-500"></div>
-              <span class="text-sm text-slate-300">@jordanl</span>
-            </div>
+          <div class="col-span-2 md:col-span-2 text-center hidden md:flex items-center justify-center space-x-2">
+            <div class="w-6 h-6 rounded-full bg-gradient-to-r from-sky-500 to-blue-500 flex-shrink-0"></div>
+            <span class="text-sm text-slate-300">@jordanl</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-2 md:col-span-1 text-center">
             <span class="text-sm font-medium text-slate-300">32</span>
           </div>
-          <div class="col-span-1 text-center">
+          <div class="col-span-1 text-center hidden md:block">
             <span class="text-sm text-slate-400">892</span>
           </div>
-          <div class="col-span-2 text-right">
+          <div class="col-span-2 text-right hidden md:block">
             <p class="text-xs text-slate-400">30 mins ago</p>
             <p class="text-xs text-nex-primary">by @maya_writes</p>
           </div>
@@ -468,6 +500,11 @@
   </div>
 
   <script>
+    function toggleMobileMenu() {
+      const menu = document.getElementById('mobileMenu');
+      menu.classList.toggle('hidden');
+    }
+
     function openNewTopic() {
       document.getElementById('newTopicForm').classList.remove('hidden');
       document.getElementById('topicTitle').focus();
