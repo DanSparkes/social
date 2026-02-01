@@ -41,7 +41,7 @@
   </style>
 </head>
 <body class="bg-nex-dark text-slate-100 min-h-screen">
-  
+
   <!-- Navigation -->
   <nav class="glass sticky top-0 z-50 border-b border-slate-700/50">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -52,7 +52,7 @@
           </div>
           <span class="text-xl font-bold gradient-text">Nexopia</span>
         </a>
-        
+
         <!-- Desktop Navigation -->
         <div class="hidden md:flex items-center space-x-8">
           <a href="discover.html" class="text-slate-300 hover:text-white transition">Discover</a>
@@ -104,7 +104,7 @@
       <div class="text-center max-w-2xl mx-auto">
         <h1 class="text-4xl font-bold mb-4">Your Network</h1>
         <p class="text-slate-400 mb-8">
-          247 connections across 5 relationship depths. 
+          247 connections across 5 relationship depths.
           Relationships evolve naturally based on interaction, not just connections.
         </p>
       </div>
@@ -113,7 +113,7 @@
 
   <!-- Main Content -->
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
-    
+
     <!-- Stats Cards -->
     <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-12">
       <div class="glass rounded-2xl p-6 text-center">
@@ -144,7 +144,7 @@
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-      
+
       <!-- Network Visualization -->
       <div class="lg:col-span-2 space-y-6">
         <!-- Filter -->
@@ -166,7 +166,7 @@
             </div>
           </div>
         </div>
-        
+
         <!-- Network Grid -->
         <div id="network-grid" class="grid grid-cols-2 md:grid-cols-3 gap-4">
           <!-- Close Nodes -->
@@ -188,7 +188,7 @@
               <button onclick="openMessage('jordanl')" class="text-nex-primary text-xs hover:underline">Message</button>
             </div>
           </div>
-          
+
           <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="close">
             <div class="flex items-center space-x-3 mb-3">
               <div class="w-12 h-12 rounded-full bg-gradient-to-r from-cyan-500 to-sky-500"></div>
@@ -207,7 +207,7 @@
               <button onclick="openMessage('sam_t')" class="text-nex-primary text-xs hover:underline">Message</button>
             </div>
           </div>
-          
+
           <!-- Trusted Nodes -->
           <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="trusted">
             <div class="flex items-center space-x-3 mb-3">
@@ -227,7 +227,7 @@
               <button onclick="openMessage('maya_writes')" class="text-nex-primary text-xs hover:underline">Message</button>
             </div>
           </div>
-          
+
           <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="trusted">
             <div class="flex items-center space-x-3 mb-3">
               <div class="w-12 h-12 rounded-full bg-gradient-to-r from-blue-600 to-sky-600"></div>
@@ -246,7 +246,7 @@
               <button onclick="openMessage('rileyc')" class="text-nex-primary text-xs hover:underline">Message</button>
             </div>
           </div>
-          
+
           <!-- Frequent Nodes -->
           <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="frequent">
             <div class="flex items-center space-x-3 mb-3">
@@ -266,7 +266,7 @@
               <button onclick="openMessage('tayk')" class="text-nex-primary text-xs hover:underline">Message</button>
             </div>
           </div>
-          
+
           <div class="network-item glass rounded-2xl p-4 hover-lift" data-relationship="frequent">
             <div class="flex items-center space-x-3 mb-3">
               <div class="w-12 h-12 rounded-full bg-gradient-to-r from-cyan-600 to-blue-600"></div>
@@ -286,7 +286,7 @@
             </div>
           </div>
         </div>
-        
+
         <!-- Load More -->
         <div class="text-center">
           <button onclick="loadMore()" class="px-8 py-3 border border-slate-600 rounded-full text-slate-300 hover:bg-slate-800 transition hover-lift">
@@ -294,7 +294,7 @@
           </button>
         </div>
       </div>
-      
+
       <!-- Sidebar -->
       <div class="lg:col-span-1 space-y-6">
         <!-- Network Growth -->
@@ -321,7 +321,7 @@
             </div>
           </div>
         </div>
-        
+
         <!-- Relationship Info -->
         <div class="glass rounded-2xl p-6">
           <h3 class="font-bold text-lg mb-4">How It Works</h3>
@@ -363,7 +363,7 @@
             </div>
           </div>
         </div>
-        
+
         <!-- Discover More -->
         <div class="glass rounded-2xl p-6">
           <h3 class="font-bold text-lg mb-4">Discover More</h3>
@@ -402,7 +402,7 @@
           btn.className = 'px-4 py-2 rounded-full text-slate-400 hover:text-white text-sm font-medium transition';
         }
       });
-      
+
       // Filter items
       const items = document.querySelectorAll('.network-item');
       items.forEach(item => {
@@ -413,11 +413,11 @@
         }
       });
     }
-    
+
     function toggleView(view) {
       const gridBtn = document.getElementById('view-grid');
       const listBtn = document.getElementById('view-list');
-      
+
       if (view === 'grid') {
         gridBtn.className = 'p-2 rounded-lg bg-nex-primary/20 text-nex-primary';
         listBtn.className = 'p-2 rounded-lg text-slate-400 hover:bg-slate-700/50';
@@ -426,15 +426,15 @@
         gridBtn.className = 'p-2 rounded-lg text-slate-400 hover:bg-slate-700/50';
       }
     }
-    
+
     function openMessage(username) {
       showToast(`Opening message to @${username}`);
     }
-    
+
     function loadMore() {
       showToast('Loading more connections...');
     }
-    
+
     function showToast(message) {
       const toast = document.createElement('div');
       toast.className = 'fixed bottom-4 right-4 glass px-6 py-3 rounded-xl shadow-2xl z-50';
