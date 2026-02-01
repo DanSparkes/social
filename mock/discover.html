@@ -37,7 +37,7 @@
   </style>
 </head>
 <body class="bg-nex-dark text-slate-100 min-h-screen">
-  
+
   <!-- Navigation -->
   <nav class="glass sticky top-0 z-50 border-b border-slate-700/50">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -48,7 +48,7 @@
           </div>
           <span class="text-xl font-bold gradient-text">Nexopia</span>
         </a>
-        
+
         <!-- Desktop Navigation -->
         <div class="hidden md:flex items-center space-x-8">
           <a href="discover.html" class="text-white font-medium">Discover</a>
@@ -99,12 +99,12 @@
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
       <h1 class="text-4xl font-bold mb-4">Discover</h1>
       <p class="text-slate-400 mb-8">Find people, forums, and topics that match your interests</p>
-      
+
       <div class="relative">
         <input type="text" placeholder="Search people, forums, topics..." class="w-full px-6 py-4 bg-slate-800/50 rounded-2xl text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none text-lg">
         <svg class="w-6 h-6 absolute right-6 top-1/2 transform -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
       </div>
-      
+
       <div class="flex flex-wrap justify-center gap-2 mt-6">
         <span class="text-slate-400 text-sm">Trending:</span>
         <button class="px-3 py-1 bg-slate-800/50 rounded-full text-sm text-nex-primary hover:bg-slate-700/50 transition">#design</button>
@@ -117,14 +117,14 @@
 
   <!-- Main Content -->
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
-    
+
     <!-- Tabs -->
     <div class="flex space-x-1 bg-slate-800/30 rounded-full p-1 mb-8 max-w-md mx-auto">
       <button onclick="switchTab('people')" id="tab-people" class="flex-1 py-2 px-4 rounded-full bg-nex-primary text-white text-sm font-medium transition">People</button>
       <button onclick="switchTab('forums')" id="tab-forums" class="flex-1 py-2 px-4 rounded-full text-slate-400 hover:text-white text-sm font-medium transition">Forums</button>
       <button onclick="switchTab('topics')" id="tab-topics" class="flex-1 py-2 px-4 rounded-full text-slate-400 hover:text-white text-sm font-medium transition">Topics</button>
     </div>
-    
+
     <!-- People Section -->
     <div id="content-people" class="space-y-6">
       <div class="flex items-center justify-between">
@@ -138,7 +138,7 @@
           </select>
         </div>
       </div>
-      
+
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <!-- Person Cards -->
         <div class="glass rounded-2xl p-6 hover-lift">
@@ -164,7 +164,7 @@
             </button>
           </div>
         </div>
-        
+
         <div class="glass rounded-2xl p-6 hover-lift">
           <div class="flex items-start space-x-4">
             <div class="w-16 h-16 rounded-full bg-gradient-to-r from-sky-500 to-blue-500 flex-shrink-0"></div>
@@ -188,7 +188,7 @@
             </button>
           </div>
         </div>
-        
+
         <div class="glass rounded-2xl p-6 hover-lift">
           <div class="flex items-start space-x-4">
             <div class="w-16 h-16 rounded-full bg-gradient-to-r from-cyan-500 to-sky-500 flex-shrink-0"></div>
@@ -212,7 +212,7 @@
             </button>
           </div>
         </div>
-        
+
         <div class="glass rounded-2xl p-6 hover-lift">
           <div class="flex items-start space-x-4">
             <div class="w-16 h-16 rounded-full bg-gradient-to-r from-blue-600 to-cyan-600 flex-shrink-0"></div>
@@ -236,7 +236,7 @@
             </button>
           </div>
         </div>
-        
+
         <div class="glass rounded-2xl p-6 hover-lift">
           <div class="flex items-start space-x-4">
             <div class="w-16 h-16 rounded-full bg-gradient-to-r from-sky-600 to-blue-600 flex-shrink-0"></div>
@@ -260,7 +260,7 @@
             </button>
           </div>
         </div>
-        
+
         <div class="glass rounded-2xl p-6 hover-lift">
           <div class="flex items-start space-x-4">
             <div class="w-16 h-16 rounded-full bg-gradient-to-r from-cyan-600 to-sky-600 flex-shrink-0"></div>
@@ -285,21 +285,21 @@
           </div>
         </div>
       </div>
-      
+
       <div class="text-center">
         <button onclick="loadMore()" class="px-8 py-3 border border-slate-600 rounded-full text-slate-300 hover:bg-slate-800 transition hover-lift">
           Load More People
         </button>
       </div>
     </div>
-    
+
     <!-- Forums Section -->
     <div id="content-forums" class="hidden space-y-6">
       <div class="flex items-center justify-between">
         <h2 class="text-2xl font-bold">Discover Forums</h2>
         <a href="forums.html" class="text-nex-primary hover:underline">Browse All Forums →</a>
       </div>
-      
+
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="glass rounded-2xl p-6 hover-lift">
           <div class="flex items-start justify-between mb-4">
@@ -320,7 +320,7 @@
             <a href="forums.html?forum=tech" class="text-nex-primary text-sm hover:underline">Enter Forum →</a>
           </div>
         </div>
-        
+
         <div class="glass rounded-2xl p-6 hover-lift">
           <div class="flex items-start justify-between mb-4">
             <div class="flex items-center space-x-3">
@@ -342,13 +342,13 @@
         </div>
       </div>
     </div>
-    
+
     <!-- Topics Section -->
     <div id="content-topics" class="hidden space-y-6">
       <div class="flex items-center justify-between">
         <h2 class="text-2xl font-bold">Trending Topics</h2>
       </div>
-      
+
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
         <button onclick="searchTopic('design')" class="glass rounded-2xl p-6 hover-lift text-center">
           <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-nex-primary to-nex-secondary mx-auto mb-3 flex items-center justify-center">
@@ -357,7 +357,7 @@
           <h3 class="font-bold">#design</h3>
           <p class="text-sm text-slate-400 mt-1">2.4k posts</p>
         </button>
-        
+
         <button onclick="searchTopic('technology')" class="glass rounded-2xl p-6 hover-lift text-center">
           <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-600 mx-auto mb-3 flex items-center justify-center">
             <span class="text-2xl">💻</span>
@@ -365,7 +365,7 @@
           <h3 class="font-bold">#technology</h3>
           <p class="text-sm text-slate-400 mt-1">5.1k posts</p>
         </button>
-        
+
         <button onclick="searchTopic('AI')" class="glass rounded-2xl p-6 hover-lift text-center">
           <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-600 to-blue-600 mx-auto mb-3 flex items-center justify-center">
             <span class="text-2xl">🤖</span>
@@ -373,7 +373,7 @@
           <h3 class="font-bold">#AI</h3>
           <p class="text-sm text-slate-400 mt-1">3.8k posts</p>
         </button>
-        
+
         <button onclick="searchTopic('writing')" class="glass rounded-2xl p-6 hover-lift text-center">
           <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-600 to-sky-600 mx-auto mb-3 flex items-center justify-center">
             <span class="text-2xl">✍️</span>
@@ -381,7 +381,7 @@
           <h3 class="font-bold">#writing</h3>
           <p class="text-sm text-slate-400 mt-1">1.9k posts</p>
         </button>
-        
+
         <button onclick="searchTopic('music')" class="glass rounded-2xl p-6 hover-lift text-center">
           <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-sky-600 to-blue-600 mx-auto mb-3 flex items-center justify-center">
             <span class="text-2xl">🎵</span>
@@ -389,7 +389,7 @@
           <h3 class="font-bold">#music</h3>
           <p class="text-sm text-slate-400 mt-1">4.2k posts</p>
         </button>
-        
+
         <button onclick="searchTopic('photography')" class="glass rounded-2xl p-6 hover-lift text-center">
           <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 mx-auto mb-3 flex items-center justify-center">
             <span class="text-2xl">📸</span>
@@ -397,7 +397,7 @@
           <h3 class="font-bold">#photography</h3>
           <p class="text-sm text-slate-400 mt-1">2.1k posts</p>
         </button>
-        
+
         <button onclick="searchTopic('gaming')" class="glass rounded-2xl p-6 hover-lift text-center">
           <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-500 mx-auto mb-3 flex items-center justify-center">
             <span class="text-2xl">🎮</span>
@@ -405,7 +405,7 @@
           <h3 class="font-bold">#gaming</h3>
           <p class="text-sm text-slate-400 mt-1">6.7k posts</p>
         </button>
-        
+
         <button onclick="searchTopic('science')" class="glass rounded-2xl p-6 hover-lift text-center">
           <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-500 mx-auto mb-3 flex items-center justify-center">
             <span class="text-2xl">🔬</span>
@@ -429,32 +429,32 @@
         document.getElementById(`content-${t}`).classList.add('hidden');
         document.getElementById(`tab-${t}`).className = 'flex-1 py-2 px-4 rounded-full text-slate-400 hover:text-white text-sm font-medium transition';
       });
-      
+
       // Show selected content
       document.getElementById(`content-${tab}`).classList.remove('hidden');
       document.getElementById(`tab-${tab}`).className = 'flex-1 py-2 px-4 rounded-full bg-nex-primary text-white text-sm font-medium transition';
     }
-    
+
     function connectWith(username) {
       showToast(`Connection request sent to @${username}`);
     }
-    
+
     function viewProfile(username) {
       window.location.href = `profile.html?user=${username}`;
     }
-    
+
     function subscribeToForum(forum) {
       showToast(`Subscribed to ${forum} forum`);
     }
-    
+
     function searchTopic(topic) {
       showToast(`Searching #${topic}...`);
     }
-    
+
     function loadMore() {
       showToast('Loading more people...');
     }
-    
+
     function showToast(message) {
       const toast = document.createElement('div');
       toast.className = 'fixed bottom-4 right-4 glass px-6 py-3 rounded-xl shadow-2xl z-50';

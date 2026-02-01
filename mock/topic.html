@@ -39,7 +39,7 @@
   </style>
 </head>
 <body class="bg-nex-dark text-slate-100 min-h-screen">
-  
+
   <!-- Navigation -->
   <nav class="glass sticky top-0 z-50 border-b border-slate-700/50">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -50,7 +50,7 @@
           </div>
           <span class="text-xl font-bold gradient-text">Nexopia</span>
         </a>
-        
+
         <!-- Desktop Navigation -->
         <div class="hidden md:flex items-center space-x-8">
           <a href="discover.html" class="text-slate-300 hover:text-white transition">Discover</a>
@@ -108,7 +108,7 @@
         <span>›</span>
         <span class="text-slate-300">The State of AI in 2025</span>
       </div>
-      
+
       <div class="flex items-start justify-between">
         <div class="flex-1">
           <h1 class="text-2xl md:text-3xl font-bold mb-3">The State of AI in 2025: What I'm Excited About</h1>
@@ -140,7 +140,7 @@
 
   <!-- Main Discussion -->
   <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20">
-    
+
     <!-- Original Post -->
     <div class="glass rounded-xl p-6 mb-6 border-l-4 border-nex-primary">
       <div class="flex space-x-4">
@@ -157,7 +157,7 @@
             <p class="text-slate-500">Joined 2024</p>
           </div>
         </div>
-        
+
         <!-- Post Content -->
         <div class="flex-1 min-w-0">
           <div class="flex items-center justify-between mb-4">
@@ -168,22 +168,22 @@
               <span class="px-2 py-1 bg-slate-700/50 rounded text-xs text-slate-400">#future</span>
             </div>
           </div>
-          
+
           <div class="post-content text-slate-200 leading-relaxed">
             <p>We've seen incredible advances in AI this year. From better code assistants to more nuanced conversational AI, the landscape is shifting rapidly. Here are my thoughts on where we're headed...</p>
-            
+
             <p class="mt-4"><strong>1. Code Generation is Getting Scary Good</strong></p>
             <p>The latest models can understand context across entire codebases, not just individual functions. They suggest architectural improvements, catch bugs before they happen, and even write comprehensive tests. It's not replacing developers yet, but it's becoming an indispensable pair programmer.</p>
-            
+
             <p class="mt-4"><strong>2. Multimodal AI is the Real Game Changer</strong></p>
             <p>Being able to work with text, images, audio, and video in a single context opens up so many possibilities. I've been experimenting with AI that can understand UI mockups and generate working code from them. The accuracy is mind-blowing.</p>
-            
+
             <p class="mt-4"><strong>3. Local Models Are Finally Viable</strong></p>
             <p>You can now run genuinely useful AI on consumer hardware. Privacy concerns aside, this democratizes access in a way cloud-only services never could. I'm running a 70B parameter model on my workstation that rivals GPT-4 from last year.</p>
-            
+
             <p class="mt-4">What are you all most excited about? What concerns do you have?</p>
           </div>
-          
+
           <!-- Post Actions -->
           <div class="flex items-center justify-between mt-6 pt-4 border-t border-slate-700/50">
             <div class="flex items-center space-x-4">
@@ -244,7 +244,7 @@
 
     <!-- Replies -->
     <div class="space-y-4">
-      
+
       <!-- Reply 1 -->
       <div class="glass rounded-xl p-6">
         <div class="flex space-x-4">
@@ -319,7 +319,7 @@
             </div>
           </div>
         </div>
-        
+
         <!-- Nested Reply -->
         <div class="ml-24 mt-4 pl-6 border-l-2 border-slate-700">
           <div class="glass rounded-xl p-4 bg-slate-800/30">
@@ -423,11 +423,11 @@
         showToast('Unsubscribed from topic');
       }
     }
-    
+
     function toggleLike(btn) {
       const icon = btn.querySelector('svg');
       const isLiked = btn.classList.contains('text-nex-accent');
-      
+
       if (isLiked) {
         btn.classList.remove('text-nex-accent');
         btn.classList.add('text-slate-400');
@@ -440,13 +440,13 @@
         icon.removeAttribute('stroke');
       }
     }
-    
+
     function quoteReply(username) {
       const replyBox = document.getElementById('replyContent');
       replyBox.value += `@${username} said: "..." `;
       replyBox.focus();
     }
-    
+
     function submitReply() {
       const content = document.getElementById('replyContent').value;
       if (content.trim()) {
@@ -456,7 +456,7 @@
         showToast('Please enter a reply');
       }
     }
-    
+
     function submitQuickReply() {
       const content = document.getElementById('quickReplyContent').value;
       if (content.trim()) {
@@ -466,7 +466,7 @@
         showToast('Please enter a reply');
       }
     }
-    
+
     function toggleNestedView() {
       const btn = document.getElementById('nestedViewBtn');
       if (btn.textContent === 'Threaded View') {
@@ -477,11 +477,11 @@
         showToast('Switched to flat view');
       }
     }
-    
+
     function loadMoreReplies() {
       showToast('Loading more replies...');
     }
-    
+
     function showToast(message) {
       const toast = document.createElement('div');
       toast.className = 'fixed bottom-4 right-4 glass px-6 py-3 rounded-xl shadow-2xl z-50';

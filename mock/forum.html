@@ -39,7 +39,7 @@
   </style>
 </head>
 <body class="bg-nex-dark text-slate-100 min-h-screen">
-  
+
   <!-- Navigation -->
   <nav class="glass sticky top-0 z-50 border-b border-slate-700/50">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -50,7 +50,7 @@
           </div>
           <span class="text-xl font-bold gradient-text">Nexopia</span>
         </a>
-        
+
         <!-- Desktop Navigation -->
         <div class="hidden md:flex items-center space-x-8">
           <a href="discover.html" class="text-slate-300 hover:text-white transition">Discover</a>
@@ -112,7 +112,7 @@
             <p class="text-slate-400 text-sm mt-1">Discussion about emerging technologies, programming, AI, and the future of tech.</p>
           </div>
         </div>
-        
+
         <div class="flex items-center space-x-4 mt-4 md:mt-0">
           <div class="text-right">
             <p class="text-2xl font-bold">12.5k</p>
@@ -133,7 +133,7 @@
 
   <!-- Main Content -->
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-20">
-    
+
     <!-- Filters & Sort -->
     <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
       <div class="flex space-x-1 bg-slate-800/50 rounded-lg p-1">
@@ -142,7 +142,7 @@
         <button onclick="filterTopics('unread')" id="filter-unread" class="px-4 py-2 rounded-md text-slate-400 hover:text-white text-sm font-medium transition">Unread</button>
         <button onclick="filterTopics('mine')" id="filter-mine" class="px-4 py-2 rounded-md text-slate-400 hover:text-white text-sm font-medium transition">My Topics</button>
       </div>
-      
+
       <div class="flex items-center space-x-3">
         <select id="sortSelect" onchange="sortTopics()" class="bg-slate-800/50 text-slate-300 rounded-lg px-4 py-2 border border-slate-700 focus:border-nex-primary focus:outline-none text-sm">
           <option value="newest">Newest First</option>
@@ -178,7 +178,7 @@
         <button onclick="submitTopic()" class="px-6 py-2 btn-primary text-white rounded-lg font-semibold hover:shadow-lg transition">Post Topic</button>
       </div>
     </div>
-    
+
     <!-- Topics Table -->
     <div class="glass rounded-xl overflow-hidden">
       <!-- Table Header -->
@@ -194,10 +194,10 @@
         <div class="col-span-10">Topic</div>
         <div class="col-span-2 text-center">Replies</div>
       </div>
-      
+
       <!-- Topics List -->
       <div id="topicsList" class="divide-y divide-slate-700/50">
-        
+
         <!-- Sticky Topic 1 -->
         <div class="topic-row sticky-topic grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('welcome')">
           <div class="col-span-10 md:col-span-6">
@@ -225,7 +225,7 @@
             <p class="text-xs text-nex-primary">by @jordanl</p>
           </div>
         </div>
-        
+
         <!-- Sticky Topic 2 -->
         <div class="topic-row sticky-topic grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('guidelines')">
           <div class="col-span-10 md:col-span-6">
@@ -253,7 +253,7 @@
             <p class="text-xs text-nex-primary">by @sam_t</p>
           </div>
         </div>
-        
+
         <!-- Regular Topic 1 -->
         <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('ai-2025')">
           <div class="col-span-10 md:col-span-6">
@@ -283,7 +283,7 @@
             <p class="text-xs text-nex-primary">by @maya_writes</p>
           </div>
         </div>
-        
+
         <!-- Regular Topic 2 -->
         <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('react-ui-kit')">
           <div class="col-span-10 md:col-span-6">
@@ -313,7 +313,7 @@
             <p class="text-xs text-nex-primary">by @rileyc</p>
           </div>
         </div>
-        
+
         <!-- Regular Topic 3 -->
         <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('m4-macbook')">
           <div class="col-span-10 md:col-span-6">
@@ -343,7 +343,7 @@
             <p class="text-xs text-nex-primary">by @tayk</p>
           </div>
         </div>
-        
+
         <!-- Regular Topic 4 -->
         <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('typescript-tips')">
           <div class="col-span-10 md:col-span-6">
@@ -373,7 +373,7 @@
             <p class="text-xs text-nex-primary">by @jordanl</p>
           </div>
         </div>
-        
+
         <!-- Regular Topic 5 -->
         <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('remote-work-tools')">
           <div class="col-span-10 md:col-span-6">
@@ -403,7 +403,7 @@
             <p class="text-xs text-nex-primary">by @sam_t</p>
           </div>
         </div>
-        
+
         <!-- Regular Topic 6 -->
         <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('rust-learning')">
           <div class="col-span-10 md:col-span-6">
@@ -433,7 +433,7 @@
             <p class="text-xs text-nex-primary">by @avery_s</p>
           </div>
         </div>
-        
+
         <!-- Regular Topic 7 -->
         <div class="topic-row grid grid-cols-12 gap-2 md:gap-4 px-4 md:px-6 py-4 items-center cursor-pointer transition" onclick="openTopic('css-frameworks')">
           <div class="col-span-10 md:col-span-6">
@@ -463,10 +463,10 @@
             <p class="text-xs text-nex-primary">by @maya_writes</p>
           </div>
         </div>
-        
+
       </div>
     </div>
-    
+
     <!-- Pagination -->
     <div class="flex items-center justify-between mt-6">
       <div class="flex items-center space-x-2">
@@ -484,7 +484,7 @@
         Showing 1-7 of 12,547 topics
       </div>
     </div>
-    
+
   </div>
 
   <script>
@@ -497,13 +497,13 @@
       document.getElementById('newTopicForm').classList.remove('hidden');
       document.getElementById('topicTitle').focus();
     }
-    
+
     function closeNewTopic() {
       document.getElementById('newTopicForm').classList.add('hidden');
       document.getElementById('topicTitle').value = '';
       document.getElementById('topicContent').value = '';
     }
-    
+
     function submitTopic() {
       const title = document.getElementById('topicTitle').value;
       if (title.trim()) {
@@ -513,11 +513,11 @@
         showToast('Please enter a topic title');
       }
     }
-    
+
     function openTopic(topicId) {
       window.location.href = `topic.html?id=${topicId}`;
     }
-    
+
     function filterTopics(filter) {
       // Update button states
       ['all', 'sticky', 'unread', 'mine'].forEach(f => {
@@ -528,7 +528,7 @@
           btn.className = 'px-4 py-2 rounded-md text-slate-400 hover:text-white text-sm font-medium transition';
         }
       });
-      
+
       // Show/hide topics based on filter
       const topics = document.querySelectorAll('.topic-row');
       topics.forEach(topic => {
@@ -541,15 +541,15 @@
           topic.style.display = 'grid';
         }
       });
-      
+
       showToast(`Filtered by: ${filter}`);
     }
-    
+
     function sortTopics() {
       const sortValue = document.getElementById('sortSelect').value;
       showToast(`Sorted by: ${sortValue}`);
     }
-    
+
     function showToast(message) {
       const toast = document.createElement('div');
       toast.className = 'fixed bottom-4 right-4 glass px-6 py-3 rounded-xl shadow-2xl z-50';

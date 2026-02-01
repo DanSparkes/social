@@ -1,0 +1,51 @@
+# Standard HTTP headers
+proxy_set_header   QUERY_STRING       $query_string;
+proxy_set_header   REQUEST_METHOD     $request_method;
+proxy_set_header   CONTENT_TYPE       $content_type;
+proxy_set_header   CONTENT_LENGTH     $content_length;
+
+# URI and path information
+proxy_set_header   REQUEST_URI        $request_uri;
+proxy_set_header   PATH_INFO          $document_uri;
+proxy_set_header   DOCUMENT_ROOT      $document_root;
+proxy_set_header   SERVER_PROTOCOL    $server_protocol;
+proxy_set_header   REQUEST_SCHEME     $scheme;
+proxy_set_header   HTTPS              $https;
+
+# Connection information
+proxy_set_header   REMOTE_ADDR        $remote_addr;
+proxy_set_header   REMOTE_PORT        $remote_port;
+proxy_set_header   SERVER_PORT        $server_port;
+proxy_set_header   SERVER_NAME        $server_name;
+
+# Recommended ASGI headers
+proxy_set_header   X-Forwarded-For    $proxy_add_x_forwarded_for;
+proxy_set_header   X-Forwarded-Proto  $http_x_forwarded_proto;
+proxy_set_header   X-Real-IP          $remote_addr;
+proxy_set_header   Host               $http_host;
+
+proxy_pass_header Access-Control-Allow-Origin;
+proxy_pass_header Access-Control-Allow-Methods;
+proxy_pass_header Access-Control-Allow-Headers;
+proxy_pass_header Access-Control-Allow-Credentials;
+proxy_pass_header Access-Control-Expose-Headers;
+proxy_pass_header Access-Control-Max-Age;
+proxy_pass_header Set-Cookie;
+proxy_pass_header Cookie;
+
+proxy_read_timeout 75s;
+proxy_connect_timeout 10s;
+proxy_send_timeout 60s;
+proxy_buffer_size 128k;
+proxy_buffers 4 256k;
+proxy_busy_buffers_size 256k;
+proxy_http_version 1.1;
+proxy_set_header Connection "";
+
+# OpenTelemetry specific headers
+proxy_pass_header traceparent;
+proxy_pass_header tracestate;
+proxy_pass_header baggage;
+
+# Make sure these headers are preserved when passing to upstream
+proxy_pass_request_headers on;
