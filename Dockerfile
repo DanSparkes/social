@@ -1,4 +1,4 @@
-FROM --platform=x86_64 alpine:3.22 AS builder
+FROM alpine:3.22 AS builder
 
 ARG ARCH=x86_64
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -16,11 +16,20 @@ RUN apk add --no-cache --update \
 	python3 python3-dev build-base postgresql-dev \
 	libffi-dev jpeg-dev zlib-dev openssl ca-certificates \
 	py3-pip wget nginx libstdc++ \
+    && mkdir /app/static \
 	&& python -m venv /app/venv \
 	&& /app/venv/bin/python -m ensurepip \
 	&& rm -rf /usr/lib/python*/ensurepip \
 	&& rm -rf /root/.cache \
 	&& rm -rf /var/cache/apk/*
+
+COPY nexopia/static /app/static
+
+# Install Node.js and npm for Tailwind/Alpine build
+COPY package.json package-lock.json postcss.config.js tailwind.config.js ./
+RUN apk add --no-cache nodejs npm \
+    && npm install && npx tailwindcss -i /app/static/css/main.css -o /app/static/css/tailwind.css --minify \
+    && cp node_modules/alpinejs/dist/cdn.min.js /app/static/js/alpine.js
 
 FROM alpine:3.22
 
@@ -28,6 +37,8 @@ COPY --from=builder /app/venv /app/venv
 COPY --from=builder /usr/sbin/nginx /usr/sbin/nginx
 COPY --from=builder /etc/nginx /etc/nginx
 COPY --from=builder /usr/lib/nginx /usr/lib/nginx
+COPY --from=builder /app/static/css/tailwind.css /app/static/css/tailwind.css
+COPY --from=builder /app/static/js/alpine.js /app/static/js/alpine.js
 
 WORKDIR /app
 
@@ -37,7 +48,6 @@ RUN apk add --no-cache \
     && rm -f /etc/logrotate.d/* \
 	&& touch /var/log/messages \
 	&& mkdir -p /var/log/supervisor/conf.d \
-	&& mkdir /app/static \
 	&& ldconfig /usr/local/lib
 
 COPY conf/etc /etc/

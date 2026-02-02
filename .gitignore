@@ -1,3 +1,10 @@
+## Ignore all static files except main.css, tailwind.css, and alpine.js
+nexopia/static/*
+!nexopia/static/css/
+!nexopia/static/js/
+!nexopia/static/css/main.css
+!nexopia/static/css/tailwind.css
+!nexopia/static/js/alpine.js
 **/*.egg-info
 **/__pycache__/
 .env
@@ -16,3 +23,5 @@ dist/
 .venv/
 .vscode/
 .idea/
+node_modules/
+.mypy_cache
