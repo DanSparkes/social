@@ -6,21 +6,27 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dbadmin -d nexopia"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
 
   api:
     build: .
     command: python manage.py runserver 0.0.0.0:8000
     volumes:
-      - ./nexopia:/app
+      - ./src:/app
     environment:
       DJANGO_SETTINGS_MODULE: nexopia.settings
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     ports:
       - "8000:8000"
     depends_on:
-      - db
+      db :
+        condition: service_healthy
 
 volumes:
   pgdata:
