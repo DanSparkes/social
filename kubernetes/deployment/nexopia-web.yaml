@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexopia-web
+  namespace: nexopia
+  labels:
+    app: nexopia-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nexopia-web
+  template:
+    metadata:
+      labels:
+        app: nexopia-web
+    spec:
+      containers:
+        - name: web
+          image: nexoregistry.azurecr.io/nexopia-web:dev
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+
+          env:
+            - name: DEBUG
+              value: "false"
+
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: nexopia-secrets
+                  key: SECRET_KEY
+
+            - name: ALLOWED_HOSTS
+              value: "*"
+
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+

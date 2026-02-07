@@ -1,46 +1,3 @@
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: nexopia
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: dev-echo
-  namespace: nexopia
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: dev-echo
-  template:
-    metadata:
-      labels:
-        app: dev-echo
-    spec:
-      containers:
-        - name: dev-echo
-          image: hashicorp/http-echo:1.0
-          args:
-            - "-listen=:8080"
-            - "-text=ok"
-          ports:
-            - containerPort: 8080
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: dev-echo
-  namespace: nexopia
-spec:
-  type: ClusterIP
-  selector:
-    app: dev-echo
-  ports:
-    - name: http
-      port: 80
-      targetPort: 8080
----
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -64,6 +21,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: dev-echo
+                name: nexopia-web
                 port:
                   number: 80

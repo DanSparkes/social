@@ -1,0 +1,45 @@
+FROM python:3.12-alpine
+
+# Basic sane defaults
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    DJANGO_SETTINGS_MODULE=nexopia.settings \
+    PYTHONPATH=/app \
+    PATH="/app/.venv/bin:$PATH" \
+    DATABASE_URL="***REMOVED***"
+
+WORKDIR /app
+
+# OS deps (add more if you need psycopg2, pillow, etc.)
+RUN apk add --no-cache \
+    curl \
+    bash \
+    build-base \
+    libffi-dev \
+    openssl-dev \
+    postgresql-dev
+
+# Install uv
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh \
+ && ln -s /root/.local/bin/uv /usr/local/bin/uv
+
+# Copy dependency files first (for caching)
+COPY pyproject.toml uv.lock ./
+
+# Install deps
+RUN uv sync --frozen
+
+# Copy the Django app to /app (matching production structure)
+COPY nexopia/ .
+
+# Copy entrypoint script
+COPY docker-entrypoint.dev.sh /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh
+
+# Collect static files for Django admin
+RUN DEBUG=false python manage.py collectstatic --noinput
+
+EXPOSE 8080
+
+ENTRYPOINT ["/docker-entrypoint.sh"]
+
