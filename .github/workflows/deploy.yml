@@ -1,0 +1,83 @@
+name: Build and deploy to AKS (tagged releases)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: nexopia-web
+  ACR_LOGIN_SERVER: nexoregistry.azurecr.io
+
+  K8S_NAMESPACE: nexopia
+  DEPLOYMENT_NAME: nexopia-web
+  CONTAINER_NAME: web
+
+  # Path to your deployment manifest in the repo
+  MANIFEST_PATH: k8s/deployment.yaml
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: ACR login
+        run: |
+          az acr login --name "${{ secrets.ACR_NAME }}"
+
+      - name: Build and push image (tag) using Dockerfile.dev
+        run: |
+          set -euo pipefail
+
+          TAG="${GITHUB_REF_NAME}"
+          IMAGE="${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${TAG}"
+
+          echo "Building ${IMAGE} using Dockerfile.dev"
+          docker build -f Dockerfile.dev -t "${IMAGE}" .
+          docker push "${IMAGE}"
+
+      - name: Set AKS context
+        uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ secrets.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ secrets.AKS_CLUSTER_NAME }}
+
+      - name: Ensure namespace exists
+        run: |
+          set -euo pipefail
+          kubectl get ns "${K8S_NAMESPACE}" >/dev/null 2>&1 || kubectl create ns "${K8S_NAMESPACE}"
+
+      - name: Deploy manifest + set image + wait for rollout
+        run: |
+          set -euo pipefail
+
+          TAG="${GITHUB_REF_NAME}"
+          IMAGE="${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${TAG}"
+
+          # Apply the deployment manifest (and any referenced resources in that file)
+          kubectl apply -n "${K8S_NAMESPACE}" -f "${MANIFEST_PATH}"
+
+          # Force the deployment to use the newly pushed tag
+          kubectl set image -n "${K8S_NAMESPACE}" deployment/"${DEPLOYMENT_NAME}" \
+            "${CONTAINER_NAME}"="${IMAGE}"
+
+          # Wait for rollout to finish
+          kubectl rollout status -n "${K8S_NAMESPACE}" deployment/"${DEPLOYMENT_NAME}" --timeout=5m
+
+      - name: Show resulting deployment image
+        if: always()
+        run: |
+          kubectl -n "${K8S_NAMESPACE}" get deploy "${DEPLOYMENT_NAME}" -o jsonpath='{.spec.template.spec.containers[0].image}'; echo
+
