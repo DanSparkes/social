@@ -111,6 +111,16 @@ jobs:
           kubectl rollout status -n "${K8S_NAMESPACE}" deployment/"${DEPLOYMENT_NAME}" --timeout=5m
 
       # -----------------------------
+      # Run database migrations
+      # -----------------------------
+      - name: Run migrations
+        run: |
+          set -euo pipefail
+          POD=$(kubectl get pod -n "${K8S_NAMESPACE}" -l app="${DEPLOYMENT_NAME}" -o jsonpath='{.items[0].metadata.name}')
+          echo "Running migrations on pod ${POD}"
+          kubectl exec -n "${K8S_NAMESPACE}" "${POD}" -- python manage.py migrate --noinput
+
+      # -----------------------------
       # Final verification
       # -----------------------------
       - name: Show deployed image
