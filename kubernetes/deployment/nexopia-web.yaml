@@ -35,20 +35,6 @@ spec:
             - name: ALLOWED_HOSTS
               value: "*"
 
-          readinessProbe:
-            httpGet:
-              path: /health/
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
-
-          livenessProbe:
-            httpGet:
-              path: /health/
-              port: 8080
-            initialDelaySeconds: 15
-            periodSeconds: 20
-
           resources:
             requests:
               cpu: "100m"
