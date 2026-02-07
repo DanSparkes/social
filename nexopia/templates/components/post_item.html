@@ -1,0 +1,31 @@
+<div class="glass rounded-2xl p-6 hover-lift post-item"
+     x-data="{ replyOpen: false, menuOpen: false }">
+
+    <div class="flex items-start space-x-4">
+        <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between mb-2">
+                <div class="relative">
+                    <button @click="menuOpen = !menuOpen" class="...">...</button>
+                    <div x-show="menuOpen" @click.outside="menuOpen = false" class="absolute ...">
+                        </div>
+                </div>
+            </div>
+
+            <div class="flex ... mt-4 pt-4">
+                 <button @click="replyOpen = !replyOpen" class="...">
+                     <svg>...</svg> <span>{{ post.replies.count }} replies</span>
+                 </button>
+
+                 <button hx-post="{% url 'toggle_like' post.id %}"
+                         hx-swap="outerHTML"
+                         class="flex items-center space-x-2 {{ post.is_liked|yesno:'text-nex-accent,text-slate-400' }}">
+                     <svg>...</svg>
+                     <span>{{ post.likes_count }}</span>
+                 </button>
+            </div>
+
+            <div x-show="replyOpen" x-transition class="mt-4 pt-4 ...">
+                 </div>
+        </div>
+    </div>
+</div>

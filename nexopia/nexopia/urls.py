@@ -15,10 +15,23 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+from dashboard import views as dashboard_views
 from django.contrib import admin
 from django.urls import include, path
+from forum import views as forum_views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("health/", include("health_check.urls")),
+    path("", dashboard_views.home, name="home"),
+    path("discover/", dashboard_views.discover, name="discover"),
+    path("forums/", dashboard_views.forums, name="forums"),
+    path("profile/", dashboard_views.profile, name="profile"),
+    path("network/", dashboard_views.network, name="network"),
+    path("messages/", dashboard_views.messages, name="messages"),
+    path("topic/", dashboard_views.topic, name="topic"),
+    path("trending-widget/", dashboard_views.trending_widget, name="trending_widget"),
+    path("create-post/", forum_views.create_post, name="create_post"),
+    path("feed-partial/", forum_views.feed_partial, name="feed_partial"),
+    path("thread_detail", forum_views.feed_view, name="feed_view"),
 ]
