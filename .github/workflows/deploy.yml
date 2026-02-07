@@ -1,13 +1,13 @@
 name: Build and deploy to AKS (tagged releases)
 
 on:
-  push:
-    tags:
-      - "v*"
+  release:
+    types: [published]
   workflow_dispatch: {}
 
 permissions:
   contents: read
+  id-token: write
 
 env:
   IMAGE_NAME: nexopia-web
@@ -17,8 +17,7 @@ env:
   DEPLOYMENT_NAME: nexopia-web
   CONTAINER_NAME: web
 
-  # Path to your Kubernetes manifest in the repo
-  MANIFEST_PATH: k8s/deployment.yaml
+  MANIFEST_PATH: kubernetes/deployment/nexopia-web.yaml
 
 jobs:
   build-and-deploy:
@@ -44,17 +43,27 @@ jobs:
       # -----------------------------
       - name: ACR login
         run: |
-          az acr login --name "${{ secrets.ACR_NAME }}"
+          az acr login --name nexoregistry
 
-      - name: Build and push image (Dockerfile.dev)
+      - name: Determine image tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push image
         run: |
           set -euo pipefail
 
-          TAG="${GITHUB_REF_NAME}"
+          TAG="${{ steps.tag.outputs.tag }}"
           IMAGE="${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${TAG}"
 
-          echo "Building ${IMAGE} using Dockerfile.dev"
-          docker build -f Dockerfile.dev -t "${IMAGE}" .
+          echo "Building ${IMAGE}"
+          docker build -t "${IMAGE}" .
           docker push "${IMAGE}"
 
       # -----------------------------
@@ -63,17 +72,12 @@ jobs:
       - name: Setup kubectl
         uses: azure/setup-kubectl@v4
 
-      - name: Setup kubelogin
-        uses: azure/use-kubelogin@v1
-        with:
-          kubelogin-version: "latest"
-
       - name: Set AKS context
         uses: azure/aks-set-context@v4
         with:
-          resource-group: ${{ secrets.AKS_RESOURCE_GROUP }}
-          cluster-name: ${{ secrets.AKS_CLUSTER_NAME }}
-          use-kubelogin: true
+          resource-group: nexopia
+          cluster-name: nexopia
+          admin: true
 
       # -----------------------------
       # Sanity check: cluster reachable
@@ -96,7 +100,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG="${GITHUB_REF_NAME}"
+          TAG="${{ steps.tag.outputs.tag }}"
           IMAGE="${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${TAG}"
 
           kubectl apply -n "${K8S_NAMESPACE}" -f "${MANIFEST_PATH}"
@@ -116,4 +120,3 @@ jobs:
             get deploy "${DEPLOYMENT_NAME}" \
             -o jsonpath='{.spec.template.spec.containers[0].image}'
           echo
-
