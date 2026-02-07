@@ -63,7 +63,7 @@ jobs:
           IMAGE="${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${TAG}"
 
           echo "Building ${IMAGE}"
-          docker build -t "${IMAGE}" .
+          docker build -f Dockerfile.dev -t "${IMAGE}" .
           docker push "${IMAGE}"
 
       # -----------------------------
