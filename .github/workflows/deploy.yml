@@ -17,7 +17,7 @@ env:
   DEPLOYMENT_NAME: nexopia-web
   CONTAINER_NAME: web
 
-  # Path to your deployment manifest in the repo
+  # Path to your Kubernetes manifest in the repo
   MANIFEST_PATH: k8s/deployment.yaml
 
 jobs:
@@ -25,19 +25,28 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # -----------------------------
+      # Checkout source
+      # -----------------------------
       - name: Checkout
         uses: actions/checkout@v4
 
+      # -----------------------------
+      # Azure authentication
+      # -----------------------------
       - name: Azure login
         uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
+      # -----------------------------
+      # Build + push image to ACR
+      # -----------------------------
       - name: ACR login
         run: |
           az acr login --name "${{ secrets.ACR_NAME }}"
 
-      - name: Build and push image (tag) using Dockerfile.dev
+      - name: Build and push image (Dockerfile.dev)
         run: |
           set -euo pipefail
 
@@ -48,36 +57,63 @@ jobs:
           docker build -f Dockerfile.dev -t "${IMAGE}" .
           docker push "${IMAGE}"
 
+      # -----------------------------
+      # Kubernetes tooling + auth
+      # -----------------------------
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Setup kubelogin
+        uses: azure/use-kubelogin@v1
+        with:
+          kubelogin-version: "latest"
+
       - name: Set AKS context
         uses: azure/aks-set-context@v4
         with:
           resource-group: ${{ secrets.AKS_RESOURCE_GROUP }}
           cluster-name: ${{ secrets.AKS_CLUSTER_NAME }}
+          use-kubelogin: true
 
+      # -----------------------------
+      # Sanity check: cluster reachable
+      # -----------------------------
+      - name: Verify cluster access
+        run: |
+          set -euo pipefail
+          kubectl config current-context
+          kubectl get ns
+
+      # -----------------------------
+      # Deploy to AKS
+      # -----------------------------
       - name: Ensure namespace exists
         run: |
           set -euo pipefail
           kubectl get ns "${K8S_NAMESPACE}" >/dev/null 2>&1 || kubectl create ns "${K8S_NAMESPACE}"
 
-      - name: Deploy manifest + set image + wait for rollout
+      - name: Apply manifest, set image, wait for rollout
         run: |
           set -euo pipefail
 
           TAG="${GITHUB_REF_NAME}"
           IMAGE="${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${TAG}"
 
-          # Apply the deployment manifest (and any referenced resources in that file)
           kubectl apply -n "${K8S_NAMESPACE}" -f "${MANIFEST_PATH}"
 
-          # Force the deployment to use the newly pushed tag
           kubectl set image -n "${K8S_NAMESPACE}" deployment/"${DEPLOYMENT_NAME}" \
             "${CONTAINER_NAME}"="${IMAGE}"
 
-          # Wait for rollout to finish
           kubectl rollout status -n "${K8S_NAMESPACE}" deployment/"${DEPLOYMENT_NAME}" --timeout=5m
 
-      - name: Show resulting deployment image
+      # -----------------------------
+      # Final verification
+      # -----------------------------
+      - name: Show deployed image
         if: always()
         run: |
-          kubectl -n "${K8S_NAMESPACE}" get deploy "${DEPLOYMENT_NAME}" -o jsonpath='{.spec.template.spec.containers[0].image}'; echo
+          kubectl -n "${K8S_NAMESPACE}" \
+            get deploy "${DEPLOYMENT_NAME}" \
+            -o jsonpath='{.spec.template.spec.containers[0].image}'
+          echo
 
