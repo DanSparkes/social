@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Home — Nexopia{% endblock %}
+
+{% block content %}
+<h1 class="text-3xl font-bold mb-6">Welcome to Nexopia</h1>
+
+<!-- Tailwind-styled button -->
+<a href="#" class="inline-block rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 transition">
+  Get Started
+</a>
+
+<!-- Alpine.js toggle example -->
+<div x-data="{ open: false }" class="mt-8 rounded border border-gray-200 p-4">
+  <button
+    @click="open = !open"
+    class="rounded bg-gray-800 px-3 py-1.5 text-sm text-white hover:bg-gray-700 transition"
+  >
+    <span x-text="open ? 'Hide' : 'Show'"></span> Details
+  </button>
+  <p x-show="open" x-transition class="mt-3 text-gray-600 text-sm">
+    This paragraph is toggled with Alpine.js.
+  </p>
+</div>
+
+<!-- HTMX example: fetch a partial -->
+<div class="mt-8 rounded border border-gray-200 p-4">
+  <button
+    hx-get="{% url 'htmx_hello' %}"
+    hx-target="#htmx-result"
+    hx-swap="innerHTML"
+    class="rounded bg-emerald-600 px-3 py-1.5 text-sm text-white hover:bg-emerald-700 transition"
+  >
+    Load Server Message
+  </button>
+  <div id="htmx-result" class="mt-3 text-gray-600 text-sm"></div>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+
+{% block title %}Request Access - Nexopia{% endblock %}
+
+{% block body_class %}bg-nex-dark text-slate-100{% endblock %}
+
+{% block layout %}
+<div class="min-h-screen flex items-center justify-center p-4 relative">
+  
+  <div class="fixed inset-0 overflow-hidden pointer-events-none">
+    <div class="absolute top-1/4 left-1/4 w-96 h-96 bg-nex-primary/10 rounded-full blur-3xl"></div>
+    <div class="absolute bottom-1/4 right-1/4 w-96 h-96 bg-nex-secondary/10 rounded-full blur-3xl"></div>
+  </div>
+
+  <div class="glass rounded-2xl p-8 w-full max-w-md relative shadow-2xl border border-slate-700/50">
+    <div class="text-center mb-8">
+      <div class="w-16 h-16 mx-auto rounded-xl bg-gradient-to-br from-nex-primary to-nex-secondary flex items-center justify-center mb-4">
+        <span class="text-white font-bold text-2xl">N</span>
+      </div>
+      <h1 class="text-3xl font-bold gradient-text mb-2">Welcome to Nexopia</h1>
+    </div>
+
+      <div class="mb-6">
+          <div class="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm">
+            Your account is pending approval.
+          </div>
+      </div>
+  </div>
+
+  <div class="absolute bottom-4 left-0 right-0 text-center">
+    <div class="flex justify-center space-x-6 text-xs text-slate-500">
+      <a href="#" class="hover:text-slate-300 transition">About</a>
+      <a href="#" class="hover:text-slate-300 transition">Privacy</a>
+      <a href="#" class="hover:text-slate-300 transition">Terms</a>
+      <a href="#" class="hover:text-slate-300 transition">Help</a>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

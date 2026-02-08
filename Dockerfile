@@ -1,4 +1,4 @@
-FROM --platform=x86_64 alpine:3.22 AS builder
+FROM alpine:3.22 AS builder
 
 ARG ARCH=x86_64
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -58,10 +58,20 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY conf/etc /etc/
 COPY pyproject.toml uv.lock gunicorn.conf.py /app/
-COPY nexopia /app
+COPY src /app
 COPY scripts /app/scripts
 
 COPY robots.txt /app/static/
+
+# Tailwind CSS build
+COPY package.json tailwind.config.js /tailwind/
+COPY src/assets /tailwind/src/assets
+COPY src/templates /tailwind/src/templates
+RUN apk add --no-cache nodejs npm \
+    && cd /tailwind && npm install --ignore-scripts \
+    && npx tailwindcss -i /tailwind/src/assets/css/input.css -o /app/static/css/output.css --minify \
+    && apk del nodejs npm \
+    && rm -rf /tailwind
 
 RUN apk add --no-cache --virtual .build-deps \
          gcc \

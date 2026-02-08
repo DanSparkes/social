@@ -16,3 +16,5 @@ dist/
 .venv/
 .vscode/
 .idea/
+src/staticfiles
+node_modules/
