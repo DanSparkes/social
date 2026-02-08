@@ -30,7 +30,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen
 
 # Copy the Django app to /app (matching production structure)
-COPY nexopia/ .
+COPY src/ .
 
 # Copy entrypoint script
 COPY docker-entrypoint.dev.sh /docker-entrypoint.sh
