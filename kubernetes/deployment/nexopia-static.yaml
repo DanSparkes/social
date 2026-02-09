@@ -1,0 +1,64 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: static-nginx-config
+  namespace: nexopia
+data:
+  default.conf: |
+    server {
+      listen 80;
+      location /static/ {
+        alias /staticfiles/;
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexopia-static
+  namespace: nexopia
+  labels:
+    app: nexopia-static
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nexopia-static
+  template:
+    metadata:
+      labels:
+        app: nexopia-static
+    spec:
+      initContainers:
+        - name: copy-static
+          image: nexoregistry.azurecr.io/nexopia-web:dev
+          imagePullPolicy: Always
+          command: ["sh", "-c", "cp -r /app/staticfiles/. /shared-static/ 2>/dev/null || cp -r /app/static/. /shared-static/"]
+          volumeMounts:
+            - name: static-files
+              mountPath: /shared-static
+      containers:
+        - name: nginx
+          image: nginx:alpine
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: static-files
+              mountPath: /staticfiles
+              readOnly: true
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "32Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
+      volumes:
+        - name: static-files
+          emptyDir: {}
+        - name: nginx-config
+          configMap:
+            name: static-nginx-config

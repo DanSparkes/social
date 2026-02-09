@@ -10,5 +10,7 @@ spec:
       name: letsencrypt-prod-key
     solvers:
     - http01:
-        ingress:
-          class: nginx
+        gatewayHTTPRoute:
+          parentRefs:
+            - name: dev
+              namespace: nexopia

@@ -32,6 +32,16 @@ RUN uv sync --frozen
 # Copy the Django app to /app (matching production structure)
 COPY src/ .
 
+# Tailwind CSS build
+COPY package.json tailwind.config.js /tailwind/
+COPY src/assets /tailwind/src/assets
+COPY src/templates /tailwind/src/templates
+RUN apk add --no-cache nodejs npm \
+    && cd /tailwind && npm install --ignore-scripts \
+    && npx tailwindcss -i /tailwind/src/assets/css/input.css -o /app/static/css/output.css --minify \
+    && apk del nodejs npm \
+    && rm -rf /tailwind
+
 # Copy entrypoint script
 COPY docker-entrypoint.dev.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh

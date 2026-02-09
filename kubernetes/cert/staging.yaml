@@ -10,6 +10,8 @@ spec:
       name: letsencrypt-staging-key
     solvers:
     - http01:
-        ingress:
-          class: nginx
+        gatewayHTTPRoute:
+          parentRefs:
+            - name: dev
+              namespace: nexopia
 
