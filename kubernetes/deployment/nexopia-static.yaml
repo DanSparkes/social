@@ -31,7 +31,7 @@ spec:
     spec:
       initContainers:
         - name: copy-static
-          image: nexoregistry.azurecr.io/nexopia-web:dev
+          image: nexoregistry.azurecr.io/nexopia-web:v0.0.8
           imagePullPolicy: Always
           command: ["sh", "-c", "cp -r /app/staticfiles/. /shared-static/ 2>/dev/null || cp -r /app/static/. /shared-static/"]
           volumeMounts:

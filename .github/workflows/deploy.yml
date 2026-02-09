@@ -18,6 +18,7 @@ env:
   CONTAINER_NAME: web
 
   MANIFEST_PATH: kubernetes/deployment/nexopia-web.yaml
+  STATIC_MANIFEST_PATH: kubernetes/deployment/nexopia-static.yaml
 
 jobs:
   build-and-deploy:
@@ -104,19 +105,30 @@ jobs:
           IMAGE="${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${TAG}"
 
           kubectl apply -n "${K8S_NAMESPACE}" -f "${MANIFEST_PATH}"
+          kubectl apply -n "${K8S_NAMESPACE}" -f "${STATIC_MANIFEST_PATH}"
 
           kubectl set image -n "${K8S_NAMESPACE}" deployment/"${DEPLOYMENT_NAME}" \
             "${CONTAINER_NAME}"="${IMAGE}"
 
+          kubectl set image -n "${K8S_NAMESPACE}" deployment/nexopia-static \
+            copy-static="${IMAGE}"
+
           kubectl rollout status -n "${K8S_NAMESPACE}" deployment/"${DEPLOYMENT_NAME}" --timeout=5m
+          kubectl rollout status -n "${K8S_NAMESPACE}" deployment/nexopia-static --timeout=5m
 
       # -----------------------------
       # Final verification
       # -----------------------------
-      - name: Show deployed image
+      - name: Show deployed images
         if: always()
         run: |
+          echo "nexopia-web:"
           kubectl -n "${K8S_NAMESPACE}" \
             get deploy "${DEPLOYMENT_NAME}" \
             -o jsonpath='{.spec.template.spec.containers[0].image}'
+          echo
+          echo "nexopia-static init:"
+          kubectl -n "${K8S_NAMESPACE}" \
+            get deploy nexopia-static \
+            -o jsonpath='{.spec.template.spec.initContainers[0].image}'
           echo
