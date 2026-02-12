@@ -14,4 +14,3 @@ spec:
           parentRefs:
             - name: dev
               namespace: nexopia
-

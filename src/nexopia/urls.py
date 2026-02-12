@@ -15,25 +15,29 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+from dashboard.views import home, htmx_hello
 from django.contrib import admin
 from django.contrib.auth.views import LogoutView
-
-
 from django.urls import include, path
-from identity.views import onboarding_flow, login_view, request_access_view, register
-
-from dashboard.views import home, htmx_hello
-
-
+from identity.views import (
+    login_view,
+    onboarding_flow,
+    profile_edit_view,
+    profile_view,
+    register,
+    request_access_view,
+)
 
 urlpatterns = [
     path("", home, name="home"),
-    path('login/', login_view, name='login'),
+    path("login/", login_view, name="login"),
     path("htmx/hello/", htmx_hello, name="htmx_hello"),
     path("admin/", admin.site.urls),
     path("health/", include("health_check.urls")),
     path("onboarding", onboarding_flow, name="onboarding"),
-    path('logout/', LogoutView.as_view(next_page='login'), name='logout'),
-    path('request_access', request_access_view, name='request_access'),
-    path('verify/<str:invite_code>/', register, name='register'),
+    path("logout/", LogoutView.as_view(next_page="login"), name="logout"),
+    path("request_access", request_access_view, name="request_access"),
+    path("verify/<str:invite_code>/", register, name="register"),
+    path("u/<str:username>/", profile_view, name="profile"),
+    path("u/<str:username>/edit/", profile_edit_view, name="profile_edit"),
 ]

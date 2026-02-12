@@ -52,4 +52,3 @@ RUN DEBUG=false python manage.py collectstatic --noinput
 EXPOSE 8080
 
 ENTRYPOINT ["/docker-entrypoint.sh"]
-
