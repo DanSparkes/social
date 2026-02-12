@@ -1,9 +1,11 @@
-from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
-from django.conf import settings
 import logging
 
-def track_signup(user_id, source='organic'):
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.mail import send_mail
+
+
+def track_signup(user_id, source="organic"):
     """
     Handles background processing after a user registers.
     Arguments:

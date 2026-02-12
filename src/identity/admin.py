@@ -3,9 +3,10 @@ from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from .models import User, Invitation
+from .models import Invitation, User
 
 
+@admin.register(User)
 class UserAdmin(DjangoUserAdmin):
     model = User
     list_display = (
@@ -25,19 +26,31 @@ class UserAdmin(DjangoUserAdmin):
         (_("Onboarding"), {"fields": ("onboarding_step",)}),
         (
             _("Permissions"),
-            {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")},
+            {
+                "fields": (
+                    "is_active",
+                    "is_staff",
+                    "is_superuser",
+                    "groups",
+                    "user_permissions",
+                )
+            },
         ),
         (_("Important dates"), {"fields": ("last_login", "date_joined")}),
     )
 
     add_fieldsets = (
-        (None, {
-            "classes": ("wide",),
-            "fields": ("username", "email"),
-        }),
+        (
+            None,
+            {
+                "classes": ("wide",),
+                "fields": ("username", "email"),
+            },
+        ),
     )
 
 
+@admin.register(Invitation)
 class InvitationAdmin(admin.ModelAdmin):
     list_display = (
         "code",
@@ -52,12 +65,9 @@ class InvitationAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at",)
     actions = ["mark_used"]
 
+    @admin.action(description="Mark selected invitations as used")
     def mark_used(self, request, queryset):
         for invite in queryset:
             if not invite.used_at:
                 invite.used_at = timezone.now()
                 invite.save()
-    mark_used.short_description = "Mark selected invitations as used"
-
-admin.site.register(User, UserAdmin)
-admin.site.register(Invitation, InvitationAdmin)

@@ -46,7 +46,7 @@ INSTALLED_APPS = [
     "health_check.storage",
     "health_check.contrib.migrations",
     "health_check.contrib.psutil",
-    'axes',
+    "axes",
     "identity",
     "graph",
     "forum",
@@ -54,8 +54,8 @@ INSTALLED_APPS = [
 ]
 
 AUTHENTICATION_BACKENDS = [
-    'axes.backends.AxesStandaloneBackend',
-    'django.contrib.auth.backends.ModelBackend',
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
 ]
 
 MIDDLEWARE = [
@@ -67,7 +67,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "identity.middleware.OnboardingMiddleware",
-    'axes.middleware.AxesMiddleware',
+    "axes.middleware.AxesMiddleware",
 ]
 
 ROOT_URLCONF = "nexopia.urls"
@@ -168,7 +168,7 @@ HEALTH_CHECK = {
     ],
 }
 
-AUTH_USER_MODEL = 'identity.User'
+AUTH_USER_MODEL = "identity.User"
 
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = 1
@@ -177,13 +177,13 @@ AXES_RESET_ON_SUCCESS = True
 AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True
 
 AXES_META_PRECEDENCE_ORDER = [
-   'HTTP_X_FORWARDED_FOR',
-   'REMOTE_ADDR',
+    "HTTP_X_FORWARDED_FOR",
+    "REMOTE_ADDR",
 ]
 
-LOGIN_URL = '/login/'
-LOGIN_REDIRECT_URL = '/'
-LOGOUT_REDIRECT_URL = '/login/'
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/login/"
 
 CSRF_TRUSTED_ORIGINS = [
     "https://dev.nexopia.com",

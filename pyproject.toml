@@ -24,4 +24,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pre-commit==4.5.1",
+    "pytest>=9.0.2",
+    "pytest-django>=4.11.1",
 ]

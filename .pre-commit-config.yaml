@@ -25,7 +25,7 @@ repos:
       - id: flake8
         args:
           [
-            "--ignore=E501",
+            "--ignore=E501, W503",
             "--per-file-ignores=__init__.py:F401",
           ]
         additional_dependencies:
@@ -47,8 +47,10 @@ repos:
         args: ["--profile", "black"]
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
+    exclude: '^kubernetes/'
     hooks:
       - id: check-yaml
+        exclude: '^kubernetes/'
       - id: end-of-file-fixer
       - id: check-json
       - id: check-toml
@@ -99,4 +101,5 @@ repos:
     rev: 1.9.3
     hooks:
       - id: bandit
-        exclude: "nexopia/tests"
+        # Ignore test modules and test directories (e.g. src/*/tests.py or */tests/)
+        exclude: '(^|/)(tests?)(/|$)|tests\.py$'
