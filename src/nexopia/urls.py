@@ -27,6 +27,7 @@ from identity.views import (
     register,
     request_access_view,
 )
+from forum.views import forum_list_view, forum_detail_view
 
 urlpatterns = [
     path("", home, name="home"),
@@ -40,4 +41,5 @@ urlpatterns = [
     path("verify/<str:invite_code>/", register, name="register"),
     path("u/<str:username>/", profile_view, name="profile"),
     path("u/<str:username>/edit/", profile_edit_view, name="profile_edit"),
+    path("forums/", forum_list_view, name="forums"),
 ]

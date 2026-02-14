@@ -20,14 +20,7 @@
 <body class="{% block body_class %}bg-gray-50 text-gray-900{% endblock %} min-h-screen flex flex-col">
 
   {% block layout %}
-  <header class="bg-white border-b border-gray-200">
-    <div class="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
-      <a href="/" class="text-xl font-bold text-indigo-600">Nexopia</a>
-      <nav class="flex gap-4 text-sm text-gray-600">
-        <a href="/" class="hover:text-indigo-600">Home</a>
-      </nav>
-    </div>
-  </header>
+  {% include "partials/navbar.html" %}
 
   <main class="max-w-4xl mx-auto px-4 py-8 flex-1 w-full">
     {% block content %}{% endblock %}
