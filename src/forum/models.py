@@ -5,9 +5,9 @@ from django.db import models
 
 
 class ForumCategory(models.Model):
-    name = models.CharField(max_length=255)
-    slug = models.SlugField(unique=True)
-    description = models.TextField(blank=True)
+    name: models.CharField = models.CharField(max_length=50)
+    slug: models.SlugField = models.SlugField(unique=True)
+    description: models.TextField = models.TextField(blank=True)
 
     class Meta:
         verbose_name_plural = "forum categories"
@@ -17,24 +17,24 @@ class ForumCategory(models.Model):
 
 
 class Thread(models.Model):
-    title = models.CharField(max_length=255)
-    author = models.ForeignKey(
+    title: models.CharField = models.CharField(max_length=255)
+    author: models.ForeignKey = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="forum_threads",
     )
-    is_locked = models.BooleanField(default=False)
-    is_sticky = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    is_locked: models.BooleanField = models.BooleanField(default=False)
+    is_sticky: models.BooleanField = models.BooleanField(default=False)
+    created_at: models.DateTimeField = models.DateTimeField(auto_now_add=True)
+    updated_at: models.DateTimeField = models.DateTimeField(auto_now=True)
 
-    content_type = models.ForeignKey(
+    content_type: models.ForeignKey = models.ForeignKey(
         ContentType,
         on_delete=models.CASCADE,
         related_name="forum_threads",
     )
-    object_id = models.PositiveIntegerField()
-    parent_object = GenericForeignKey("content_type", "object_id")
+    object_id: models.PositiveIntegerField = models.PositiveIntegerField()
+    parent_object: GenericForeignKey = GenericForeignKey("content_type", "object_id")
 
     class Meta:
         ordering = ["-created_at"]
@@ -50,19 +50,19 @@ class Thread(models.Model):
 
 
 class Post(models.Model):
-    thread = models.ForeignKey(
+    thread: models.ForeignKey = models.ForeignKey(
         Thread,
         on_delete=models.CASCADE,
         related_name="forum_posts",
     )
-    author = models.ForeignKey(
+    author: models.ForeignKey = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="forum_posts",
     )
-    content = models.TextField()
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    content: models.TextField = models.TextField()
+    created_at: models.DateTimeField = models.DateTimeField(auto_now_add=True)
+    updated_at: models.DateTimeField = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["created_at"]

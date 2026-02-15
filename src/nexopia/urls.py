@@ -19,6 +19,12 @@ from dashboard.views import home, htmx_hello
 from django.contrib import admin
 from django.contrib.auth.views import LogoutView
 from django.urls import include, path
+from forum.views import (
+    create_forum_category,
+    forum_detail_view,
+    forum_list_view,
+    search_forums,
+)
 from identity.views import (
     login_view,
     onboarding_flow,
@@ -27,7 +33,6 @@ from identity.views import (
     register,
     request_access_view,
 )
-from forum.views import forum_list_view, forum_detail_view
 
 urlpatterns = [
     path("", home, name="home"),
@@ -42,4 +47,7 @@ urlpatterns = [
     path("u/<str:username>/", profile_view, name="profile"),
     path("u/<str:username>/edit/", profile_edit_view, name="profile_edit"),
     path("forums/", forum_list_view, name="forums"),
+    path("forums/search/", search_forums, name="search_forums"),
+    path("forums/create/", create_forum_category, name="create_forum_category"),
+    path("forums/<slug:slug>/", forum_detail_view, name="forum_detail"),
 ]

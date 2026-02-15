@@ -661,6 +661,10 @@ video {
   z-index: 50;
 }
 
+.col-span-full{
+  grid-column: 1 / -1;
+}
+
 .mx-auto{
   margin-left: auto;
   margin-right: auto;
@@ -711,6 +715,10 @@ video {
   margin-top: 0.25rem;
 }
 
+.mb-1{
+  margin-bottom: 0.25rem;
+}
+
 .block{
   display: block;
 }
@@ -721,6 +729,10 @@ video {
 
 .flex{
   display: flex;
+}
+
+.grid{
+  display: grid;
 }
 
 .hidden{
@@ -757,6 +769,10 @@ video {
 
 .h-5{
   height: 1.25rem;
+}
+
+.h-14{
+  height: 3.5rem;
 }
 
 .min-h-screen{
@@ -799,6 +815,10 @@ video {
   width: 1.25rem;
 }
 
+.w-14{
+  width: 3.5rem;
+}
+
 .max-w-4xl{
   max-width: 56rem;
 }
@@ -813,6 +833,10 @@ video {
 
 .max-w-7xl{
   max-width: 80rem;
+}
+
+.max-w-lg{
+  max-width: 32rem;
 }
 
 .flex-1{
@@ -857,12 +881,24 @@ video {
   cursor: pointer;
 }
 
+.grid-cols-1{
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
 .flex-col{
   flex-direction: column;
 }
 
+.items-start{
+  align-items: flex-start;
+}
+
 .items-center{
   align-items: center;
+}
+
+.justify-end{
+  justify-content: flex-end;
 }
 
 .justify-center{
@@ -875,6 +911,10 @@ video {
 
 .gap-4{
   gap: 1rem;
+}
+
+.gap-6{
+  gap: 1.5rem;
 }
 
 .space-x-2 > :not([hidden]) ~ :not([hidden]){
@@ -923,6 +963,12 @@ video {
   --tw-space-x-reverse: 0;
   margin-right: calc(2rem * var(--tw-space-x-reverse));
   margin-left: calc(2rem * calc(1 - var(--tw-space-x-reverse)));
+}
+
+.space-y-5 > :not([hidden]) ~ :not([hidden]){
+  --tw-space-y-reverse: 0;
+  margin-top: calc(1.25rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(1.25rem * var(--tw-space-y-reverse));
 }
 
 .overflow-hidden{
@@ -1077,6 +1123,14 @@ video {
   background-color: rgb(0 0 0 / 0.5);
 }
 
+.bg-black\/60{
+  background-color: rgb(0 0 0 / 0.6);
+}
+
+.bg-slate-800\/20{
+  background-color: rgb(30 41 59 / 0.2);
+}
+
 .bg-gradient-to-br{
   background-image: linear-gradient(to bottom right, var(--tw-gradient-stops));
 }
@@ -1091,12 +1145,22 @@ video {
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
 }
 
+.from-emerald-600{
+  --tw-gradient-from: #059669 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(5 150 105 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
 .to-nex-secondary{
   --tw-gradient-to: #06b6d4 var(--tw-gradient-to-position);
 }
 
 .to-nex-accent{
   --tw-gradient-to: #0ea5e9 var(--tw-gradient-to-position);
+}
+
+.to-teal-600{
+  --tw-gradient-to: #0d9488 var(--tw-gradient-to-position);
 }
 
 .p-4{
@@ -1158,6 +1222,24 @@ video {
 .py-12{
   padding-top: 3rem;
   padding-bottom: 3rem;
+}
+
+.px-5{
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+.py-2\.5{
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+
+.pt-2{
+  padding-top: 0.5rem;
+}
+
+.pb-16{
+  padding-bottom: 4rem;
 }
 
 .text-center{
@@ -1434,6 +1516,10 @@ video {
     width: 16rem;
   }
 
+  .sm\:grid-cols-2{
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .sm\:px-6{
     padding-left: 1.5rem;
     padding-right: 1.5rem;
@@ -1486,6 +1572,10 @@ video {
 }
 
 @media (min-width: 1024px){
+  .lg\:grid-cols-3{
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .lg\:px-8{
     padding-left: 2rem;
     padding-right: 2rem;

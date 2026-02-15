@@ -1,0 +1,26 @@
+<div hx-get="{% url 'forum_detail' category.slug %}"
+     hx-push-url="true"
+     hx-target="#main-content"
+     role="link"
+     tabindex="0"
+     onkeydown="if(event.key==='Enter'){ this.click(); }"
+     class="glass rounded-2xl p-6 hover-lift cursor-pointer">
+    <div class="flex items-start justify-between mb-4">
+        <div class="flex items-center space-x-3">
+            <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white font-bold text-xl">
+                {{ category.name|first|upper }}
+            </div>
+            <div>
+                <h3 class="font-bold text-lg">{{ category.name }}</h3>
+                <p class="text-xs text-slate-400">Category: Forum</p>
+            </div>
+        </div>
+    </div>
+    <p class="text-slate-300 text-sm mb-4">{{ category.description|truncatewords:20 }}</p>
+    <div class="flex items-center justify-between text-sm">
+        <div class="flex space-x-4">
+            <span class="text-slate-400">0 members</span>
+            <span class="text-slate-400">New</span>
+        </div>
+    </div>
+</div>
