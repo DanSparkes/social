@@ -1,0 +1,98 @@
+{% load static %}
+
+<script>
+  // Wrapper factory used by x-data — prevents ReferenceError when the
+  // real `quillEditor` factory (external file) hasn't loaded yet, and
+  // upgrades the Alpine component in-place once available.
+  function quillEditorWrapper() {
+    return {
+      __real: null,
+      init() {
+        const upgradeIfReady = () => {
+          if (window.quillEditor && typeof window.quillEditor === 'function') {
+            try {
+              const real = window.quillEditor();
+              // copy methods/properties from real into this Alpine component
+              Object.keys(real).forEach(k => { this[k] = real[k]; });
+              this.__real = real;
+              if (typeof real.init === 'function') {
+                // ensure real init runs with the Alpine `this` context
+                real.init.call(this);
+              }
+            } catch (err) {
+              console.error('quillEditorWrapper upgrade failed', err);
+            }
+            return true;
+          }
+          return false;
+        };
+
+        if (!upgradeIfReady()) {
+          // poll for the external factory to appear
+          const t = setInterval(() => {
+            if (upgradeIfReady()) clearInterval(t);
+          }, 50);
+        }
+      },
+
+      // temporary delegations until __real upgrades
+      syncContent() { if (this.__real && typeof this.__real.syncContent === 'function') return this.__real.syncContent.call(this); },
+      reset() { if (this.__real && typeof this.__real.reset === 'function') return this.__real.reset.call(this); },
+      destroy() { if (this.__real && typeof this.__real.destroy === 'function') return this.__real.destroy.call(this); }
+    };
+  }
+</script>
+
+<form id="create-thread-form"
+      x-data="quillEditorWrapper()"
+      x-ref="form"
+      x-on:submit="syncContent()"
+      x-on:htmx:config-request="syncContent()"
+      x-on:htmx:before-swap="destroy()"
+      x-on:threadCreated.window="reset()"
+      hx-post="{% url 'create_thread' category.slug %}"
+      hx-target="#form-container"
+      hx-swap="innerHTML"
+      class="space-y-5">
+    {% csrf_token %}
+
+    {# ── Title ── #}
+    <div>
+        <label for="title" class="block text-sm font-medium text-slate-300 mb-1">Title</label>
+        <input type="text" id="title" name="title" value="{{ title|default:'' }}"
+               required
+               class="w-full px-4 py-2.5 bg-slate-800/50 border border-slate-700 rounded-xl text-slate-100 placeholder-slate-500 focus:border-nex-primary focus:outline-none"
+               placeholder="e.g. What's your favorite album?">
+        {% if errors.title %}
+            <p class="mt-1 text-sm text-red-400">{{ errors.title }}</p>
+        {% endif %}
+    </div>
+
+    {# ── Rich-text content (Quill.js) ── #}
+    <div>
+        <label class="block text-sm font-medium text-slate-300 mb-1">Content</label>
+        <div id="editor" x-ref="editor"></div>
+        <input type="hidden" id="content" name="content" x-ref="content" value="{{ content|default:'' }}">
+        {% if errors.content %}
+            <p class="mt-1 text-sm text-red-400">{{ errors.content }}</p>
+        {% endif %}
+    </div>
+
+    <div class="flex justify-end space-x-3 pt-2">
+        <button type="button"
+                @click="$dispatch('close-modal')"
+                class="px-5 py-2.5 rounded-full text-slate-300 border border-slate-700 hover:bg-slate-800 transition">
+            Cancel
+        </button>
+        <button type="submit"
+                class="px-5 py-2.5 btn-primary text-white rounded-full font-semibold hover:shadow-lg transition">
+            Create Topic
+        </button>
+    </div>
+</form>
+
+<!-- Load the encapsulated Quill Alpine component only for this partial -->
+<script src="{% static 'js/quill-editor.js' %}"></script>
+
+<!-- Quill is encapsulated in the `quillEditor` Alpine component (static/js/quill-editor.js).
+     Uses refs and Quill's text-change listener to keep the hidden input synced. -->

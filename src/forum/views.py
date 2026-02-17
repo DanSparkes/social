@@ -1,9 +1,12 @@
+import logging
+
 from django.contrib.auth.decorators import login_required
-from django.db import models
+from django.contrib.contenttypes.models import ContentType
+from django.db import models, transaction
 from django.shortcuts import get_object_or_404, render
 from django.utils.text import slugify
 
-from .models import ForumCategory
+from .models import ForumCategory, Post, Thread
 
 
 @login_required
@@ -17,21 +20,15 @@ def forum_list_view(request):
 
 @login_required
 def forum_detail_view(request, slug):
-    """
-    Forum category detail page.
-
-    If the request came from HTMX, return only the inner content so it can
-    be swapped into `#main-content` without duplicating the navbar.
-    """
     category = get_object_or_404(ForumCategory, slug=slug)
+    content_type = ContentType.objects.get_for_model(ForumCategory)
+    threads = Thread.objects.filter(
+        content_type=content_type, object_id=category.pk
+    )
 
-    # HTMX sends the `HX-Request: true` header
-    if request.headers.get("HX-Request"):
-        return render(
-            request, "forum/partials/forum_detail_content.html", {"category": category}
-        )
+    context = {"category": category, "threads": threads}
 
-    return render(request, "forum/forum_detail.html", {"category": category})
+    return render(request, "forum/forum_detail.html", context)
 
 
 @login_required
@@ -68,7 +65,6 @@ def create_forum_category(request):
             {"category": category},
         )
 
-    # GET – return the modal form
     return render(request, "forum/partials/create_category_form.html")
 
 
@@ -89,4 +85,71 @@ def search_forums(request):
 
     return render(
         request, "forum/partials/category_list.html", {"categories": categories}
+    )
+
+
+@login_required
+def create_thread(request, slug):
+    """
+    GET:  Return the create-thread modal form partial.
+    POST: Validate title & content, then atomically create a Thread
+          and its first Post. Returns partial HTML in both cases.
+    """
+    category = get_object_or_404(ForumCategory, slug=slug)
+    content_type = ContentType.objects.get_for_model(ForumCategory)
+
+    if request.method == "POST":
+        title = request.POST.get("title", "").strip()
+        content = request.POST.get("content", "").strip()
+
+        # Strip Quill's empty-editor markup so we can treat it as blank
+        empty_quill = {"<p><br></p>", "<p></p>", ""}
+        logging.info(f"Received thread creation request with content: '{content}'")
+        content_is_empty = content in empty_quill
+
+        errors = {}
+        if not title:
+            errors["title"] = "Title is required."
+        if content_is_empty:
+            errors["content"] = "Post content is required."
+
+        if errors:
+            return render(
+                request,
+                "forum/partials/create_thread_form.html",
+                {
+                    "errors": errors,
+                    "title": title,
+                    "content": content,
+                    "category": category,
+                },
+            )
+
+        with transaction.atomic():
+            thread = Thread.objects.create(
+                title=title,
+                author=request.user,
+                content_type=content_type,
+                object_id=category.pk,
+            )
+            Post.objects.create(
+                thread=thread,
+                author=request.user,
+                content=content,
+            )
+
+        response = render(
+            request,
+            "forum/partials/thread_created_response.html",
+            {"thread": thread, "category": category},
+        )
+        import json
+
+        response["HX-Trigger"] = json.dumps({"threadCreated": {"id": thread.pk}, "close-modal": True})
+        return response
+
+    return render(
+        request,
+        "forum/partials/create_thread_form.html",
+        {"category": category},
     )

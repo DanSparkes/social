@@ -1,4 +1,5 @@
 import pytest
+import json
 from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
@@ -110,35 +111,82 @@ class TestCreateForumCategoryView:
             assert "/login" in response.url
 
 
-@pytest.mark.django_db
-class TestSearchForumsView:
-    """Tests for search_forums view."""
+@pytest.fixture
+def sample_categories(db):
+    """Create sample forum categories for testing (module-level fixture)."""
+    return [
+        ForumCategory.objects.create(
+            name="General Discussion",
+            slug="general-discussion",
+            description="Talk about anything and everything",
+        ),
+        ForumCategory.objects.create(
+            name="Technology",
+            slug="technology",
+            description="Discuss the latest tech trends and gadgets",
+        ),
+        ForumCategory.objects.create(
+            name="Gaming",
+            slug="gaming",
+            description="All things gaming related",
+        ),
+        ForumCategory.objects.create(
+            name="Music",
+            slug="music",
+            description="Share and discuss your favorite music",
+        ),
+    ]
 
-    @pytest.fixture
-    def sample_categories(self, db):
-        """Create sample forum categories for testing."""
-        return [
-            ForumCategory.objects.create(
-                name="General Discussion",
-                slug="general-discussion",
-                description="Talk about anything and everything",
-            ),
-            ForumCategory.objects.create(
-                name="Technology",
-                slug="technology",
-                description="Discuss the latest tech trends and gadgets",
-            ),
-            ForumCategory.objects.create(
-                name="Gaming",
-                slug="gaming",
-                description="All things gaming related",
-            ),
-            ForumCategory.objects.create(
-                name="Music",
-                slug="music",
-                description="Share and discuss your favorite music",
-            ),
-        ]
+
+@pytest.mark.django_db
+class TestCreateThreadView:
+    def test_get_returns_modal_form(self, authenticated_client, db):
+        category = ForumCategory.objects.create(name="Test", slug="test", description="desc")
+        url = reverse("create_thread", args=[category.slug])
+        response = authenticated_client.get(url)
+        assert response.status_code == 200
+        assert b"<form" in response.content
+        assert b"Create Topic" in response.content
+        # form should mount the quillEditor Alpine component (wrapper is allowed)
+        assert b'x-data="quillEditor' in response.content
+        assert b'x-ref="editor"' in response.content
+        assert b'x-ref="content"' in response.content
+
+    def test_post_valid_creates_thread_and_returns_oob(self, authenticated_client, db, test_user):
+        category = ForumCategory.objects.create(name="Test", slug="test", description="desc")
+        url = reverse("create_thread", args=[category.slug])
+        data = {"title": "New Topic", "content": "<p>Hello world</p>"}
+        response = authenticated_client.post(url, data)
+        assert response.status_code == 200
+        # Thread should be created
+        from forum.models import Thread
+
+        assert Thread.objects.filter(title="New Topic").exists()
+        # HX-Trigger header should be present and indicate success
+        assert response["HX-Trigger"]
+        payload = json.loads(response["HX-Trigger"])
+        assert "threadCreated" in payload
+        # ensure the server explicitly requested the modal close
+        assert payload.get("close-modal") is True
+        # Response should return the out-of-band partial, updated counts, and a fresh form
+        assert any(tmpl.name.endswith("thread_card_oob.html") for tmpl in response.templates)
+        assert any(tmpl.name.endswith("create_thread_form.html") for tmpl in response.templates)
+        # The response should contain OOB swaps for the header counts so the
+        # forum detail header updates without a full reload.
+        content = response.content.decode()
+        assert 'hx-swap-oob' in content
+        assert '#thread-count' in content
+        assert '#post-count' in content
+        assert b"New Topic" in response.content
+
+    def test_post_invalid_returns_form_with_errors_and_no_trigger(self, authenticated_client, db, test_user):
+        category = ForumCategory.objects.create(name="Test", slug="test", description="desc")
+        url = reverse("create_thread", args=[category.slug])
+        data = {"title": "", "content": "<p><br></p>"}
+        response = authenticated_client.post(url, data)
+        assert response.status_code == 200
+        assert b"Title is required" in response.content or b"Post content is required" in response.content
+        assert response.get("HX-Trigger") is None
 
     def test_unauthenticated_user_redirects(self, client):
         """Search requires authentication."""
