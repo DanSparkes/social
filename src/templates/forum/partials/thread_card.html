@@ -1,4 +1,4 @@
-<div class="glass rounded-xl p-5 hover:bg-slate-800/40 transition">
+<a href="{% url 'thread_detail' category.slug thread.pk %}" class="block glass rounded-xl p-5 hover:bg-slate-800/40 transition">
     <div class="flex items-center justify-between">
         <div class="flex items-center space-x-3">
             <div class="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white font-bold text-sm">
@@ -12,7 +12,7 @@
             </div>
         </div>
         <div class="flex items-center space-x-4 text-sm text-slate-400">
-            <span>0 replies</span>
+            <span>{{ thread.forum_posts.count|add:"-1" }} repl{{ thread.forum_posts.count|add:"-1"|pluralize:"y,ies" }}</span>
         </div>
     </div>
-</div>
+</a>

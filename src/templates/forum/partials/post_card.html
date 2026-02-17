@@ -1,0 +1,42 @@
+<div class="glass rounded-2xl p-6 {% if is_op %}border-l-4 border-nex-primary{% endif %}">
+  <div class="flex space-x-4">
+
+    {# ── Author avatar ── #}
+    <div class="flex-shrink-0 text-center w-14">
+      <div class="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white font-bold text-sm mx-auto mb-1">
+        {{ post.author.username|first|upper }}
+      </div>
+      <p class="text-xs font-semibold text-slate-200 truncate">{{ post.author.username }}</p>
+      {% if is_op %}
+        <span class="text-xs text-nex-primary font-medium">OP</span>
+      {% endif %}
+    </div>
+
+    {# ── Post body ── #}
+    <div class="flex-1 min-w-0">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-xs text-slate-500">{{ post.created_at|timesince }} ago</span>
+        {% if is_op %}
+          <span class="text-xs px-2 py-0.5 bg-nex-primary/20 text-nex-primary rounded-full font-medium">Original Post</span>
+        {% endif %}
+      </div>
+
+      <div class="text-slate-200 text-sm leading-relaxed prose prose-invert max-w-none">
+        {{ post.content|safe }}
+      </div>
+
+      {# ── Post actions ── #}
+      <div class="flex items-center space-x-4 mt-4 pt-3 border-t border-slate-700/50">
+        <button class="flex items-center space-x-1 text-slate-400 hover:text-nex-accent transition text-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+          </svg>
+          <span>Like</span>
+        </button>
+        <button class="text-slate-400 hover:text-slate-200 transition text-sm">Report</button>
+      </div>
+    </div>
+
+  </div>
+</div>

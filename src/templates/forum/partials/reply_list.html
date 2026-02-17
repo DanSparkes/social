@@ -1,0 +1,45 @@
+{# ── Replies header ── #}
+<div class="flex items-center justify-between mb-4">
+  <h3 class="font-bold text-lg">
+    <span id="reply-count">{{ reply_count }}</span>
+    Repl{{ reply_count|pluralize:"y,ies" }}
+  </h3>
+
+  {# Sort toggle #}
+  <div class="flex items-center space-x-2 text-sm">
+    <span class="text-slate-400">Sort:</span>
+    <a
+      hx-get="{% url 'thread_detail' category.slug thread.pk %}?order=asc"
+      hx-target="#replies-section"
+      hx-swap="innerHTML"
+      hx-push-url="false"
+      class="px-3 py-1 rounded-full transition cursor-pointer select-none
+             {% if order == 'asc' %}bg-nex-primary text-white{% else %}bg-slate-800/50 text-slate-300 hover:bg-slate-700/50{% endif %}">
+      Oldest
+    </a>
+    <a
+      hx-get="{% url 'thread_detail' category.slug thread.pk %}?order=desc"
+      hx-target="#replies-section"
+      hx-swap="innerHTML"
+      hx-push-url="false"
+      class="px-3 py-1 rounded-full transition cursor-pointer select-none
+             {% if order == 'desc' %}bg-nex-primary text-white{% else %}bg-slate-800/50 text-slate-300 hover:bg-slate-700/50{% endif %}">
+      Newest
+    </a>
+  </div>
+</div>
+
+{# ── Reply cards ── #}
+<div class="space-y-4">
+  {% for post in replies %}
+    {% include "forum/partials/post_card.html" with post=post is_op=False %}
+  {% empty %}
+    <div class="glass rounded-2xl p-8 text-center text-slate-400">
+      <p>No replies yet. Be the first to reply!</p>
+    </div>
+  {% endfor %}
+</div>
+
+<script>
+  document.getElementById('reply-form')?.reset();
+</script>

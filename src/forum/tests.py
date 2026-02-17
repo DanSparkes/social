@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 from django.utils.text import slugify
-from forum.models import ForumCategory
+from forum.models import ForumCategory, Post, Thread
 
 User = get_user_model()
 
@@ -384,3 +384,194 @@ class TestCreateThreadView:
         assert 'class="glass' in content
         assert "hx-get=" in content
         assert "Gaming" in content
+
+
+@pytest.mark.django_db
+class TestThreadDetailView:
+    """Tests for thread_detail_view."""
+
+    @pytest.fixture
+    def category(self):
+        return ForumCategory.objects.create(
+            name="Technology", slug="technology", description="Tech talk"
+        )
+
+    @pytest.fixture
+    def thread_with_posts(self, category, test_user):
+        content_type = __import__(
+            "django.contrib.contenttypes.models", fromlist=["ContentType"]
+        ).ContentType.objects.get_for_model(ForumCategory)
+        thread = Thread.objects.create(
+            title="Test Thread",
+            author=test_user,
+            content_type=content_type,
+            object_id=category.pk,
+        )
+        op = Post.objects.create(
+            thread=thread, author=test_user, content="<p>Original post</p>"
+        )
+        reply1 = Post.objects.create(
+            thread=thread, author=test_user, content="<p>First reply</p>"
+        )
+        reply2 = Post.objects.create(
+            thread=thread, author=test_user, content="<p>Second reply</p>"
+        )
+        return thread, op, reply1, reply2
+
+    def test_get_returns_200(self, authenticated_client, category, thread_with_posts):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.get(url)
+        assert response.status_code == 200
+
+    def test_uses_correct_template(
+        self, authenticated_client, category, thread_with_posts
+    ):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.get(url)
+        assert "forum/thread_detail.html" in [t.name for t in response.templates]
+
+    def test_op_is_in_context(self, authenticated_client, category, thread_with_posts):
+        thread, op, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.get(url)
+        assert response.context["op"] == op
+
+    def test_replies_excludes_op(
+        self, authenticated_client, category, thread_with_posts
+    ):
+        thread, op, reply1, reply2 = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.get(url)
+        replies = list(response.context["replies"])
+        assert op not in replies
+        assert reply1 in replies
+        assert reply2 in replies
+
+    def test_reply_count_correct(
+        self, authenticated_client, category, thread_with_posts
+    ):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.get(url)
+        # 3 posts total, 1 is OP → 2 replies
+        assert response.context["reply_count"] == 2
+
+    def test_default_order_is_asc(
+        self, authenticated_client, category, thread_with_posts
+    ):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.get(url)
+        assert response.context["order"] == "asc"
+
+    def test_order_desc_reverses_replies(
+        self, authenticated_client, category, thread_with_posts
+    ):
+        thread, op, reply1, reply2 = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.get(url, {"order": "desc"})
+        replies = list(response.context["replies"])
+        # reply2 was created last so appears first in desc order
+        assert replies[0] == reply2
+        assert replies[1] == reply1
+
+    def test_htmx_sort_returns_partial(
+        self, authenticated_client, category, thread_with_posts
+    ):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.get(
+            url,
+            {"order": "desc"},
+            HTTP_HX_REQUEST="true",
+        )
+        assert response.status_code == 200
+        assert "forum/partials/reply_list.html" in [t.name for t in response.templates]
+        # Should NOT render the full base layout for an HTMX request
+        assert "forum/thread_detail.html" not in [t.name for t in response.templates]
+
+    def test_post_reply_creates_post(
+        self, authenticated_client, category, thread_with_posts
+    ):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        authenticated_client.post(url, {"content": "<p>New reply</p>"})
+        assert Post.objects.filter(thread=thread, content="<p>New reply</p>").exists()
+
+    def test_post_reply_returns_hx_partial(
+        self, authenticated_client, category, thread_with_posts
+    ):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.post(
+            url,
+            {"content": "<p>New reply</p>"},
+            HTTP_HX_REQUEST="true",
+        )
+        assert response.status_code == 200
+        assert "forum/partials/reply_list.html" in [t.name for t in response.templates]
+        assert "HX-Trigger" in response
+        payload = json.loads(response["HX-Trigger"])
+        assert "replyCreated" in payload
+
+    def test_post_empty_reply_returns_error(
+        self, authenticated_client, category, thread_with_posts
+    ):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        initial_count = Post.objects.filter(thread=thread).count()
+        response = authenticated_client.post(url, {"content": "   "})
+        assert response.status_code == 200
+        assert Post.objects.filter(thread=thread).count() == initial_count
+        assert "content" in response.context["errors"]
+
+    def test_htmx_empty_reply_returns_error_event(
+        self, authenticated_client, category, thread_with_posts
+    ):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.post(
+            url,
+            {"content": ""},
+            HTTP_HX_REQUEST="true",
+        )
+        assert response.status_code == 400
+        assert "forum/partials/reply_list.html" in [t.name for t in response.templates]
+        assert "HX-Trigger" in response
+        payload = json.loads(response["HX-Trigger"])
+        assert "replyError" in payload
+
+    def test_unauthenticated_redirects(self, client, category, thread_with_posts):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = client.get(url)
+        assert response.status_code == 302
+        assert "/login" in response["Location"]
+
+    def test_nonexistent_thread_returns_404(self, authenticated_client, category):
+        url = reverse("thread_detail", args=[category.slug, 99999])
+        response = authenticated_client.get(url)
+        assert response.status_code == 404
+
+    def test_thread_from_other_category_returns_404(
+        self, authenticated_client, category, test_user
+    ):
+        """A thread belonging to a different category should 404."""
+        from django.contrib.contenttypes.models import ContentType
+
+        other_category = ForumCategory.objects.create(
+            name="Other", slug="other", description="Other category"
+        )
+        ct = ContentType.objects.get_for_model(ForumCategory)
+        thread = Thread.objects.create(
+            title="Other Thread",
+            author=test_user,
+            content_type=ct,
+            object_id=other_category.pk,
+        )
+        # Request the thread under the wrong category slug
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        response = authenticated_client.get(url)
+        assert response.status_code == 404

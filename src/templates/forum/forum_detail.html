@@ -50,7 +50,7 @@
         {% for thread in threads %}
           {% include "forum/partials/thread_card.html" with thread=thread %}
         {% empty %}
-          <div class="bg-slate-800/20 rounded-2xl p-6">
+          <div id="thread-empty-state" class="bg-slate-800/20 rounded-2xl p-6">
             <p class="text-slate-400 text-center">No topics yet. Start a conversation!</p>
           </div>
         {% endfor %}

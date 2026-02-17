@@ -25,6 +25,7 @@ from forum.views import (
     forum_detail_view,
     forum_list_view,
     search_forums,
+    thread_detail_view,
 )
 from identity.views import (
     login_view,
@@ -55,5 +56,10 @@ urlpatterns = [
         "forums/<slug:slug>/create-thread/",
         create_thread,
         name="create_thread",
+    ),
+    path(
+        "forums/<slug:slug>/threads/<int:thread_pk>/",
+        thread_detail_view,
+        name="thread_detail",
     ),
 ]

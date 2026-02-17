@@ -1,3 +1,4 @@
+import json
 import logging
 
 from django.contrib.auth.decorators import login_required
@@ -57,11 +58,13 @@ def create_forum_category(request):
             slug=slugify(name),
             description=description,
         )
-        return render(
+        response = render(
             request,
             "forum/partials/category_card.html",
             {"category": category},
         )
+        response["HX-Trigger"] = json.dumps({"close-modal": True})
+        return response
 
     return render(request, "forum/partials/create_category_form.html")
 
@@ -141,8 +144,6 @@ def create_thread(request, slug):
             "forum/partials/thread_created_response.html",
             {"thread": thread, "category": category},
         )
-        import json
-
         response["HX-Trigger"] = json.dumps(
             {"threadCreated": {"id": thread.pk}, "close-modal": True}
         )
@@ -153,3 +154,80 @@ def create_thread(request, slug):
         "forum/partials/create_thread_form.html",
         {"category": category},
     )
+
+
+@login_required
+def thread_detail_view(request, slug, thread_pk):
+    """
+    Display a thread and its posts.
+
+    GET:  Render the full page (or replies partial for HTMX sort requests).
+    POST: Create a new reply and return the replies list partial.
+    """
+    category = get_object_or_404(ForumCategory, slug=slug)
+    content_type = ContentType.objects.get_for_model(ForumCategory)
+    thread = get_object_or_404(
+        Thread,
+        pk=thread_pk,
+        content_type=content_type,
+        object_id=category.pk,
+    )
+
+    order = request.GET.get("order", "asc")
+    order_field = "created_at" if order == "asc" else "-created_at"
+
+    # OP is always the earliest post, regardless of the current sort order.
+    op = thread.forum_posts.select_related("author").order_by("created_at").first()
+
+    def get_ordered_replies():
+        replies_qs = thread.forum_posts.select_related("author").order_by(order_field)
+        return replies_qs.exclude(pk=op.pk) if op else replies_qs
+
+    def build_context(extra_errors=None):
+        replies = get_ordered_replies()
+        reply_count = thread.forum_posts.count() - (1 if op else 0)
+        return {
+            "category": category,
+            "thread": thread,
+            "op": op,
+            "replies": replies,
+            "order": order,
+            "reply_count": reply_count,
+            "errors": extra_errors or {},
+        }
+
+    errors: dict = {}
+
+    if request.method == "POST":
+        content = request.POST.get("content", "").strip()
+        if not content:
+            errors["content"] = "Reply content cannot be empty."
+        else:
+            post = Post.objects.create(
+                thread=thread,
+                author=request.user,
+                content=content,
+            )
+            if request.htmx:
+                context = build_context()
+                response = render(request, "forum/partials/reply_list.html", context)
+                response["HX-Trigger"] = json.dumps({"replyCreated": {"id": post.pk}})
+                return response
+            return render(request, "forum/thread_detail.html", build_context())
+
+        if errors:
+            if request.htmx:
+                context = build_context(errors)
+                response = render(request, "forum/partials/reply_list.html", context)
+                response["HX-Trigger"] = json.dumps(
+                    {"replyError": {"message": errors["content"]}}
+                )
+                response.status_code = 400
+                return response
+            return render(request, "forum/thread_detail.html", build_context(errors))
+    context = build_context(errors)
+
+    if request.htmx:
+        return render(request, "forum/partials/reply_list.html", context)
+
+    return render(request, "forum/thread_detail.html", context)
