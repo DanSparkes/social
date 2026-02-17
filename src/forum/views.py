@@ -22,9 +22,7 @@ def forum_list_view(request):
 def forum_detail_view(request, slug):
     category = get_object_or_404(ForumCategory, slug=slug)
     content_type = ContentType.objects.get_for_model(ForumCategory)
-    threads = Thread.objects.filter(
-        content_type=content_type, object_id=category.pk
-    )
+    threads = Thread.objects.filter(content_type=content_type, object_id=category.pk)
 
     context = {"category": category, "threads": threads}
 
@@ -145,7 +143,9 @@ def create_thread(request, slug):
         )
         import json
 
-        response["HX-Trigger"] = json.dumps({"threadCreated": {"id": thread.pk}, "close-modal": True})
+        response["HX-Trigger"] = json.dumps(
+            {"threadCreated": {"id": thread.pk}, "close-modal": True}
+        )
         return response
 
     return render(

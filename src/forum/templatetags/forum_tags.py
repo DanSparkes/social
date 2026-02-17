@@ -1,6 +1,5 @@
 from django import template
 from django.contrib.contenttypes.models import ContentType
-
 from forum.models import ForumCategory, Post, Thread
 
 register = template.Library()

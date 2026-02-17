@@ -26,3 +26,78 @@
     box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4);
   }
 }
+
+/* Quill Editor Custom Styles - Outside @layer to prevent purging */
+#editor.ql-container.ql-snow {
+  border: 1px solid #334155; /* slate-700 */
+  border-radius: 0 0 0.75rem 0.75rem; /* rounded-xl bottom */
+  background: rgba(15, 23, 42, 0.3); /* slate-900/30 */
+  font-family: 'Inter', sans-serif;
+}
+
+#editor .ql-editor {
+  color: #f1f5f9; /* slate-100 */
+  min-height: 150px;
+  font-size: 0.95rem;
+  padding: 0.75rem 1rem; /* ensure content & placeholder align with toolbar/inputs */
+  position: relative; /* make ::before absolute positioning predictable */
+  line-height: 1.4;
+}
+
+/* Fixes the "Floating Placeholder" issue */
+#editor .ql-editor.ql-blank::before {
+  color: #64748b; /* slate-500 */
+  font-style: normal;
+  position: absolute; /* explicitly position the placeholder */
+  top: 0.75rem; /* match editor padding */
+  left: 1rem; /* match editor padding */
+  pointer-events: none;
+}
+
+.ql-toolbar.ql-snow {
+  border: 1px solid #334155 !important; /* matches slate-700 */
+  border-bottom: none !important;      /* prevents double-border with editor */
+  border-top-left-radius: 0.75rem;     /* rounded-xl */
+  border-top-right-radius: 0.75rem;
+  background-color: rgba(30, 41, 59, 0.5); /* matches slate-800/50 */
+}
+
+/* Icon Colors */
+.ql-snow .ql-stroke { stroke: #94a3b8; }
+.ql-snow .ql-fill { fill: #94a3b8; }
+.ql-snow .ql-picker { color: #94a3b8; }
+
+/* Hover States */
+.ql-snow.ql-toolbar button:hover .ql-stroke,
+.ql-snow.ql-toolbar button:hover .ql-fill,
+.ql-snow.ql-toolbar .ql-picker-label:hover {
+  stroke: #3b82f6;
+  color: #3b82f6;
+  fill: #3b82f6;
+}
+
+.ql-container.ql-snow {
+  border: 1px solid #334155 !important;
+  border-bottom-left-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
+  background-color: rgba(15, 23, 42, 0.3); /* dark slate-900/30 */
+  font-family: 'Inter', sans-serif;
+}
+.ql-container.ql-snow:focus-within {
+  border-color: #3b82f6 !important; /* your primary blue */
+  outline: none;
+}
+
+/* ── Kill the Ghost Tooltip ── */
+.ql-tooltip {
+  display: none !important;
+}
+
+/* Optional: If you eventually want links, this ensures the
+   input doesn't look like a giant white block */
+.ql-snow .ql-tooltip {
+  background-color: #1e293b !important; /* slate-800 */
+  border: 1px solid #334155 !important; /* slate-700 */
+  color: #f1f5f9 !important;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+}

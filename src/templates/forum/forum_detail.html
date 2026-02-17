@@ -6,8 +6,8 @@
 {% block body_class %}bg-nex-dark text-slate-100{% endblock %}
 
 {% block content %}
-<div 
-  x-data="{ createTopicModalOpen: false }" 
+<div
+  x-data="{ createTopicModalOpen: false }"
   x-init="$nextTick(() => {})"
   class="opacity-100 transition-opacity duration-300"
   @open-modal.window="createTopicModalOpen = true"
@@ -34,8 +34,8 @@
             <p id="post-count" class="text-2xl font-bold">{% post_count category %}</p>
             <p class="text-xs text-slate-400">Posts</p>
           </div>
-          <button 
-            @click="createTopicModalOpen = true" 
+          <button
+            @click="createTopicModalOpen = true"
             class="px-5 py-2.5 btn-primary text-white rounded-lg font-semibold flex items-center space-x-2"
             style="display: flex !important; visibility: visible !important; opacity: 1 !important;"
           >

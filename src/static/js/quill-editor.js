@@ -1,17 +1,6 @@
-(function registerQuillEditor(){
-  // Ensure Quill CSS/JS and theme overrides are available. This centralizes
-  // asset loading so templates don't need to include the CDN directly.
+(function registerQuillEditor() {
   function ensureQuillAssets() {
-    // CSS
-    if (!document.getElementById('quill-cdn-css')) {
-      const link = document.createElement('link');
-      link.id = 'quill-cdn-css';
-      link.rel = 'stylesheet';
-      link.href = 'https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css';
-      document.head.appendChild(link);
-    }
-
-    // JS (load only if not present)
+    // Only load the JS; CSS is now handled by your Tailwind file
     if (!window.Quill && !document.getElementById('quill-cdn-js')) {
       const s = document.createElement('script');
       s.id = 'quill-cdn-js';
@@ -19,31 +8,8 @@
       s.defer = true;
       document.head.appendChild(s);
     }
-
-    // Dark-theme overrides (inject once)
-    if (!document.getElementById('quill-overrides')) {
-      const style = document.createElement('style');
-      style.id = 'quill-overrides';
-      style.textContent = `
-#editor .ql-editor { color: #e2e8f0; min-height: 120px; }
-#editor .ql-editor.ql-blank::before { color: #64748b; font-style: normal; }
-.ql-toolbar.ql-snow { border: none; border-bottom: 1px solid #334155; background: transparent; }
-.ql-toolbar .ql-stroke { stroke: #94a3b8; }
-.ql-toolbar .ql-fill { fill: #94a3b8; }
-.ql-toolbar .ql-picker-label { color: #94a3b8; }
-.ql-toolbar button:hover .ql-stroke, .ql-toolbar .ql-picker-label:hover { stroke: #e2e8f0; color: #e2e8f0; }
-#editor.ql-container.ql-snow { border: none; }
-      `;
-      document.head.appendChild(style);
-    }
   }
 
-  // Do NOT call ensureQuillAssets() here — assets should only be injected
-  // when the component is actually instantiated (lazy, no global side-effects).
-
-  // Factory used both as a global function (so x-data="quillEditor()" always
-  // evaluates even if Alpine hasn't registered yet) and as the Alpine.data
-  // factory when Alpine initializes.
   function quillEditorFactory() {
     return {
       quill: null,
@@ -51,65 +17,86 @@
       contentEl: null,
 
       init() {
-        // Lazy-load assets only when the component actually initializes
         ensureQuillAssets();
+        this.editorEl = this.$refs.editor;
+        this.contentEl = this.$refs.content;
 
-        this.editorEl = this.$refs && this.$refs.editor ? this.$refs.editor : null;
-        this.contentEl = this.$refs && this.$refs.content ? this.$refs.content : null;
-        this._setupQuill();
+        // Use nextTick to ensure the DOM is ready and visible
+        // before Quill calculates positioning for the placeholder
+        this.$nextTick(() => {
+          this._setupQuill();
+        });
       },
 
       _setupQuill() {
         if (!this.editorEl) return;
-        let existing = null;
-        if (window.Quill && typeof Quill.find === 'function') {
-          try { existing = Quill.find(this.editorEl); } catch (e) { existing = null; }
-        }
 
-        if (existing) {
-          this.quill = existing;
-          this._attachQuillListener();
-          this.editorEl.dataset.quillInit = '1';
-          return;
-        }
+        // 1. Clear previous instances to prevent "ghost" placeholders
+        this.editorEl.innerHTML = '';
+        this.editorEl.className = '';
 
-        if ((this.editorEl.classList.contains('ql-container') || this.editorEl.dataset.quillInit === '1') && !existing) {
-          this.editorEl.dataset.quillInit = '0';
-        }
-
+        // 2. Wait for the CDN script to actually be ready
         if (typeof Quill === 'undefined') {
-          setTimeout(() => this._setupQuill(), 100);
+          setTimeout(() => this._setupQuill(), 50);
           return;
         }
 
+        // 3. Initialize Quill
         this.quill = new Quill(this.editorEl, {
           theme: 'snow',
-          placeholder: 'Write your post…',
-          modules: { toolbar: [['bold','italic','underline','strike'], ['blockquote','code-block'], [{list:'ordered'},{list:'bullet'}], ['link'], ['clean']] },
+          placeholder: 'Write your post...',
+          modules: {
+            toolbar: [
+              ['bold', 'italic', 'underline', 'strike'],
+              ['blockquote', 'code-block'],
+              [{ list: 'ordered' }, { list: 'bullet' }],
+              ['link'],
+              ['clean']
+            ]
+          },
         });
 
-        this.editorEl.dataset.quillInit = '1';
+        // 4. Sync initial content from the hidden input (if any)
+        if (this.contentEl && this.contentEl.value) {
+            this.quill.root.innerHTML = this.contentEl.value;
+        }
+
         this._attachQuillListener();
       },
 
       _attachQuillListener() {
         if (!this.quill || !this.contentEl) return;
-        if (this.__quillChangeHandler) {
-          try { this.quill.off('text-change', this.__quillChangeHandler); } catch (e) { /* noop */ }
-        }
-        this.__quillChangeHandler = () => { try { this.contentEl.value = this.quill.root.innerHTML; } catch (e) { /* noop */ } };
-        this.quill.on('text-change', this.__quillChangeHandler);
-        try { this.contentEl.value = this.quill.root.innerHTML; } catch (e) { /* noop */ }
+
+        // Use a simple anonymous function to keep the input synced
+        this.quill.on('text-change', () => {
+          this.contentEl.value = this.quill.root.innerHTML;
+        });
       },
 
-      syncContent() { if (this.quill && this.contentEl) { this.contentEl.value = this.quill.root.innerHTML; } },
-      reset() { try { if (this.$el && this.$el.reset) this.$el.reset(); } catch (e){} if (this.quill && this.quill.root) this.quill.root.innerHTML = ''; if (this.contentEl) this.contentEl.value = ''; },
-      destroy() { try { if (this.quill) { if (this.__quillChangeHandler) { try { this.quill.off('text-change', this.__quillChangeHandler); } catch(e){} this.__quillChangeHandler = null; } this.quill = null; } if (this.editorEl) this.editorEl.dataset.quillInit = '0'; } catch (err) { console.error('quillEditor.destroy', err); } }
+      syncContent() {
+        if (this.quill && this.contentEl) {
+          this.contentEl.value = this.quill.root.innerHTML;
+        }
+      },
+
+      reset() {
+        if (this.quill) this.quill.root.innerHTML = '';
+        if (this.contentEl) this.contentEl.value = '';
+      },
+
+      destroy() {
+        if (this.quill) {
+          this.quill = null;
+        }
+        // Wipe the DOM element so it's fresh for the next Alpine init
+        if (this.editorEl) {
+          this.editorEl.innerHTML = '';
+          this.editorEl.className = '';
+        }
+      }
     };
   }
 
-  // Expose global factory so `x-data="quillEditor()"` always references
-  // the real factory. Overwrite any placeholder defined earlier.
   window.quillEditor = quillEditorFactory;
 
   const register = () => {

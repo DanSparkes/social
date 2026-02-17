@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Nexopia{% endblock %}</title>
 
+  <!-- Quill CSS (loaded BEFORE Tailwind so app overrides work) -->
+  <link id="quill-cdn-css" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
+
   <!-- Tailwind compiled CSS -->
   <link rel="stylesheet" href="{% static 'css/output.css' %}">
 

@@ -1,5 +1,6 @@
-import pytest
 import json
+
+import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
@@ -141,7 +142,9 @@ def sample_categories(db):
 @pytest.mark.django_db
 class TestCreateThreadView:
     def test_get_returns_modal_form(self, authenticated_client, db):
-        category = ForumCategory.objects.create(name="Test", slug="test", description="desc")
+        category = ForumCategory.objects.create(
+            name="Test", slug="test", description="desc"
+        )
         url = reverse("create_thread", args=[category.slug])
         response = authenticated_client.get(url)
         assert response.status_code == 200
@@ -152,8 +155,12 @@ class TestCreateThreadView:
         assert b'x-ref="editor"' in response.content
         assert b'x-ref="content"' in response.content
 
-    def test_post_valid_creates_thread_and_returns_oob(self, authenticated_client, db, test_user):
-        category = ForumCategory.objects.create(name="Test", slug="test", description="desc")
+    def test_post_valid_creates_thread_and_returns_oob(
+        self, authenticated_client, db, test_user
+    ):
+        category = ForumCategory.objects.create(
+            name="Test", slug="test", description="desc"
+        )
         url = reverse("create_thread", args=[category.slug])
         data = {"title": "New Topic", "content": "<p>Hello world</p>"}
         response = authenticated_client.post(url, data)
@@ -169,23 +176,34 @@ class TestCreateThreadView:
         # ensure the server explicitly requested the modal close
         assert payload.get("close-modal") is True
         # Response should return the out-of-band partial, updated counts, and a fresh form
-        assert any(tmpl.name.endswith("thread_card_oob.html") for tmpl in response.templates)
-        assert any(tmpl.name.endswith("create_thread_form.html") for tmpl in response.templates)
+        assert any(
+            tmpl.name.endswith("thread_card_oob.html") for tmpl in response.templates
+        )
+        assert any(
+            tmpl.name.endswith("create_thread_form.html") for tmpl in response.templates
+        )
         # The response should contain OOB swaps for the header counts so the
         # forum detail header updates without a full reload.
         content = response.content.decode()
-        assert 'hx-swap-oob' in content
-        assert '#thread-count' in content
-        assert '#post-count' in content
+        assert "hx-swap-oob" in content
+        assert "#thread-count" in content
+        assert "#post-count" in content
         assert b"New Topic" in response.content
 
-    def test_post_invalid_returns_form_with_errors_and_no_trigger(self, authenticated_client, db, test_user):
-        category = ForumCategory.objects.create(name="Test", slug="test", description="desc")
+    def test_post_invalid_returns_form_with_errors_and_no_trigger(
+        self, authenticated_client, db, test_user
+    ):
+        category = ForumCategory.objects.create(
+            name="Test", slug="test", description="desc"
+        )
         url = reverse("create_thread", args=[category.slug])
         data = {"title": "", "content": "<p><br></p>"}
         response = authenticated_client.post(url, data)
         assert response.status_code == 200
-        assert b"Title is required" in response.content or b"Post content is required" in response.content
+        assert (
+            b"Title is required" in response.content
+            or b"Post content is required" in response.content
+        )
         assert response.get("HX-Trigger") is None
 
     def test_unauthenticated_user_redirects(self, client):

@@ -1,6 +1,5 @@
 {% load forum_tags %}
-{# Insert OOB thread card, updated header counts, and a fresh create-thread
-   form so the page updates in-place and the modal keeps working. #}
+
 {% include "forum/partials/thread_card_oob.html" %}
 
 <div hx-swap-oob="outerHTML:#thread-count">
