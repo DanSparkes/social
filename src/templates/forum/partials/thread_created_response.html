@@ -1,0 +1,15 @@
+{% load forum_tags %}
+
+{% include "forum/partials/thread_card_oob.html" %}
+
+<div hx-swap-oob="outerHTML:#thread-count">
+  <p id="thread-count" class="text-2xl font-bold">{% thread_count category %}</p>
+</div>
+
+<div hx-swap-oob="outerHTML:#post-count">
+  <p id="post-count" class="text-2xl font-bold">{% post_count category %}</p>
+</div>
+
+<div hx-swap-oob="outerHTML:#thread-empty-state"></div>
+
+{% include "forum/partials/create_thread_form.html" with category=category %}

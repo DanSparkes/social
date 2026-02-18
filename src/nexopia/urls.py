@@ -21,9 +21,11 @@ from django.contrib.auth.views import LogoutView
 from django.urls import include, path
 from forum.views import (
     create_forum_category,
+    create_thread,
     forum_detail_view,
     forum_list_view,
     search_forums,
+    thread_detail_view,
 )
 from identity.views import (
     login_view,
@@ -50,4 +52,14 @@ urlpatterns = [
     path("forums/search/", search_forums, name="search_forums"),
     path("forums/create/", create_forum_category, name="create_forum_category"),
     path("forums/<slug:slug>/", forum_detail_view, name="forum_detail"),
+    path(
+        "forums/<slug:slug>/create-thread/",
+        create_thread,
+        name="create_thread",
+    ),
+    path(
+        "forums/<slug:slug>/threads/<int:thread_pk>/",
+        thread_detail_view,
+        name="thread_detail",
+    ),
 ]

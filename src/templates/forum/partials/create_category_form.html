@@ -10,6 +10,8 @@
         <input type="text" id="name" name="name" value="{{ name|default:'' }}"
                required
                class="w-full px-4 py-2.5 bg-slate-800/50 border border-slate-700 rounded-xl text-slate-100 placeholder-slate-500 focus:border-nex-primary focus:outline-none"
+               data-form-type="other"
+               autocomplete="off"
                placeholder="e.g. Music, Gaming, Art">
         {% if errors.name %}
             <p class="mt-1 text-sm text-red-400">{{ errors.name }}</p>

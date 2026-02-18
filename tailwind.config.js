@@ -4,6 +4,11 @@ module.exports = {
     "./src/templates/**/*.html",
     "./src/**/templates/**/*.html",
   ],
+  safelist: [
+    {
+      pattern: /^ql-/,
+    },
+  ],
   theme: {
     extend: {
       colors: {
