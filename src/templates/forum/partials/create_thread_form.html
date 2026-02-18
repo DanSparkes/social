@@ -57,16 +57,20 @@
     {% csrf_token %}
 
     {# ── Title ── #}
-    <div>
+    {% if hide_title %}
+      <input type="hidden" name="title" value="{{ title|default:default_title|default:'' }}">
+    {% else %}
+      <div>
         <label for="title" class="block text-sm font-medium text-slate-300 mb-1">Title</label>
         <input type="text" id="title" name="title" data-form-type="other" autocomplete="off" value="{{ title|default:'' }}"
-               required
-               class="w-full px-4 py-2.5 bg-slate-800/50 border border-slate-700 rounded-xl text-slate-100 placeholder-slate-500 focus:border-nex-primary focus:outline-none"
-               placeholder="e.g. What's your favorite album?">
+             required
+             class="w-full px-4 py-2.5 bg-slate-800/50 border border-slate-700 rounded-xl text-slate-100 placeholder-slate-500 focus:border-nex-primary focus:outline-none"
+             placeholder="e.g. What's your favorite album?">
         {% if errors.title %}
-            <p class="mt-1 text-sm text-red-400">{{ errors.title }}</p>
+          <p class="mt-1 text-sm text-red-400">{{ errors.title }}</p>
         {% endif %}
-    </div>
+      </div>
+    {% endif %}
 
     {# ── Rich-text content (Quill.js) ── #}
     <div>

@@ -1,6 +1,10 @@
 {% load forum_tags %}
 
-{% include "forum/partials/thread_card_oob.html" %}
+{% if include_post_card_oob %}
+  {% include "forum/partials/post_card_oob.html" with post=post is_op=True %}
+{% else %}
+  {% include "forum/partials/thread_card_oob.html" %}
+{% endif %}
 
 <div hx-swap-oob="outerHTML:#thread-count">
   <p id="thread-count" class="text-2xl font-bold">{% thread_count category %}</p>
@@ -12,4 +16,6 @@
 
 <div hx-swap-oob="outerHTML:#thread-empty-state"></div>
 
-{% include "forum/partials/create_thread_form.html" with category=category %}
+{% with hide_title=hide_title|default:False default_title=default_title|default:'' %}
+  {% include "forum/partials/create_thread_form.html" with category=category hide_title=hide_title default_title=default_title %}
+{% endwith %}
