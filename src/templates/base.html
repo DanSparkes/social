@@ -4,7 +4,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}Nexopia{% endblock %}</title>
+  <title>{% block title %}Nexopia{% endblock title %}</title>
+
+  <meta name="description" content="Nexopia — a friendly community for creators, developers and hobbyists. Share ideas, join forums, and build connections.">
+  <meta name="keywords" content="community, forums, social, developers, creators, Nexopia">
 
   <!-- Quill CSS (loaded BEFORE Tailwind so app overrides work) -->
   <link id="quill-cdn-css" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
@@ -28,21 +31,21 @@
     }
   </script>
 
-  {% block extra_head %}{% endblock %}
+  {% block extra_head %}{% endblock extra_head %}
 </head>
-<body class="{% block body_class %}bg-gray-50 text-gray-900{% endblock %} min-h-screen flex flex-col">
+<body class="{% block body_class %}bg-gray-50 text-gray-900{% endblock body_class %} min-h-screen flex flex-col">
 
   {% block layout %}
   {% include "partials/navbar.html" %}
 
-  <main id="main-content" class="max-w-4xl mx-auto px-4 py-8 flex-1 w-full">
-    {% block content %}{% endblock %}
+  <main id="main-content" class="max-w-7xl mx-auto px-4 py-8 flex-1 w-full">
+    {% block content %}{% endblock content %}
   </main>
 
   <footer class="border-t border-gray-200 text-center text-xs text-gray-400 py-4">
-    &copy; {{ year|default:"2026" }} Nexopia
+    © {{ year|default:"2026" }} Nexopia
   </footer>
-  {% endblock %}
+  {% endblock layout %}
 
 </body>
 </html>

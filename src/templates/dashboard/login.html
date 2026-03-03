@@ -1,8 +1,8 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
 
-{% block title %}Login - Nexopia{% endblock %}
+{% block title %}Login - Nexopia{% endblock title %}
 
-{% block body_class %}bg-nex-dark text-slate-100{% endblock %}
+{% block body_class %}bg-nex-dark text-slate-100{% endblock body_class %}
 
 {% block layout %}
 <div class="min-h-screen flex items-center justify-center p-4 relative">
@@ -26,15 +26,21 @@
         {% for message in messages %}
           {% if 'error' in message.tags %}
             <div class="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm">
-          {% elif 'success' in message.tags %}
-            <div class="bg-green-500/10 border border-green-500/30 text-green-400 px-4 py-3 rounded-lg text-sm">
-          {% elif 'warning' in message.tags %}
-            <div class="bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-4 py-3 rounded-lg text-sm">
-          {% else %}
-            <div class="bg-slate-700/10 border border-slate-700/20 text-slate-200 px-4 py-3 rounded-lg text-sm">
-          {% endif %}
               {{ message }}
             </div>
+          {% elif 'success' in message.tags %}
+            <div class="bg-green-500/10 border border-green-500/30 text-green-400 px-4 py-3 rounded-lg text-sm">
+              {{ message }}
+            </div>
+          {% elif 'warning' in message.tags %}
+            <div class="bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-4 py-3 rounded-lg text-sm">
+              {{ message }}
+            </div>
+          {% else %}
+            <div class="bg-slate-700/10 border border-slate-700/20 text-slate-200 px-4 py-3 rounded-lg text-sm">
+              {{ message }}
+            </div>
+          {% endif %}
         {% endfor %}
       </div>
     {% endif %}
@@ -109,4 +115,4 @@
   </div>
 
 </div>
-{% endblock %}
+{% endblock layout %}

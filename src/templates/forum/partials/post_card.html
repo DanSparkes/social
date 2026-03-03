@@ -1,25 +1,17 @@
-<div class="glass rounded-2xl p-6 {% if is_op %}border-l-4 border-nex-primary{% endif %}">
+<div class="glass rounded-2xl p-6">
   <div class="flex space-x-4">
 
-    {# ── Author avatar ── #}
-    <div class="flex-shrink-0 text-center w-14">
-      <div class="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white font-bold text-sm mx-auto mb-1">
-        {{ post.author.username|first|upper }}
-      </div>
-      <p class="text-xs font-semibold text-slate-200 truncate">{{ post.author.username }}</p>
-      {% if is_op %}
-        <span class="text-xs text-nex-primary font-medium">OP</span>
-      {% endif %}
-    </div>
-
-    {# ── Post body ── #}
-    <div class="flex-1 min-w-0">
-      <div class="flex items-center justify-between mb-3">
-        <span class="text-xs text-slate-500">{{ post.created_at|timesince }} ago</span>
-        {% if is_op %}
-          <span class="text-xs px-2 py-0.5 bg-nex-primary/20 text-nex-primary rounded-full font-medium">Original Post</span>
-        {% endif %}
-      </div>
+      {# ── Post body ── #}
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center space-x-2 mb-2">
+          <span class="font-semibold">
+            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white font-bold text-sm mx-auto mb-1">
+            {{ post.author.username|first|upper }}
+            </div>
+        </span>
+        <span class="text-nex-muted text-sm">{{ post.author.username }}</span>
+        <span class="text-nex-muted text-sm">{{ post.created_at|timesince }} ago</span>
+        </div>
 
       <div class="text-slate-200 text-sm leading-relaxed prose prose-invert max-w-none">
         {{ post.content|safe }}

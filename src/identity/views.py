@@ -1,12 +1,21 @@
+import json
 import logging
+from types import SimpleNamespace
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
+from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from forum.utils import (
+    create_thread_for_parent,
+    get_recent_forums_for_user,
+    get_threads_for_parent,
+    prefetch_thread_posts,
+)
 from identity.forms import ProfileEditForm, ProfileSetupForm, SignUpForm
 from identity.models import Invitation, User, generate_invite_code
 from identity.tasks import track_signup
@@ -144,7 +153,96 @@ def profile_view(request, username):
     Public user profile page.
     """
     profile_user = get_object_or_404(User, username=username)
-    return render(request, "identity/profile.html", {"profile_user": profile_user})
+    content_type = ContentType.objects.get_for_model(User)
+    threads = prefetch_thread_posts(
+        get_threads_for_parent(content_type, profile_user.pk)
+    )
+    active_forums = get_recent_forums_for_user(profile_user)
+    return render(
+        request,
+        "identity/profile.html",
+        {
+            "profile_user": profile_user,
+            "threads": threads,
+            "active_forums": active_forums,
+        },
+    )
+
+
+def _profile_thread_parent(profile_user: User) -> SimpleNamespace:
+    return SimpleNamespace(pk=profile_user.pk, slug=f"profile-{profile_user.pk}")
+
+
+@login_required
+def create_profile_thread(request, user_id: int):
+    """Give profiles their own forum thread creation flow."""
+
+    profile_user = get_object_or_404(User, pk=user_id)
+    content_type = ContentType.objects.get_for_model(User)
+    category_proxy = _profile_thread_parent(profile_user)
+
+    if request.method == "POST":
+        title = request.POST.get("title", "").strip()
+        content = request.POST.get("content", "").strip()
+
+        empty_quill = {"<p><br></p>", "<p></p>", ""}
+        content_is_empty = content in empty_quill
+
+        errors = {}
+        if not title:
+            title = f"Post in {profile_user.username}'s space"
+        if content_is_empty:
+            errors["content"] = "Post content is required."
+
+        if errors:
+            return render(
+                request,
+                "forum/partials/create_thread_form.html",
+                {
+                    "errors": errors,
+                    "title": title,
+                    "content": content,
+                    "category": category_proxy,
+                    "hide_title": True,
+                    "default_title": title,
+                },
+            )
+
+        with transaction.atomic():
+            thread, post = create_thread_for_parent(
+                request.user,
+                content_type,
+                profile_user.pk,
+                title,
+                content,
+            )
+
+        response = render(
+            request,
+            "forum/partials/thread_created_response.html",
+            {
+                "thread": thread,
+                "category": category_proxy,
+                "include_post_card_oob": True,
+                "post": post,
+                "hide_title": True,
+                "default_title": title,
+            },
+        )
+        response["HX-Trigger"] = json.dumps(
+            {"threadCreated": {"id": thread.pk}, "close-modal": True}
+        )
+        return response
+
+    return render(
+        request,
+        "forum/partials/create_thread_form.html",
+        {
+            "category": category_proxy,
+            "hide_title": True,
+            "default_title": f"Post in {profile_user.username}'s space",
+        },
+    )
 
 
 @login_required

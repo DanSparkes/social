@@ -1,8 +1,8 @@
 {% extends request.htmx|yesno:"forum/partials/base_partial.html,base.html" %}
 
-{% block title %}{{ thread.title }} — {{ category.name }} — Nexopia{% endblock %}
+{% block title %}{{ thread.title }} — {{ category.name }} — Nexopia{% endblock title %}
 
-{% block body_class %}bg-nex-dark text-slate-100{% endblock %}
+{% block body_class %}bg-nex-dark text-slate-100{% endblock body_class %}
 
 {% block content %}
 <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -69,4 +69,4 @@
   </div>
 
 </div>
-{% endblock %}
+{% endblock content %}

@@ -15,8 +15,25 @@ def forum_list_view(request):
     """
     List of forums.
     """
-    categories = ForumCategory.objects.all()
-    return render(request, "forum/forums.html", {"categories": categories})
+    content_type = ContentType.objects.get_for_model(ForumCategory)
+    thread_counts = (
+        Thread.objects.filter(content_type=content_type)
+        .values("object_id")
+        .annotate(topic_count=models.Count("pk"))
+    )
+    thread_count_by_category = {
+        item["object_id"]: item["topic_count"] for item in thread_counts
+    }
+
+    categories = list(ForumCategory.objects.all())
+    for category in categories:
+        category.topic_count = thread_count_by_category.get(category.pk, 0)
+
+    return render(
+        request,
+        "forum/forums.html",
+        {"categories": categories},
+    )
 
 
 @login_required

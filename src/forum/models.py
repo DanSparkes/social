@@ -50,7 +50,7 @@ class Thread(models.Model):
 
 
 class Post(models.Model):
-    thread: models.ForeignKey = models.ForeignKey(
+    thread: models.ForeignKey["Thread", "Thread"] = models.ForeignKey(
         Thread,
         on_delete=models.CASCADE,
         related_name="forum_posts",
