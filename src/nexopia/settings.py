@@ -16,7 +16,11 @@ from pathlib import Path
 import environ
 
 env = environ.Env(
-    DATABASE_URL=(str, ""), SECRET_KEY=(str, "replace-me"), ALLOWED_HOSTS=(list, [])
+    DATABASE_URL=(str, ""),
+    SECRET_KEY=(str, "replace-me"),
+    ALLOWED_HOSTS=(list, []),
+    REDIS_URL=(str, "redis://localhost:6379/0"),
+    NEXOPIA_EMAIL=(str, "devs@nexopia.com"),
 )
 environ.Env.read_env()
 
@@ -172,13 +176,15 @@ HEALTH_CHECK = {
 
 AUTH_USER_MODEL = "identity.User"
 
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = 1
 AXES_RESET_ON_SUCCESS = True
 
-AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True
+AXES_LOCKOUT_PARAMETERS = ["ip_address", ["username", "user_agent"]]
 
-AXES_META_PRECEDENCE_ORDER = [
+AXES_IPWARE_META_PRECEDENCE_ORDER = [
     "HTTP_X_FORWARDED_FOR",
     "REMOTE_ADDR",
 ]
@@ -190,3 +196,17 @@ LOGOUT_REDIRECT_URL = "/login/"
 CSRF_TRUSTED_ORIGINS = [
     "https://dev.nexopia.com",
 ]
+
+# ---------------------------------------------------------------------------
+# Celery Configuration
+# ---------------------------------------------------------------------------
+CELERY_BROKER_URL = env("REDIS_URL")
+CELERY_RESULT_BACKEND = env("REDIS_URL")
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 300  # hard kill after 5 min
+
+NEXOPIA_EMAIL = env("NEXOPIA_EMAIL")

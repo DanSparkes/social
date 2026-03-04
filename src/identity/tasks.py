@@ -1,10 +1,12 @@
 import logging
 
+from nexopia.celery import app
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 
 
+@app.task(name="identity.tasks.track_signup")
 def track_signup(user_id, source="organic"):
     """
     Handles background processing after a user registers.
@@ -25,9 +27,9 @@ def track_signup(user_id, source="organic"):
     try:
         send_mail(
             subject="Welcome to Nexopia!",
-            message=f"Hello {user.email}, welcome to the node network.",
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[user.email],
+            message=f"Hello, {user.email} has requested access to the network.",
+            from_email=settings.NEXOPIA_EMAIL,
+            recipient_list=[settings.NEXOPIA_EMAIL],
             fail_silently=False,
         )
     except Exception as e:
