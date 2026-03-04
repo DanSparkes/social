@@ -53,7 +53,7 @@ def register(request, invite_code):
                     f"User {user.email} registered successfully with invite code: {invite_code}"
                 )
 
-                track_signup(user.id, source="invite")
+                track_signup.delay(user.id, source="invite")
 
             if user:
                 login(request, user)

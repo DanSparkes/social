@@ -20,3 +20,5 @@ src/staticfiles
 node_modules/
 
 .DS_Store
+
+celerybeat-*
