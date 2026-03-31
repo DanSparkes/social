@@ -1,0 +1,125 @@
+import logging
+
+import redis
+from celery import shared_task
+from django.conf import settings
+
+from .models import Like
+
+logger = logging.getLogger(__name__)
+
+_redis = redis.Redis.from_url(settings.CELERY_BROKER_URL, decode_responses=True)
+
+LIKE_KEY_PREFIX = "likes:"
+UNLIKE_KEY_PREFIX = "unlikes:"
+
+
+@shared_task(ignore_result=True)
+def sync_likes_to_db():
+    """Sync Redis like/unlike sets to the database.
+
+    Scans ``likes:*`` and ``unlikes:*`` keys, bulk-creates new likes and
+    bulk-deletes unliked records, then removes the processed keys.
+    """
+    keys_processed = 0
+
+    # ── Collect all relevant keys ──
+    like_keys = set()
+    unlike_keys = set()
+
+    for prefix, target_set in ((LIKE_KEY_PREFIX, like_keys), (UNLIKE_KEY_PREFIX, unlike_keys)):
+        cursor = 0
+        while True:
+            cursor, keys = _redis.scan(cursor=cursor, match=f"{prefix}*", count=200)
+            target_set.update(keys)
+            if cursor == 0:
+                break
+
+    # Build set of all (ct_id, obj_id) pairs from both like and unlike keys
+    all_pairs: dict[tuple[int, int], dict] = {}
+    for key in like_keys | unlike_keys:
+        parts = key.split(":")
+        if len(parts) != 3:
+            continue
+        try:
+            ct_id, obj_id = int(parts[1]), int(parts[2])
+        except (ValueError, TypeError):
+            continue
+        if (ct_id, obj_id) not in all_pairs:
+            all_pairs[(ct_id, obj_id)] = {"likes": set(), "unlikes": set()}
+
+    # Atomically rename keys to temp versions so new likes/unlikes
+    # that arrive during sync aren't lost or double-counted.
+    temp_keys: dict[str, str] = {}
+    for key in like_keys | unlike_keys:
+        temp = f"_sync:{key}"
+        try:
+            _redis.rename(key, temp)
+            temp_keys[key] = temp
+        except redis.exceptions.ResponseError:
+            # Key was deleted between scan and rename — skip it
+            continue
+
+    # Populate user IDs from the temp keys
+    for key in like_keys:
+        parts = key.split(":")
+        if len(parts) != 3:
+            continue
+        try:
+            ct_id, obj_id = int(parts[1]), int(parts[2])
+        except (ValueError, TypeError):
+            continue
+        temp = temp_keys.get(key)
+        if temp:
+            all_pairs[(ct_id, obj_id)]["likes"] = {int(uid) for uid in _redis.smembers(temp)}
+
+    for key in unlike_keys:
+        parts = key.split(":")
+        if len(parts) != 3:
+            continue
+        try:
+            ct_id, obj_id = int(parts[1]), int(parts[2])
+        except (ValueError, TypeError):
+            continue
+        temp = temp_keys.get(key)
+        if temp:
+            all_pairs[(ct_id, obj_id)]["unlikes"] = {int(uid) for uid in _redis.smembers(temp)}
+
+    # ── Reconcile each object ──
+    for (ct_id, obj_id), data in all_pairs.items():
+        redis_likes = data["likes"]
+        redis_unlikes = data["unlikes"]
+
+        # Create new likes
+        if redis_likes:
+            db_existing = set(
+                Like.objects.filter(
+                    content_type_id=ct_id, object_id=obj_id, user_id__in=redis_likes
+                ).values_list("user_id", flat=True)
+            )
+            to_create = redis_likes - db_existing
+            if to_create:
+                Like.objects.bulk_create(
+                    [
+                        Like(user_id=uid, content_type_id=ct_id, object_id=obj_id)
+                        for uid in to_create
+                    ],
+                    ignore_conflicts=True,
+                )
+                logger.info("Created %d like(s) for %s:%s", len(to_create), ct_id, obj_id)
+
+        # Delete unlikes
+        if redis_unlikes:
+            deleted, _ = Like.objects.filter(
+                content_type_id=ct_id, object_id=obj_id, user_id__in=redis_unlikes
+            ).delete()
+            if deleted:
+                logger.info("Deleted %d like(s) for %s:%s", deleted, ct_id, obj_id)
+
+        keys_processed += 1
+
+    # Clean up all temp keys
+    if temp_keys:
+        _redis.delete(*temp_keys.values())
+
+    logger.info("sync_likes_to_db processed %d object(s)", keys_processed)

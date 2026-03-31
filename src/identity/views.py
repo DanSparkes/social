@@ -106,7 +106,7 @@ def login_view(request):
         next_param = request.POST.get("next") or request.GET.get("next")
         username = request.POST.get("username")
         password = request.POST.get("password")
-        logging.info(f"Login attempt for username: {username} with password {password}")
+        logging.info(f"Login attempt for username: {username}")
 
         user = authenticate(request, username=username, password=password)
 

@@ -1,11 +1,14 @@
 import json
+from unittest.mock import MagicMock, patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.test import Client
 from django.urls import reverse
 from django.utils.text import slugify
-from forum.models import ForumCategory, Post, Thread
+
+from forum.models import ForumCategory, Like, Post, Thread
 
 User = get_user_model()
 
@@ -575,3 +578,422 @@ class TestThreadDetailView:
         url = reverse("thread_detail", args=[category.slug, thread.pk])
         response = authenticated_client.get(url)
         assert response.status_code == 404
+
+
+# ─── Like Model Tests ────────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+class TestLikeModel:
+    def test_create_like_on_post(self, test_user):
+        category = ForumCategory.objects.create(
+            name="Cat", slug="cat", description=""
+        )
+        ct_cat = ContentType.objects.get_for_model(ForumCategory)
+        thread = Thread.objects.create(
+            title="T", author=test_user, content_type=ct_cat, object_id=category.pk
+        )
+        post = Post.objects.create(thread=thread, author=test_user, content="Hi")
+        ct_post = ContentType.objects.get_for_model(Post)
+
+        like = Like.objects.create(
+            user=test_user, content_type=ct_post, object_id=post.pk
+        )
+        assert like.content_object == post
+        assert like.user == test_user
+
+    def test_create_like_on_thread(self, test_user):
+        category = ForumCategory.objects.create(
+            name="Cat2", slug="cat2", description=""
+        )
+        ct_cat = ContentType.objects.get_for_model(ForumCategory)
+        thread = Thread.objects.create(
+            title="T2", author=test_user, content_type=ct_cat, object_id=category.pk
+        )
+        ct_thread = ContentType.objects.get_for_model(Thread)
+
+        like = Like.objects.create(
+            user=test_user, content_type=ct_thread, object_id=thread.pk
+        )
+        assert like.content_object == thread
+
+    def test_unique_constraint_prevents_duplicate(self, test_user):
+        category = ForumCategory.objects.create(
+            name="Cat3", slug="cat3", description=""
+        )
+        ct_cat = ContentType.objects.get_for_model(ForumCategory)
+        thread = Thread.objects.create(
+            title="T3", author=test_user, content_type=ct_cat, object_id=category.pk
+        )
+        post = Post.objects.create(thread=thread, author=test_user, content="Hi")
+        ct_post = ContentType.objects.get_for_model(Post)
+
+        Like.objects.create(user=test_user, content_type=ct_post, object_id=post.pk)
+        from django.db import IntegrityError
+
+        with pytest.raises(IntegrityError):
+            Like.objects.create(
+                user=test_user, content_type=ct_post, object_id=post.pk
+            )
+
+    def test_different_users_can_like_same_object(self, test_user):
+        other_user = User.objects.create_user(
+            username="other", email="other@example.com", password="pass"
+        )
+        category = ForumCategory.objects.create(
+            name="Cat4", slug="cat4", description=""
+        )
+        ct_cat = ContentType.objects.get_for_model(ForumCategory)
+        thread = Thread.objects.create(
+            title="T4", author=test_user, content_type=ct_cat, object_id=category.pk
+        )
+        ct_thread = ContentType.objects.get_for_model(Thread)
+
+        Like.objects.create(user=test_user, content_type=ct_thread, object_id=thread.pk)
+        Like.objects.create(user=other_user, content_type=ct_thread, object_id=thread.pk)
+        assert Like.objects.filter(content_type=ct_thread, object_id=thread.pk).count() == 2
+
+
+# ─── Like View Tests ─────────────────────────────────────────────────
+
+class FakeRedis:
+    """Minimal in-memory Redis stand-in for sets."""
+
+    def __init__(self):
+        self._data = {}
+
+    def sismember(self, key, value):
+        return value in self._data.get(key, set())
+
+    def sadd(self, key, *values):
+        self._data.setdefault(key, set()).update(values)
+
+    def srem(self, key, *values):
+        if key in self._data:
+            self._data[key] -= set(values)
+
+    def smembers(self, key):
+        return self._data.get(key, set())
+
+    def scan(self, cursor=0, match=None, count=100):
+        import fnmatch
+
+        keys = [k for k in self._data if fnmatch.fnmatch(k, match or "*")]
+        return (0, keys)
+
+    def rename(self, src, dst):
+        if src not in self._data:
+            import redis
+            raise redis.exceptions.ResponseError("no such key")
+        self._data[dst] = self._data.pop(src)
+
+    def delete(self, *keys):
+        for k in keys:
+            self._data.pop(k, None)
+
+
+@pytest.fixture
+def fake_redis():
+    return FakeRedis()
+
+
+@pytest.fixture
+def post_with_ct(test_user, db):
+    """Create a Post and return (post, content_type)."""
+    category = ForumCategory.objects.create(name="LCat", slug="lcat", description="")
+    ct_cat = ContentType.objects.get_for_model(ForumCategory)
+    thread = Thread.objects.create(
+        title="LThread", author=test_user, content_type=ct_cat, object_id=category.pk
+    )
+    post = Post.objects.create(thread=thread, author=test_user, content="body")
+    ct_post = ContentType.objects.get_for_model(Post)
+    return post, ct_post
+
+
+@pytest.mark.django_db
+class TestToggleLikeView:
+    def _url(self, ct_id, obj_id):
+        return reverse("toggle_like", args=[ct_id, obj_id])
+
+    def test_requires_login(self, client, post_with_ct):
+        post, ct = post_with_ct
+        url = self._url(ct.pk, post.pk)
+        response = client.post(url)
+        assert response.status_code == 302  # redirect to login
+
+    def test_get_not_allowed(self, authenticated_client, post_with_ct, fake_redis):
+        post, ct = post_with_ct
+        url = self._url(ct.pk, post.pk)
+        with patch("forum.views._redis", fake_redis):
+            response = authenticated_client.get(url)
+        assert response.status_code == 405
+
+    def test_like_adds_user_to_redis(self, authenticated_client, post_with_ct, fake_redis, test_user):
+        post, ct = post_with_ct
+        url = self._url(ct.pk, post.pk)
+        with patch("forum.views._redis", fake_redis):
+            response = authenticated_client.post(url)
+        assert response.status_code == 200
+        redis_key = f"likes:{ct.pk}:{post.pk}"
+        assert fake_redis.sismember(redis_key, str(test_user.pk))
+
+    def test_unlike_removes_user_from_redis(
+        self, authenticated_client, post_with_ct, fake_redis, test_user
+    ):
+        post, ct = post_with_ct
+        like_key = f"likes:{ct.pk}:{post.pk}"
+        unlike_key = f"unlikes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(like_key, str(test_user.pk))
+
+        url = self._url(ct.pk, post.pk)
+        with patch("forum.views._redis", fake_redis):
+            response = authenticated_client.post(url)
+        assert response.status_code == 200
+        assert not fake_redis.sismember(like_key, str(test_user.pk))
+        assert fake_redis.sismember(unlike_key, str(test_user.pk))
+
+    def test_liked_state_in_response(
+        self, authenticated_client, post_with_ct, fake_redis
+    ):
+        post, ct = post_with_ct
+        url = self._url(ct.pk, post.pk)
+        with patch("forum.views._redis", fake_redis):
+            response = authenticated_client.post(url)
+        content = response.content.decode()
+        # After liking: filled heart (fill="currentColor") and pink class
+        assert "text-pink-500" in content
+
+    def test_unlike_state_in_response(
+        self, authenticated_client, post_with_ct, fake_redis, test_user
+    ):
+        post, ct = post_with_ct
+        like_key = f"likes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(like_key, str(test_user.pk))
+
+        url = self._url(ct.pk, post.pk)
+        with patch("forum.views._redis", fake_redis):
+            response = authenticated_client.post(url)
+        content = response.content.decode()
+        assert "text-slate-400" in content
+
+    def test_invalid_content_type_returns_404(
+        self, authenticated_client, fake_redis
+    ):
+        url = self._url(99999, 1)
+        with patch("forum.views._redis", fake_redis):
+            response = authenticated_client.post(url)
+        assert response.status_code == 404
+
+    def test_invalid_object_id_returns_404(
+        self, authenticated_client, post_with_ct, fake_redis
+    ):
+        _, ct = post_with_ct
+        url = self._url(ct.pk, 99999)
+        with patch("forum.views._redis", fake_redis):
+            response = authenticated_client.post(url)
+        assert response.status_code == 404
+
+    def test_like_count_in_response(
+        self, authenticated_client, post_with_ct, fake_redis, test_user
+    ):
+        post, ct = post_with_ct
+        # Pre-existing like from another user in Redis
+        redis_key = f"likes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(redis_key, "999999")
+
+        url = self._url(ct.pk, post.pk)
+        with patch("forum.views._redis", fake_redis):
+            response = authenticated_client.post(url)
+        content = response.content.decode()
+        # Current user + user 999999 = 2
+        assert ">2<" in content
+
+
+# ─── Celery Task Tests ────────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+class TestSyncLikesToDb:
+    def test_creates_likes_from_redis(self, test_user, post_with_ct, fake_redis):
+        post, ct = post_with_ct
+        redis_key = f"likes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(redis_key, str(test_user.pk))
+
+        with patch("forum.tasks._redis", fake_redis):
+            from forum.tasks import sync_likes_to_db
+
+            sync_likes_to_db()
+
+        assert Like.objects.filter(
+            user=test_user, content_type=ct, object_id=post.pk
+        ).exists()
+
+    def test_deletes_likes_from_unlike_set(self, test_user, post_with_ct, fake_redis):
+        post, ct = post_with_ct
+        # Like exists in DB, user unliked → in unlikes set
+        Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+        unlike_key = f"unlikes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(unlike_key, str(test_user.pk))
+
+        with patch("forum.tasks._redis", fake_redis):
+            from forum.tasks import sync_likes_to_db
+
+            sync_likes_to_db()
+
+        assert not Like.objects.filter(
+            user=test_user, content_type=ct, object_id=post.pk
+        ).exists()
+
+    def test_clears_redis_keys_after_sync(self, test_user, post_with_ct, fake_redis):
+        post, ct = post_with_ct
+        like_key = f"likes:{ct.pk}:{post.pk}"
+        unlike_key = f"unlikes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(like_key, str(test_user.pk))
+        fake_redis.sadd(unlike_key, "999999")
+
+        with patch("forum.tasks._redis", fake_redis):
+            from forum.tasks import sync_likes_to_db
+
+            sync_likes_to_db()
+
+        assert like_key not in fake_redis._data
+        assert unlike_key not in fake_redis._data
+
+    def test_idempotent_sync(self, test_user, post_with_ct, fake_redis):
+        """Running sync twice with the same state should not cause errors."""
+        post, ct = post_with_ct
+        redis_key = f"likes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(redis_key, str(test_user.pk))
+
+        with patch("forum.tasks._redis", fake_redis):
+            from forum.tasks import sync_likes_to_db
+
+            sync_likes_to_db()
+            sync_likes_to_db()
+
+        assert Like.objects.filter(
+            user=test_user, content_type=ct, object_id=post.pk
+        ).count() == 1
+
+    def test_bulk_create_multiple_users(self, test_user, post_with_ct, fake_redis):
+        other = User.objects.create_user(
+            username="bulk_u", email="bulk@example.com", password="pass"
+        )
+        post, ct = post_with_ct
+        redis_key = f"likes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(redis_key, str(test_user.pk), str(other.pk))
+
+        with patch("forum.tasks._redis", fake_redis):
+            from forum.tasks import sync_likes_to_db
+
+            sync_likes_to_db()
+
+        assert Like.objects.filter(content_type=ct, object_id=post.pk).count() == 2
+
+    def test_skips_malformed_keys(self, fake_redis):
+        """Keys that don't match the likes:ct:obj pattern are ignored."""
+        fake_redis._data["likes:bad"] = {"1"}
+        fake_redis._data["likes:x:y"] = {"1"}
+        fake_redis._data["unlikes:bad"] = {"1"}
+
+        with patch("forum.tasks._redis", fake_redis):
+            from forum.tasks import sync_likes_to_db
+
+            sync_likes_to_db()  # should not raise
+
+
+# ─── Template Tag Tests ───────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+class TestLikeButtonTag:
+    def test_renders_unliked_state(
+        self, test_user, post_with_ct, fake_redis
+    ):
+        post, ct = post_with_ct
+
+        with patch("forum.templatetags.forum_likes._redis", fake_redis):
+            from forum.templatetags.forum_likes import like_button
+
+            mock_request = MagicMock()
+            mock_request.user.pk = test_user.pk
+            context = like_button({"request": mock_request}, post)
+
+        assert context["liked"] is False
+        assert context["like_count"] == 0
+        assert context["content_type_id"] == ct.pk
+        assert context["object_id"] == post.pk
+
+    def test_renders_liked_state_from_redis(
+        self, test_user, post_with_ct, fake_redis
+    ):
+        post, ct = post_with_ct
+        redis_key = f"likes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(redis_key, str(test_user.pk))
+
+        with patch("forum.templatetags.forum_likes._redis", fake_redis):
+            from forum.templatetags.forum_likes import like_button
+
+            mock_request = MagicMock()
+            mock_request.user.pk = test_user.pk
+            context = like_button({"request": mock_request}, post)
+
+        assert context["liked"] is True
+        assert context["like_count"] == 1
+
+    def test_renders_liked_state_from_db(
+        self, test_user, post_with_ct, fake_redis
+    ):
+        post, ct = post_with_ct
+        Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+
+        with patch("forum.templatetags.forum_likes._redis", fake_redis):
+            from forum.templatetags.forum_likes import like_button
+
+            mock_request = MagicMock()
+            mock_request.user.pk = test_user.pk
+            context = like_button({"request": mock_request}, post)
+
+        assert context["liked"] is True
+        assert context["like_count"] == 1
+
+    def test_count_merges_redis_and_db(
+        self, test_user, post_with_ct, fake_redis
+    ):
+        """Count should be the union of DB and Redis users."""
+        other = User.objects.create_user(
+            username="tag_u", email="tag@example.com", password="pass"
+        )
+        post, ct = post_with_ct
+        # test_user in DB, other in Redis
+        Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+        redis_key = f"likes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(redis_key, str(other.pk))
+
+        with patch("forum.templatetags.forum_likes._redis", fake_redis):
+            from forum.templatetags.forum_likes import like_button
+
+            mock_request = MagicMock()
+            mock_request.user.pk = test_user.pk
+            context = like_button({"request": mock_request}, post)
+
+        assert context["like_count"] == 2
+
+    def test_unlike_after_sync_shows_not_liked(
+        self, test_user, post_with_ct, fake_redis
+    ):
+        """User liked and was synced to DB, then unliked — should show not liked with count 0."""
+        post, ct = post_with_ct
+        Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+        unlike_key = f"unlikes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(unlike_key, str(test_user.pk))
+
+        with patch("forum.templatetags.forum_likes._redis", fake_redis):
+            from forum.templatetags.forum_likes import like_button
+
+            mock_request = MagicMock()
+            mock_request.user.pk = test_user.pk
+            context = like_button({"request": mock_request}, post)
+
+        assert context["liked"] is False
+        assert context["like_count"] == 0

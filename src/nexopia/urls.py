@@ -26,6 +26,7 @@ from forum.views import (
     forum_list_view,
     search_forums,
     thread_detail_view,
+    toggle_like,
 )
 from identity.views import (
     create_profile_thread,
@@ -67,5 +68,10 @@ urlpatterns = [
         "forums/<slug:slug>/threads/<int:thread_pk>/",
         thread_detail_view,
         name="thread_detail",
+    ),
+    path(
+        "like/<int:content_type_id>/<int:object_id>/",
+        toggle_like,
+        name="toggle_like",
     ),
 ]

@@ -15,6 +15,9 @@ from pathlib import Path
 
 import environ
 
+# Build paths inside the project like this: BASE_DIR / 'subdir'.
+BASE_DIR = Path(__file__).resolve().parent.parent
+
 env = environ.Env(
     DATABASE_URL=(str, ""),
     SECRET_KEY=(str, "replace-me"),
@@ -22,10 +25,12 @@ env = environ.Env(
     REDIS_URL=(str, "redis://localhost:6379/0"),
     NEXOPIA_EMAIL=(str, "devs@nexopia.com"),
 )
-environ.Env.read_env()
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent
+# Load env files from deterministic locations so running manage.py from the
+# repo root and from /src behave the same way.
+for env_file in (BASE_DIR / ".env", BASE_DIR / "nexopia" / ".env"):
+    if env_file.exists():
+        environ.Env.read_env(str(env_file))
 
 SECRET_KEY = env("SECRET_KEY")
 
@@ -208,5 +213,11 @@ CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 300  # hard kill after 5 min
+CELERY_BEAT_SCHEDULE = {
+    "sync-likes-to-db": {
+        "task": "forum.tasks.sync_likes_to_db",
+        "schedule": 30.0,  # every 30 seconds
+    },
+}
 
 NEXOPIA_EMAIL = env("NEXOPIA_EMAIL")
