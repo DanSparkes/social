@@ -1,13 +1,18 @@
 import json
 import logging
 
+import redis
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.db import models, transaction
+from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, render
 from django.utils.text import slugify
 
-from .models import ForumCategory, Post, Thread
+from .models import ForumCategory, Like, Post, Thread
+
+_redis = redis.Redis.from_url(settings.CELERY_BROKER_URL, decode_responses=True)
 
 
 @login_required
@@ -248,3 +253,79 @@ def thread_detail_view(request, slug, thread_pk):
         return render(request, "forum/partials/reply_list.html", context)
 
     return render(request, "forum/thread_detail.html", context)
+
+
+def _redis_like_key(content_type_id: int, object_id: int) -> str:
+    return f"likes:{content_type_id}:{object_id}"
+
+
+def _redis_unlike_key(content_type_id: int, object_id: int) -> str:
+    return f"unlikes:{content_type_id}:{object_id}"
+
+
+def _get_like_count(content_type_id: int, object_id: int) -> int:
+    """Return the current like count combining DB + Redis delta."""
+    like_key = _redis_like_key(content_type_id, object_id)
+    unlike_key = _redis_unlike_key(content_type_id, object_id)
+
+    redis_likes = {int(uid) for uid in _redis.smembers(like_key)}
+    redis_unlikes = {int(uid) for uid in _redis.smembers(unlike_key)}
+
+    db_user_ids = set(
+        Like.objects.filter(
+            content_type_id=content_type_id, object_id=object_id
+        ).values_list("user_id", flat=True)
+    )
+    return len((db_user_ids | redis_likes) - redis_unlikes)
+
+
+@login_required
+def toggle_like(request, content_type_id: int, object_id: int):
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
+    ct = get_object_or_404(ContentType, pk=content_type_id)
+    # Verify the target object exists
+    model_class = ct.model_class()
+    get_object_or_404(model_class, pk=object_id)
+
+    like_key = _redis_like_key(content_type_id, object_id)
+    unlike_key = _redis_unlike_key(content_type_id, object_id)
+    user_id_str = str(request.user.pk)
+
+    if _redis.sismember(like_key, user_id_str):
+        # Undo a pending like
+        _redis.srem(like_key, user_id_str)
+        _redis.sadd(unlike_key, user_id_str)
+        liked = False
+    elif _redis.sismember(unlike_key, user_id_str):
+        # Undo a pending unlike
+        _redis.srem(unlike_key, user_id_str)
+        _redis.sadd(like_key, user_id_str)
+        liked = True
+    else:
+        # Check DB to decide whether this is a like or unlike
+        db_liked = Like.objects.filter(
+            content_type_id=content_type_id,
+            object_id=object_id,
+            user_id=request.user.pk,
+        ).exists()
+        if db_liked:
+            _redis.sadd(unlike_key, user_id_str)
+            liked = False
+        else:
+            _redis.sadd(like_key, user_id_str)
+            liked = True
+
+    like_count = _get_like_count(content_type_id, object_id)
+
+    return render(
+        request,
+        "forum/partials/like_button.html",
+        {
+            "liked": liked,
+            "like_count": like_count,
+            "content_type_id": content_type_id,
+            "object_id": object_id,
+        },
+    )

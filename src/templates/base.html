@@ -20,8 +20,15 @@
 
   <!-- HTMX -->
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <meta name="htmx-config" content='{"getCsrfToken": true}'>
 
   <script>
+    document.addEventListener('htmx:configRequest', function(event) {
+      event.detail.headers['X-CSRFToken'] = document.cookie
+        .split('; ')
+        .find(row => row.startsWith('csrftoken='))
+        ?.split('=')[1] || '';
+    });
     if (window.htmx) {
       htmx.onLoad(function (content) {
         if (window.Alpine) {
@@ -34,6 +41,7 @@
   {% block extra_head %}{% endblock extra_head %}
 </head>
 <body class="{% block body_class %}bg-gray-50 text-gray-900{% endblock body_class %} min-h-screen flex flex-col">
+  {% csrf_token %}
 
   {% block layout %}
   {% include "partials/navbar.html" %}
