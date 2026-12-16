@@ -327,7 +327,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "celery", specifier = ">=5.4.0" },
+    { name = "celery", specifier = "==5.6.2" },
     { name = "django", specifier = "==5.2.11" },
     { name = "django-axes", specifier = ">=8.1.0" },
     { name = "django-environ", specifier = "==0.12.0" },
@@ -338,7 +338,7 @@ requires-dist = [
     { name = "httptools", specifier = "==0.7.1" },
     { name = "psutil", specifier = "==7.2.2" },
     { name = "psycopg2-binary", specifier = "==2.9.11" },
-    { name = "redis", specifier = ">=5.0.0" },
+    { name = "redis", specifier = "==7.2.1" },
     { name = "tzdata", specifier = "==2025.3" },
     { name = "uvicorn", specifier = "==0.40.0" },
     { name = "uvicorn-worker", specifier = "==0.4.0" },

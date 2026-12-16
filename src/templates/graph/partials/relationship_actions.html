@@ -1,0 +1,158 @@
+{% if not target_user %}
+<div id="relationship-actions" class="relationship-actions" data-relationship-cluster></div>
+{% elif not viewer %}
+<div
+  id="relationship-actions"
+  class="relationship-actions"
+  data-relationship-cluster
+  hx-get="{% url 'graph:relationship_status' target_user.username %}"
+  hx-trigger="load"
+  hx-target="this"
+  hx-swap="outerHTML"
+>
+  <span class="relationship-loading">Loading…</span>
+</div>
+{% else %}
+<div
+  id="relationship-actions"
+  class="relationship-actions"
+  data-relationship-cluster
+  hx-target="this"
+  hx-swap="outerHTML"
+  aria-live="polite"
+  x-data="{ blockFormOpen: false }"
+>
+  {% if error %}
+  <p class="relationship-error" role="alert">{{ error }}</p>
+  {% endif %}
+
+  {% if is_blocked or status == "pending" or status == "active" %}
+  <div class="relationship-status" data-relationship-zone="status">
+    {% if is_blocked %}
+    <span class="relationship-badge relationship-badge--blocked" data-relationship-badge>Blocked</span>
+    {% elif status == "pending" %}
+    <span class="relationship-badge relationship-badge--pending" data-relationship-badge>Pending</span>
+    {% elif tier == "TRUSTED" %}
+    <span class="relationship-badge relationship-badge--trusted" data-relationship-badge>Trusted</span>
+    {% else %}
+    <span class="relationship-badge relationship-badge--connected" data-relationship-badge>Connected</span>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="relationship-primary-actions" data-relationship-zone="actions">
+    {% if can_request %}
+    <button
+      type="button"
+      hx-post="{% url 'graph:relationship_request' target_user.username %}"
+      class="relationship-action relationship-action--primary"
+    >
+      Connect
+    </button>
+    {% endif %}
+
+    {% if can_accept %}
+    <button
+      type="button"
+      hx-post="{% url 'graph:relationship_accept' target_user.username %}"
+      class="relationship-action relationship-action--primary"
+    >
+      Accept
+    </button>
+    {% endif %}
+
+    {% if can_decline %}
+    <button
+      type="button"
+      hx-post="{% url 'graph:relationship_decline' target_user.username %}"
+      class="relationship-action"
+    >
+      Decline
+    </button>
+    {% endif %}
+
+    {% if can_remove %}
+    <button
+      type="button"
+      hx-post="{% url 'graph:relationship_remove' target_user.username %}"
+      class="relationship-action"
+    >
+      Remove
+    </button>
+    {% endif %}
+
+    {% if can_set_tier %}
+      {% if tier == "MUTUAL" %}
+      <button
+        type="button"
+        hx-post="{% url 'graph:relationship_set_tier' target_user.username %}"
+        hx-vals='{"tier": "TRUSTED"}'
+        class="relationship-action relationship-action--trust"
+      >
+        Mark Trusted
+      </button>
+      {% elif tier == "TRUSTED" %}
+      <button
+        type="button"
+        hx-post="{% url 'graph:relationship_set_tier' target_user.username %}"
+        hx-vals='{"tier": "MUTUAL"}'
+        class="relationship-action"
+      >
+        Remove Trust
+      </button>
+      {% endif %}
+    {% endif %}
+
+    {% if can_unblock %}
+    <button
+      type="button"
+      hx-post="{% url 'graph:unblock_user' target_user.username %}"
+      class="relationship-action"
+    >
+      Unblock
+    </button>
+    {% endif %}
+
+    {% if can_block %}
+    <button
+      type="button"
+      class="relationship-action relationship-action--block"
+      data-relationship-block-trigger
+      aria-controls="relationship-block-form"
+      :aria-expanded="blockFormOpen ? 'true' : 'false'"
+      @click="blockFormOpen = !blockFormOpen"
+    >
+      Block
+    </button>
+    {% endif %}
+  </div>
+
+  {% if can_block %}
+  <form
+    id="relationship-block-form"
+    class="relationship-block-form"
+    data-relationship-zone="block"
+    x-show="blockFormOpen"
+    x-cloak
+    @submit.prevent
+  >
+    <input
+      type="text"
+      name="reason"
+      maxlength="200"
+      placeholder="Reason (optional)"
+      aria-label="Reason for blocking"
+      class="relationship-block-reason"
+    />
+    <button
+      type="submit"
+      hx-post="{% url 'graph:block_user' target_user.username %}"
+      hx-include="closest .relationship-block-form"
+      class="relationship-action relationship-action--block relationship-block-submit"
+    >
+      Block
+    </button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
