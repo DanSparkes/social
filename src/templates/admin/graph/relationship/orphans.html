@@ -1,0 +1,59 @@
+{% extends "admin/base_site.html" %}
+{% load admin_urls i18n %}
+
+{% block title %}{% translate "Orphaned relationships" %} | {{ block.super }}{% endblock %}
+
+{% block bodyclass %}{{ block.super }} graph-relationship-orphans{% endblock %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+    &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+    &rsaquo; <a href="{% url 'admin:graph_relationship_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+    &rsaquo; {% translate "Orphaned relationships" %}
+  </div>
+{% endblock %}
+
+{% block content %}
+  <div id="content-main">
+    <p>{% translate "Read-only debug query for relationship rows with missing endpoints or inconsistent state." %}</p>
+    {% if orphans %}
+      <div class="module">
+        <table id="orphaned-relationships">
+          <thead>
+            <tr>
+              <th scope="col">{% translate "ID" %}</th>
+              <th scope="col">{% translate "From user" %}</th>
+              <th scope="col">{% translate "To user" %}</th>
+              <th scope="col">{% translate "Requested by" %}</th>
+              <th scope="col">{% translate "Tier" %}</th>
+              <th scope="col">{% translate "Status" %}</th>
+              <th scope="col">{% translate "Reasons" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in orphans %}
+              <tr>
+                <td>{{ row.id }}</td>
+                <td>{{ row.from_user_id }}{% if row.from_username %} ({{ row.from_username }}){% endif %}</td>
+                <td>{{ row.to_user_id }}{% if row.to_username %} ({{ row.to_username }}){% endif %}</td>
+                <td>{% if row.requested_by_id %}{{ row.requested_by_id }}{% if row.requested_by_username %} ({{ row.requested_by_username }}){% endif %}{% else %}&mdash;{% endif %}</td>
+                <td>{{ row.tier }}</td>
+                <td>{{ row.status }}</td>
+                <td>
+                  <ul>
+                    {% for reason in row.reasons %}
+                      <li>{{ reason }}</li>
+                    {% endfor %}
+                  </ul>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>{% translate "No orphaned relationships found." %}</p>
+    {% endif %}
+  </div>
+{% endblock %}

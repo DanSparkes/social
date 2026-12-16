@@ -28,6 +28,7 @@ from forum.views import (
     thread_detail_view,
     toggle_like,
 )
+from graph import urls as graph_urls
 from identity.views import (
     create_profile_thread,
     login_view,
@@ -37,6 +38,13 @@ from identity.views import (
     register,
     request_access_view,
 )
+
+# The graph app exposes /graph/... endpoints plus the root-level
+# /settings/relationships/ page under a single "graph" namespace.
+_graph_urlpatterns = [
+    path("graph/", include(graph_urls.urlpatterns)),
+    *graph_urls.settings_urlpatterns,
+]
 
 urlpatterns = [
     path("", home, name="home"),
@@ -74,4 +82,5 @@ urlpatterns = [
         toggle_like,
         name="toggle_like",
     ),
+    path("", include((_graph_urlpatterns, "graph"), namespace="graph")),
 ]
