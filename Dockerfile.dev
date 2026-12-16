@@ -5,8 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DJANGO_SETTINGS_MODULE=nexopia.settings \
     PYTHONPATH=/app \
-    PATH="/app/.venv/bin:$PATH" \
-    DATABASE_URL="***REMOVED***"
+    PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
 
