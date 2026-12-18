@@ -4,6 +4,7 @@ import redis
 from celery import shared_task
 from django.conf import settings
 
+from .integrity import target_exists
 from .models import Like
 
 logger = logging.getLogger(__name__)
@@ -92,21 +93,26 @@ def sync_likes_to_db():
 
         # Create new likes
         if redis_likes:
-            db_existing = set(
-                Like.objects.filter(
-                    content_type_id=ct_id, object_id=obj_id, user_id__in=redis_likes
-                ).values_list("user_id", flat=True)
-            )
-            to_create = redis_likes - db_existing
-            if to_create:
-                Like.objects.bulk_create(
-                    [
-                        Like(user_id=uid, content_type_id=ct_id, object_id=obj_id)
-                        for uid in to_create
-                    ],
-                    ignore_conflicts=True,
+            if not target_exists(ct_id, obj_id):
+                logger.info(
+                    "Skipping likes for missing target %s:%s", ct_id, obj_id
                 )
-                logger.info("Created %d like(s) for %s:%s", len(to_create), ct_id, obj_id)
+            else:
+                db_existing = set(
+                    Like.objects.filter(
+                        content_type_id=ct_id, object_id=obj_id, user_id__in=redis_likes
+                    ).values_list("user_id", flat=True)
+                )
+                to_create = redis_likes - db_existing
+                if to_create:
+                    Like.objects.bulk_create(
+                        [
+                            Like(user_id=uid, content_type_id=ct_id, object_id=obj_id)
+                            for uid in to_create
+                        ],
+                        ignore_conflicts=True,
+                    )
+                    logger.info("Created %d like(s) for %s:%s", len(to_create), ct_id, obj_id)
 
         # Delete unlikes
         if redis_unlikes:

@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import models
 
 
@@ -100,6 +101,15 @@ class Like(models.Model):
                 name="like_target_idx",
             ),
         ]
+
+    def clean(self):
+        super().clean()
+        if self.content_type_id and self.object_id:
+            model_class = self.content_type.model_class()
+            if model_class is None or not model_class._base_manager.filter(pk=self.object_id).exists():
+                raise ValidationError(
+                    {"object_id": "Like target object does not exist."}
+                )
 
     def __str__(self):
         return f"Like by {self.user} on {self.content_type}:{self.object_id}"

@@ -6,10 +6,11 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.db import models, transaction
-from django.http import HttpResponseNotAllowed
+from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, render
 from django.utils.text import slugify
 
+from .integrity import target_exists
 from .models import ForumCategory, Like, Post, Thread
 
 _redis = redis.Redis.from_url(settings.CELERY_BROKER_URL, decode_responses=True)
@@ -284,10 +285,10 @@ def toggle_like(request, content_type_id: int, object_id: int):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
 
-    ct = get_object_or_404(ContentType, pk=content_type_id)
-    # Verify the target object exists
-    model_class = ct.model_class()
-    get_object_or_404(model_class, pk=object_id)
+    get_object_or_404(ContentType, pk=content_type_id)
+    # Verify the target object exists before any Redis write
+    if not target_exists(content_type_id, object_id):
+        raise Http404("Target object does not exist.")
 
     like_key = _redis_like_key(content_type_id, object_id)
     unlike_key = _redis_unlike_key(content_type_id, object_id)

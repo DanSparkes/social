@@ -997,3 +997,152 @@ class TestLikeButtonTag:
 
         assert context["liked"] is False
         assert context["like_count"] == 0
+
+
+# ─── Orphan Detection / Reaping Tests ─────────────────────────────────
+
+
+@pytest.mark.django_db
+class TestOrphanedLikes:
+    def test_detects_like_pointing_at_deleted_object(self, test_user, post_with_ct):
+        from forum.integrity import find_orphaned_likes
+
+        post, ct = post_with_ct
+        like = Like.objects.create(
+            user=test_user, content_type=ct, object_id=post.pk
+        )
+        post.delete()
+
+        orphans = find_orphaned_likes()
+        assert [o.like.pk for o in orphans] == [like.pk]
+
+    def test_valid_like_is_not_reported(self, test_user, post_with_ct):
+        from forum.integrity import find_orphaned_likes
+
+        post, ct = post_with_ct
+        Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+
+        assert find_orphaned_likes() == []
+
+    def test_reap_dry_run_reports_without_deleting(self, test_user, post_with_ct):
+        from forum.integrity import reap_orphaned_likes
+
+        post, ct = post_with_ct
+        like = Like.objects.create(
+            user=test_user, content_type=ct, object_id=post.pk
+        )
+        post.delete()
+
+        ids = reap_orphaned_likes(dry_run=True)
+        assert ids == [like.pk]
+        assert Like.objects.filter(pk=like.pk).exists()
+
+    def test_reap_deletes_orphans_and_keeps_valid(self, test_user, post_with_ct):
+        from forum.integrity import reap_orphaned_likes
+
+        post, ct = post_with_ct
+        orphan = Like.objects.create(
+            user=test_user, content_type=ct, object_id=post.pk
+        )
+        other_post = Post.objects.create(thread=post.thread, author=test_user, content="ok")
+        valid = Like.objects.create(
+            user=test_user, content_type=ct, object_id=other_post.pk
+        )
+        post.delete()
+
+        ids = reap_orphaned_likes(dry_run=False)
+        assert ids == [orphan.pk]
+        assert not Like.objects.filter(pk=orphan.pk).exists()
+        assert Like.objects.filter(pk=valid.pk).exists()
+
+    def test_target_exists_helper(self, test_user, post_with_ct):
+        from forum.integrity import target_exists
+
+        post, ct = post_with_ct
+        assert target_exists(ct.pk, post.pk) is True
+        assert target_exists(ct.pk, 99999) is False
+        assert target_exists(99999, post.pk) is False
+
+
+@pytest.mark.django_db
+class TestReapOrphanedLikesCommand:
+    def test_dry_run_reports_and_keeps(self, test_user, post_with_ct):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        post, ct = post_with_ct
+        post_pk = post.pk
+        Like.objects.create(user=test_user, content_type=ct, object_id=post_pk)
+        post.delete()
+
+        out = StringIO()
+        call_command("reap_orphaned_likes", stdout=out)
+        assert "Would reap" in out.getvalue()
+        assert Like.objects.filter(content_type=ct, object_id=post_pk).exists()
+
+    def test_no_dry_run_deletes(self, test_user, post_with_ct):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        post, ct = post_with_ct
+        post_pk = post.pk
+        Like.objects.create(user=test_user, content_type=ct, object_id=post_pk)
+        post.delete()
+
+        out = StringIO()
+        call_command("reap_orphaned_likes", "--no-dry-run", stdout=out)
+        assert "Reaped" in out.getvalue()
+        assert not Like.objects.filter(content_type=ct, object_id=post_pk).exists()
+
+    def test_clean_like_reports_clean(self, test_user, post_with_ct):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        post, ct = post_with_ct
+        Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+
+        out = StringIO()
+        call_command("reap_orphaned_likes", stdout=out)
+        assert "No orphaned likes found." in out.getvalue()
+
+
+@pytest.mark.django_db
+class TestLikeClean:
+    def test_clean_raises_for_missing_target(self, test_user, post_with_ct):
+        from django.core.exceptions import ValidationError
+
+        post, ct = post_with_ct
+        like = Like(user=test_user, content_type=ct, object_id=post.pk)
+        post.delete()
+
+        with pytest.raises(ValidationError):
+            like.full_clean()
+
+    def test_clean_passes_for_existing_target(self, test_user, post_with_ct):
+        post, ct = post_with_ct
+        like = Like(user=test_user, content_type=ct, object_id=post.pk)
+        like.full_clean()
+
+
+@pytest.mark.django_db
+class TestSyncSkipsMissingTarget:
+    def test_sync_does_not_create_likes_for_missing_target(
+        self, test_user, post_with_ct, fake_redis
+    ):
+        post, ct = post_with_ct
+        post_pk = post.pk
+        redis_key = f"likes:{ct.pk}:{post_pk}"
+        fake_redis.sadd(redis_key, str(test_user.pk))
+        post.delete()
+
+        with patch("forum.tasks._redis", fake_redis):
+            from forum.tasks import sync_likes_to_db
+
+            sync_likes_to_db()
+
+        assert not Like.objects.filter(
+            user=test_user, content_type=ct, object_id=post_pk
+        ).exists()
