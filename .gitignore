@@ -22,3 +22,11 @@ node_modules/
 .DS_Store
 
 celerybeat-*
+
+.hive
+
+tickets/
+.serena/
+.opencode
+opencode.json
+AGENTS.md

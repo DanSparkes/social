@@ -1,18 +1,18 @@
 {% extends "admin/base_site.html" %}
 {% load admin_urls i18n %}
 
-{% block title %}{% translate "Orphaned relationships" %} | {{ block.super }}{% endblock %}
+{% block title %}{% translate "Orphaned relationships" %} | {{ block.super }}{% endblock title %}
 
-{% block bodyclass %}{{ block.super }} graph-relationship-orphans{% endblock %}
+{% block bodyclass %}{{ block.super }} graph-relationship-orphans{% endblock bodyclass %}
 
 {% block breadcrumbs %}
   <div class="breadcrumbs">
     <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
-    &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
-    &rsaquo; <a href="{% url 'admin:graph_relationship_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
-    &rsaquo; {% translate "Orphaned relationships" %}
+    › <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+    › <a href="{% url 'admin:graph_relationship_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+    › {% translate "Orphaned relationships" %}
   </div>
-{% endblock %}
+{% endblock breadcrumbs %}
 
 {% block content %}
   <div id="content-main">
@@ -37,7 +37,7 @@
                 <td>{{ row.id }}</td>
                 <td>{{ row.from_user_id }}{% if row.from_username %} ({{ row.from_username }}){% endif %}</td>
                 <td>{{ row.to_user_id }}{% if row.to_username %} ({{ row.to_username }}){% endif %}</td>
-                <td>{% if row.requested_by_id %}{{ row.requested_by_id }}{% if row.requested_by_username %} ({{ row.requested_by_username }}){% endif %}{% else %}&mdash;{% endif %}</td>
+                <td>{% if row.requested_by_id %}{{ row.requested_by_id }}{% if row.requested_by_username %} ({{ row.requested_by_username }}){% endif %}{% else %}—{% endif %}</td>
                 <td>{{ row.tier }}</td>
                 <td>{{ row.status }}</td>
                 <td>
@@ -56,4 +56,4 @@
       <p>{% translate "No orphaned relationships found." %}</p>
     {% endif %}
   </div>
-{% endblock %}
+{% endblock content %}

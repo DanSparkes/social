@@ -11,7 +11,6 @@ from django.core.cache import cache
 from django.template.loader import render_to_string
 from django.test import Client, RequestFactory, override_settings
 from django.urls import resolve, reverse
-
 from graph import services
 from graph.models import Block, Relationship, Status, Tier
 
@@ -251,9 +250,10 @@ def _assert_state_cluster(content, *, badge, buttons, block_form):
     status_zones = _find_by_attr(root, "data-relationship-zone", "status")
     if badge is None:
         assert status_zones == []
-        assert _descendants(
-            root, lambda child: "data-relationship-badge" in child.attrs
-        ) == []
+        assert (
+            _descendants(root, lambda child: "data-relationship-badge" in child.attrs)
+            == []
+        )
     else:
         assert len(status_zones) == 1
         status_zone = status_zones[0]
@@ -415,16 +415,12 @@ class TestAuthAndMethodEnforcement:
         assert Block.objects.count() == 0
 
     @pytest.mark.parametrize("name", [name for name, _ in MUTATION_ENDPOINTS])
-    def test_authenticated_get_on_mutation_returns_405(
-        self, alice_client, alice, name
-    ):
+    def test_authenticated_get_on_mutation_returns_405(self, alice_client, alice, name):
         url = reverse(name, kwargs={"username": alice.username})
         response = alice_client.get(url)
         assert response.status_code == 405
 
-    def test_status_requires_login_and_post_is_405(
-        self, client, alice_client, bob
-    ):
+    def test_status_requires_login_and_post_is_405(self, client, alice_client, bob):
         url = reverse("graph:relationship_status", kwargs={"username": bob.username})
         anonymous_response = client.get(url)
         assert anonymous_response.status_code == 302
@@ -477,9 +473,7 @@ class TestCsrfEnforcement:
 @pytest.mark.django_db
 class TestTargetResolutionAndErrors:
     @pytest.mark.parametrize(("name", "data"), MUTATION_ENDPOINTS)
-    def test_unknown_username_mutation_returns_404(
-        self, alice_client, name, data
-    ):
+    def test_unknown_username_mutation_returns_404(self, alice_client, name, data):
         url = reverse(name, kwargs={"username": "ghost"})
         response = alice_client.post(url, data)
         assert response.status_code == 404
@@ -746,10 +740,6 @@ class TestRelationshipStateFlow:
         status_bob = reverse(
             "graph:relationship_status", kwargs={"username": bob.username}
         )
-        status_alice = reverse(
-            "graph:relationship_status", kwargs={"username": alice.username}
-        )
-
         _assert_relationship_response(
             alice_client.post(request_bob),
             buttons=["Remove", "Block"],
@@ -830,7 +820,9 @@ class TestRelationshipActionClusterStructure:
     def _status_url(self, username):
         return reverse("graph:relationship_status", kwargs={"username": username})
 
-    def test_all_states_render_three_zone_cluster(self, alice_client, bob_client, alice, bob):
+    def test_all_states_render_three_zone_cluster(
+        self, alice_client, bob_client, alice, bob
+    ):
         status_bob = self._status_url(bob.username)
         status_alice = self._status_url(alice.username)
 
@@ -984,9 +976,7 @@ class TestRelationshipActionClusterStructure:
     ):
         services.request_connection(alice, bob)
         relationship = services.accept_connection(bob, alice)
-        Relationship.objects.filter(pk=relationship.pk).update(
-            interaction_score=987654
-        )
+        Relationship.objects.filter(pk=relationship.pk).update(interaction_score=987654)
 
         response = alice_client.get(self._status_url(bob.username))
         assert response.status_code == 200
@@ -1038,9 +1028,14 @@ class TestRelationshipActionClusterStructure:
         assert "x-cloak" in block_zone.attrs
         assert "blockFormOpen: false" in cluster.attrs["x-data"]
         reason_input = _find_by_attr(block_zone, "name", "reason")[0]
-        assert reason_input not in _descendants(_find_by_attr(root, "data-relationship-zone", "actions")[0])
+        assert reason_input not in _descendants(
+            _find_by_attr(root, "data-relationship-zone", "actions")[0]
+        )
         assert "Reason (optional)" not in "".join(
-            child.text for child in _find_by_attr(root, "data-relationship-zone", "actions")[0].children
+            child.text
+            for child in _find_by_attr(root, "data-relationship-zone", "actions")[
+                0
+            ].children
         )
 
         services.block_user(alice, bob)
@@ -1296,7 +1291,9 @@ class TestProfileRelationshipActions:
         assert response.url.startswith("/login/")
         assert b'id="relationship-actions"' not in response.content
         assert (
-            reverse("graph:relationship_status", kwargs={"username": bob.username}).encode()
+            reverse(
+                "graph:relationship_status", kwargs={"username": bob.username}
+            ).encode()
             not in response.content
         )
 
@@ -1372,8 +1369,12 @@ class TestMutationRateLimiting:
     def test_429_does_not_mutate_database_or_call_service(
         self, alice_client, alice, bob, carol
     ):
-        bob_url = reverse("graph:relationship_request", kwargs={"username": bob.username})
-        carol_url = reverse("graph:relationship_request", kwargs={"username": carol.username})
+        bob_url = reverse(
+            "graph:relationship_request", kwargs={"username": bob.username}
+        )
+        carol_url = reverse(
+            "graph:relationship_request", kwargs={"username": carol.username}
+        )
 
         first = alice_client.post(bob_url)
         assert first.status_code == 200
@@ -1384,7 +1385,9 @@ class TestMutationRateLimiting:
         assert limited.status_code == 429
         assert limited["Retry-After"] == "30"
         assert not limited.has_header("HX-Trigger")
-        assert limited.content == b"Too many relationship actions. Please try again later."
+        assert (
+            limited.content == b"Too many relationship actions. Please try again later."
+        )
         assert Relationship.objects.count() == relationship_count
         assert Block.objects.count() == block_count
         assert not Relationship.objects.filter(from_user=alice, to_user=carol).exists()
@@ -1405,9 +1408,7 @@ class TestMutationRateLimiting:
         assert response.status_code == 200
         assert response["HX-Trigger"] == "relationshipChanged"
 
-    def test_counter_resets_after_window(
-        self, monkeypatch, alice_client, bob
-    ):
+    def test_counter_resets_after_window(self, monkeypatch, alice_client, bob):
         clock = {"now": 1000.0}
 
         class _FakeTime:
@@ -1436,11 +1437,13 @@ class TestMutationRateLimiting:
         RELATIONSHIP_MUTATION_RATE_LIMIT=1,
         RELATIONSHIP_MUTATION_RATE_WINDOW=60,
     )
-    def test_users_have_separate_buckets(
-        self, alice_client, bob_client, bob, carol
-    ):
-        alice_url = reverse("graph:relationship_request", kwargs={"username": bob.username})
-        bob_url = reverse("graph:relationship_request", kwargs={"username": carol.username})
+    def test_users_have_separate_buckets(self, alice_client, bob_client, bob, carol):
+        alice_url = reverse(
+            "graph:relationship_request", kwargs={"username": bob.username}
+        )
+        bob_url = reverse(
+            "graph:relationship_request", kwargs={"username": carol.username}
+        )
 
         assert alice_client.post(alice_url).status_code == 200
         assert alice_client.post(alice_url).status_code == 429
@@ -1473,9 +1476,7 @@ class TestMutationRateLimiting:
         RELATIONSHIP_MUTATION_RATE_LIMIT=2,
         RELATIONSHIP_MUTATION_RATE_WINDOW=60,
     )
-    def test_every_mutating_endpoint_is_throttled(
-        self, alice_client, bob, name, data
-    ):
+    def test_every_mutating_endpoint_is_throttled(self, alice_client, bob, name, data):
         url = reverse(name, kwargs={"username": bob.username})
 
         for _ in range(2):
@@ -1542,9 +1543,7 @@ class TestMutationRateLimiting:
         RELATIONSHIP_MUTATION_RATE_LIMIT=1,
         RELATIONSHIP_MUTATION_RATE_WINDOW=60,
     )
-    def test_invalid_csrf_returns_403_without_consuming_quota(
-        self, csrf_client, bob
-    ):
+    def test_invalid_csrf_returns_403_without_consuming_quota(self, csrf_client, bob):
         url = reverse("graph:relationship_request", kwargs={"username": bob.username})
 
         for _ in range(3):
@@ -1555,12 +1554,8 @@ class TestMutationRateLimiting:
         csrf_client.get(reverse("graph:relationship_settings"))
         token = csrf_client.cookies["csrftoken"].value
 
-        assert (
-            csrf_client.post(url, HTTP_X_CSRFTOKEN=token).status_code == 200
-        )
-        assert (
-            csrf_client.post(url, HTTP_X_CSRFTOKEN=token).status_code == 429
-        )
+        assert csrf_client.post(url, HTTP_X_CSRFTOKEN=token).status_code == 200
+        assert csrf_client.post(url, HTTP_X_CSRFTOKEN=token).status_code == 429
 
     @override_settings(
         RELATIONSHIP_MUTATION_RATE_LIMIT=5,
@@ -1569,7 +1564,9 @@ class TestMutationRateLimiting:
     def test_relationship_flow_and_tier_normalization_still_work(
         self, alice_client, bob_client, alice, bob
     ):
-        request_url = reverse("graph:relationship_request", kwargs={"username": bob.username})
+        request_url = reverse(
+            "graph:relationship_request", kwargs={"username": bob.username}
+        )
         accept_url = reverse(
             "graph:relationship_accept", kwargs={"username": alice.username}
         )
@@ -1586,9 +1583,7 @@ class TestMutationRateLimiting:
         relationship = services.get_relationship(alice, bob)
         assert relationship.tier == Tier.TRUSTED
 
-    def test_incr_value_error_fails_closed(
-        self, monkeypatch, alice_client, alice, bob
-    ):
+    def test_incr_value_error_fails_closed(self, monkeypatch, alice_client, alice, bob):
         """When incr raises ValueError and the retry add also fails, the request is
         rejected (fail-closed) rather than silently resetting the counter to 1."""
         url = reverse("graph:block_user", kwargs={"username": bob.username})

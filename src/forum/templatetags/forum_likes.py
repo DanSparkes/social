@@ -1,8 +1,9 @@
+from typing import cast
+
 import redis
 from django import template
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
-
 from forum.models import Like
 
 register = template.Library()
@@ -41,8 +42,10 @@ def like_button(context, obj):
             object_id=object_id,
         ).values_list("user_id", flat=True)
     )
-    redis_likes = {int(uid) for uid in _redis.smembers(redis_like_key)}
-    redis_unlikes = {int(uid) for uid in _redis.smembers(redis_unlike_key)}
+    redis_likes = {int(uid) for uid in cast(set[str], _redis.smembers(redis_like_key))}
+    redis_unlikes = {
+        int(uid) for uid in cast(set[str], _redis.smembers(redis_unlike_key))
+    }
     like_count = len((db_user_ids | redis_likes) - redis_unlikes)
 
     return {

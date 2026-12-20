@@ -1,9 +1,11 @@
 import logging
 
-from nexopia.celery import app
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
+from nexopia.celery import app
+
+logger = logging.getLogger(__name__)
 
 
 @app.task(name="identity.tasks.track_signup")
@@ -19,18 +21,28 @@ def track_signup(user_id, source="organic"):
     try:
         user = User.objects.get(pk=user_id)
     except User.DoesNotExist:
-        logging.error(f"track_signup failed: User {user_id} not found.")
+        logger.error(
+            "track_signup failed: user not found",
+            extra={"user_id": user_id, "source": source},
+        )
         return
 
-    logging.info(f"New User Signup: {user.email} | Source: {source}")
+    logger.info(
+        "New user signup recorded",
+        extra={"user_id": user.pk, "source": source},
+    )
 
     try:
         send_mail(
             subject="Welcome to Nexopia!",
-            message=f"Hello, {user.email} has requested access to the network.",
+            message="A new user has requested access to the network.",
             from_email=settings.NEXOPIA_EMAIL,
             recipient_list=[settings.NEXOPIA_EMAIL],
             fail_silently=False,
         )
-    except Exception as e:
-        logging.error(f"Failed to send welcome email to {user_id}: {e}")
+    except Exception:
+        logger.exception(
+            "Failed to send welcome email",
+            extra={"user_id": user_id},
+        )
+        raise

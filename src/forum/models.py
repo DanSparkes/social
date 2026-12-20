@@ -105,8 +105,9 @@ class Like(models.Model):
     def clean(self):
         super().clean()
         if self.content_type_id and self.object_id:
-            model_class = self.content_type.model_class()
-            if model_class is None or not model_class._base_manager.filter(pk=self.object_id).exists():
+            from .integrity import target_exists
+
+            if not target_exists(self.content_type_id, self.object_id):
                 raise ValidationError(
                     {"object_id": "Like target object does not exist."}
                 )

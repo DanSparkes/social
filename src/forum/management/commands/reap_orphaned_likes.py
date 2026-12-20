@@ -1,5 +1,4 @@
 from django.core.management.base import BaseCommand
-
 from forum.integrity import reap_orphaned_likes
 
 

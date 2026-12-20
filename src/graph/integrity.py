@@ -11,7 +11,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from django.db.models import Exists, F, OuterRef, Q
-
 from graph.models import Block, Relationship, Status, Tier
 
 REASON_MISSING_FROM_USER = "missing or dangling from_user"
@@ -106,9 +105,7 @@ def find_orphaned_relationships() -> list[OrphanedRelationship]:
         to_user_id=OuterRef("from_user_id"),
     )
     record(
-        Relationship.objects.annotate(
-            _orphan_has_reverse=Exists(reverse_pair_exists)
-        )
+        Relationship.objects.annotate(_orphan_has_reverse=Exists(reverse_pair_exists))
         .filter(_orphan_has_reverse=True)
         .exclude(from_user_id=F("to_user_id")),
         REASON_DUPLICATE_PAIR,
@@ -121,9 +118,7 @@ def find_orphaned_relationships() -> list[OrphanedRelationship]:
         REASON_PENDING_MISSING_REQUESTER,
     )
     record(
-        Relationship.objects.filter(
-            status=Status.ACTIVE, requested_by_id__isnull=True
-        ),
+        Relationship.objects.filter(status=Status.ACTIVE, requested_by_id__isnull=True),
         REASON_ACTIVE_MISSING_REQUESTER,
     )
     record(

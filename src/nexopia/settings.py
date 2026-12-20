@@ -181,7 +181,6 @@ HEALTH_CHECK = {
 
 AUTH_USER_MODEL = "identity.User"
 
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = 1

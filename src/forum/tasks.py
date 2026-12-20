@@ -1,4 +1,5 @@
 import logging
+from typing import cast
 
 import redis
 from celery import shared_task
@@ -22,16 +23,20 @@ def sync_likes_to_db():
     Scans ``likes:*`` and ``unlikes:*`` keys, bulk-creates new likes and
     bulk-deletes unliked records, then removes the processed keys.
     """
-    keys_processed = 0
-
     # ── Collect all relevant keys ──
-    like_keys = set()
-    unlike_keys = set()
+    like_keys: set[str] = set()
+    unlike_keys: set[str] = set()
 
-    for prefix, target_set in ((LIKE_KEY_PREFIX, like_keys), (UNLIKE_KEY_PREFIX, unlike_keys)):
+    for prefix, target_set in (
+        (LIKE_KEY_PREFIX, like_keys),
+        (UNLIKE_KEY_PREFIX, unlike_keys),
+    ):
         cursor = 0
         while True:
-            cursor, keys = _redis.scan(cursor=cursor, match=f"{prefix}*", count=200)
+            cursor, keys = cast(
+                tuple[int, list[str]],
+                _redis.scan(cursor=cursor, match=f"{prefix}*", count=200),
+            )
             target_set.update(keys)
             if cursor == 0:
                 break
@@ -70,9 +75,11 @@ def sync_likes_to_db():
             ct_id, obj_id = int(parts[1]), int(parts[2])
         except (ValueError, TypeError):
             continue
-        temp = temp_keys.get(key)
-        if temp:
-            all_pairs[(ct_id, obj_id)]["likes"] = {int(uid) for uid in _redis.smembers(temp)}
+        temp_key = temp_keys.get(key)
+        if temp_key:
+            all_pairs[(ct_id, obj_id)]["likes"] = {
+                int(uid) for uid in cast(set[str], _redis.smembers(temp_key))
+            }
 
     for key in unlike_keys:
         parts = key.split(":")
@@ -82,9 +89,11 @@ def sync_likes_to_db():
             ct_id, obj_id = int(parts[1]), int(parts[2])
         except (ValueError, TypeError):
             continue
-        temp = temp_keys.get(key)
-        if temp:
-            all_pairs[(ct_id, obj_id)]["unlikes"] = {int(uid) for uid in _redis.smembers(temp)}
+        temp_key = temp_keys.get(key)
+        if temp_key:
+            all_pairs[(ct_id, obj_id)]["unlikes"] = {
+                int(uid) for uid in cast(set[str], _redis.smembers(temp_key))
+            }
 
     # ── Reconcile each object ──
     for (ct_id, obj_id), data in all_pairs.items():
@@ -93,10 +102,10 @@ def sync_likes_to_db():
 
         # Create new likes
         if redis_likes:
+            # Note: race condition exists between this check and bulk_create;
+            # reap_orphaned_likes is the authoritative cleanup mechanism.
             if not target_exists(ct_id, obj_id):
-                logger.info(
-                    "Skipping likes for missing target %s:%s", ct_id, obj_id
-                )
+                logger.info("Skipping likes for missing target %s:%s", ct_id, obj_id)
             else:
                 db_existing = set(
                     Like.objects.filter(
@@ -112,7 +121,9 @@ def sync_likes_to_db():
                         ],
                         ignore_conflicts=True,
                     )
-                    logger.info("Created %d like(s) for %s:%s", len(to_create), ct_id, obj_id)
+                    logger.info(
+                        "Created %d like(s) for %s:%s", len(to_create), ct_id, obj_id
+                    )
 
         # Delete unlikes
         if redis_unlikes:
@@ -122,7 +133,7 @@ def sync_likes_to_db():
             if deleted:
                 logger.info("Deleted %d like(s) for %s:%s", deleted, ct_id, obj_id)
 
-        keys_processed += 1
+    keys_processed = len(all_pairs)
 
     # Clean up all temp keys
     if temp_keys:

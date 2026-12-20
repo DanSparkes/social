@@ -115,7 +115,7 @@ class RelationshipAdmin(ReadOnlyStaffAdmin):
                 "to_username": usernames.get(orphan.relationship.to_user_id, ""),
                 "requested_by_id": orphan.relationship.requested_by_id,
                 "requested_by_username": usernames.get(
-                    orphan.relationship.requested_by_id, ""
+                    orphan.relationship.requested_by_id or -1, ""
                 ),
                 "tier": orphan.relationship.tier,
                 "status": orphan.relationship.status,
@@ -136,7 +136,6 @@ class RelationshipAdmin(ReadOnlyStaffAdmin):
         )
 
 
-
 @admin.register(Block)
 class BlockAdmin(ReadOnlyStaffAdmin):
     list_display = ("id", "blocker", "blocked", "reason", "created_at")
@@ -146,7 +145,6 @@ class BlockAdmin(ReadOnlyStaffAdmin):
     date_hierarchy = "created_at"
     ordering = ("-created_at", "-id")
     list_select_related = ("blocker", "blocked")
-
 
 
 @admin.register(RelationshipEvent)

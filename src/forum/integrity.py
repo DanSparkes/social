@@ -1,9 +1,8 @@
 """Orphan detection and reaping for Like rows.
 
 The Like model uses a GenericForeignKey, so no database FK guards
-``object_id``. This module provides the read-only detection used by the
-``reap_orphaned_likes`` command and the write-time validation used by
-``Like.clean()``.
+``object_id``. This module provides existence checks and orphan detection
+used by the view layer, sync task, and management command.
 """
 
 from __future__ import annotations
@@ -11,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from django.contrib.contenttypes.models import ContentType
+from django.db import transaction
 
 from .models import Like
 
@@ -20,16 +20,21 @@ class OrphanedLike:
     like: Like
 
 
-def target_exists(content_type_id: int, object_id: int) -> bool:
-    """Return True when the (content_type, object_id) pair still resolves."""
-    try:
-        ct = ContentType.objects.get(pk=content_type_id)
-    except ContentType.DoesNotExist:
-        return False
-    model_class = ct.model_class()
+def content_type_target_exists(content_type: ContentType, object_id: int) -> bool:
+    """Return True when the target object exists for a resolved content type."""
+    model_class = content_type.model_class()
     if model_class is None:
         return False
     return model_class._base_manager.filter(pk=object_id).exists()
+
+
+def target_exists(content_type_id: int, object_id: int) -> bool:
+    """Return True when the (content_type, object_id) pair still resolves."""
+    try:
+        content_type = ContentType.objects.get(pk=content_type_id)
+    except ContentType.DoesNotExist:
+        return False
+    return content_type_target_exists(content_type, object_id)
 
 
 def like_target_exists(like: Like) -> bool:
@@ -39,10 +44,27 @@ def like_target_exists(like: Like) -> bool:
 
 def find_orphaned_likes() -> list[OrphanedLike]:
     """Return Like rows whose target object no longer exists."""
-    orphans = []
+    orphans: list[OrphanedLike] = []
+    likes_by_ct: dict[int, list[Like]] = {}
     for like in Like.objects.select_related("content_type").all():
-        if not like_target_exists(like):
-            orphans.append(OrphanedLike(like=like))
+        likes_by_ct.setdefault(like.content_type_id, []).append(like)
+
+    for _ct_id, likes in likes_by_ct.items():
+        content_type = likes[0].content_type
+        model_class = content_type.model_class()
+        if model_class is None:
+            orphans.extend(OrphanedLike(like=like) for like in likes)
+            continue
+        object_ids = {like.object_id for like in likes}
+        existing_ids = set(
+            model_class._base_manager.filter(pk__in=object_ids).values_list(
+                "pk", flat=True
+            )
+        )
+        orphan_ids = object_ids - existing_ids
+        orphans.extend(
+            OrphanedLike(like=like) for like in likes if like.object_id in orphan_ids
+        )
     return orphans
 
 
@@ -55,5 +77,6 @@ def reap_orphaned_likes(dry_run: bool = True) -> list[int]:
     orphans = find_orphaned_likes()
     ids = [orphan.like.pk for orphan in orphans]
     if not dry_run and ids:
-        Like.objects.filter(pk__in=ids).delete()
+        with transaction.atomic():
+            Like.objects.filter(pk__in=ids).delete()
     return ids
