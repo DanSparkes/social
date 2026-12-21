@@ -1,5 +1,4 @@
 from django.core.management.base import BaseCommand
-
 from graph.integrity import find_orphaned_relationships, resolve_usernames
 
 

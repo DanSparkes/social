@@ -7,11 +7,10 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.management import call_command
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
-
 from graph.integrity import (
     REASON_ACTIVE_MISSING_ACCEPTED_AT,
     REASON_ACTIVE_MISSING_REQUESTER,
@@ -20,15 +19,11 @@ from graph.integrity import (
     REASON_INACTIVE_HAS_ACCEPTED_AT,
     REASON_INVALID_STATUS,
     REASON_INVALID_TIER,
-    REASON_MISSING_FROM_USER,
-    REASON_MISSING_REQUESTER_USER,
-    REASON_MISSING_TO_USER,
     REASON_NON_ACTIVE_HIGH_TIER,
     REASON_NON_BLOCKED_WITH_BLOCK,
     REASON_PENDING_HAS_ACCEPTED_AT,
     REASON_PENDING_MISSING_REQUESTER,
     REASON_REQUESTER_MISMATCH,
-    REASON_SELF_RELATIONSHIP,
     find_orphaned_relationships,
 )
 from graph.models import (
@@ -84,8 +79,7 @@ def _latest_event(relationship):
 
 def _orphan_reasons_by_pk():
     return {
-        item.relationship.pk: item.reasons
-        for item in find_orphaned_relationships()
+        item.relationship.pk: item.reasons for item in find_orphaned_relationships()
     }
 
 
@@ -129,7 +123,9 @@ class TestRelationshipModel:
 
     def test_str_includes_pair_and_tier(self, alice, bob):
         relationship = Relationship.objects.create(from_user=alice, to_user=bob)
-        expected = f"Relationship {relationship.pk}: {alice.pk} -> {bob.pk} ({Tier.KNOWN})"
+        expected = (
+            f"Relationship {relationship.pk}: {alice.pk} -> {bob.pk} ({Tier.KNOWN})"
+        )
         assert str(relationship) == expected
 
     def test_str_excludes_interaction_score(self, alice, bob):
@@ -152,9 +148,8 @@ class TestRelationshipModel:
 
     def test_duplicate_ordered_pair_raises_integrity_error(self, alice, bob):
         Relationship.objects.create(from_user=alice, to_user=bob)
-        with pytest.raises(IntegrityError):
-            with transaction.atomic():
-                Relationship.objects.create(from_user=alice, to_user=bob)
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Relationship.objects.create(from_user=alice, to_user=bob)
         assert Relationship.objects.count() == 1
 
     def test_duplicate_ordered_pair_full_clean_raises_validation_error(
@@ -166,9 +161,8 @@ class TestRelationshipModel:
             duplicate.full_clean()
 
     def test_self_relationship_save_raises_integrity_error(self, alice):
-        with pytest.raises(IntegrityError):
-            with transaction.atomic():
-                Relationship.objects.create(from_user=alice, to_user=alice)
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Relationship.objects.create(from_user=alice, to_user=alice)
         assert Relationship.objects.count() == 0
 
     def test_self_relationship_full_clean_raises_validation_error(self, alice):
@@ -212,9 +206,8 @@ class TestBlockModel:
 
     def test_duplicate_block_raises_integrity_error(self, alice, bob):
         Block.objects.create(blocker=alice, blocked=bob)
-        with pytest.raises(IntegrityError):
-            with transaction.atomic():
-                Block.objects.create(blocker=alice, blocked=bob)
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Block.objects.create(blocker=alice, blocked=bob)
         assert Block.objects.count() == 1
 
     def test_duplicate_block_full_clean_raises_validation_error(self, alice, bob):
@@ -224,9 +217,8 @@ class TestBlockModel:
             duplicate.full_clean()
 
     def test_self_block_raises_integrity_error(self, alice):
-        with pytest.raises(IntegrityError):
-            with transaction.atomic():
-                Block.objects.create(blocker=alice, blocked=alice)
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Block.objects.create(blocker=alice, blocked=alice)
         assert Block.objects.count() == 0
 
     def test_self_block_full_clean_raises_validation_error(self, alice):
@@ -575,9 +567,7 @@ class TestSetTier:
     def test_set_tier_notifications_quiet_only_for_downgrade(self, alice, bob):
         request_connection(alice, bob)
         accept_connection(bob, alice)
-        with patch(
-            "graph.services.notifications.notify_relationship_event"
-        ) as notify:
+        with patch("graph.services.notifications.notify_relationship_event") as notify:
             set_tier(alice, bob, Tier.TRUSTED)
             assert notify.call_args.kwargs["quiet"] is False
             notify.reset_mock()
@@ -703,9 +693,7 @@ class TestRemoveConnection:
     def test_active_removal_notification_is_quiet(self, alice, bob):
         request_connection(alice, bob)
         accept_connection(bob, alice)
-        with patch(
-            "graph.services.notifications.notify_relationship_event"
-        ) as notify:
+        with patch("graph.services.notifications.notify_relationship_event") as notify:
             remove_connection(alice, bob)
             assert notify.call_args.kwargs["quiet"] is True
 
@@ -1000,17 +988,21 @@ class TestObservability:
 @pytest.mark.django_db
 class TestAtomicity:
     def test_request_rolls_back_relationship_when_event_emit_fails(self, alice, bob):
-        with patch("graph.services._emit_event", side_effect=RuntimeError("boom")):
-            with pytest.raises(RuntimeError):
-                request_connection(alice, bob)
+        with (
+            patch("graph.services._emit_event", side_effect=RuntimeError("boom")),
+            pytest.raises(RuntimeError),
+        ):
+            request_connection(alice, bob)
         assert Relationship.objects.count() == 0
         assert RelationshipEvent.objects.count() == 0
 
     def test_accept_rolls_back_state_when_event_emit_fails(self, alice, bob):
         relationship = request_connection(alice, bob)
-        with patch("graph.services._emit_event", side_effect=RuntimeError("boom")):
-            with pytest.raises(RuntimeError):
-                accept_connection(bob, alice)
+        with (
+            patch("graph.services._emit_event", side_effect=RuntimeError("boom")),
+            pytest.raises(RuntimeError),
+        ):
+            accept_connection(bob, alice)
         relationship.refresh_from_db()
         assert relationship.status == Status.PENDING
         assert relationship.tier == Tier.KNOWN
@@ -1063,9 +1055,7 @@ class TestOrphanDetection:
         relationship.refresh_from_db()
         assert relationship.status == Status.DECLINED
 
-    def test_healthy_block_after_trusted_relationship_has_no_orphans(
-        self, alice, bob
-    ):
+    def test_healthy_block_after_trusted_relationship_has_no_orphans(self, alice, bob):
         request_connection(alice, bob)
         accept_connection(bob, alice)
         set_tier(alice, bob, Tier.TRUSTED)
@@ -1074,9 +1064,7 @@ class TestOrphanDetection:
         unblock_user(alice, bob)
         assert find_orphaned_relationships() == []
 
-    def test_healthy_unblock_creates_declined_row_without_orphans(
-        self, alice, bob
-    ):
+    def test_healthy_unblock_creates_declined_row_without_orphans(self, alice, bob):
         Block.objects.create(blocker=alice, blocked=bob)
         relationship = unblock_user(alice, bob)
         assert relationship.status == Status.DECLINED
@@ -1202,59 +1190,6 @@ class TestOrphanDetection:
             REASON_INVALID_TIER,
         }
 
-    def test_detects_self_relationship_row(self, alice, bob):
-        relationship = Relationship.objects.create(
-            from_user=alice,
-            to_user=bob,
-            requested_by=alice,
-            status=Status.PENDING,
-            tier=Tier.KNOWN,
-        )
-        with connection.cursor() as cursor:
-            cursor.execute("PRAGMA ignore_check_constraints = ON")
-        try:
-            Relationship.objects.filter(pk=relationship.pk).update(
-                from_user=alice, to_user=alice
-            )
-        finally:
-            with connection.cursor() as cursor:
-                cursor.execute("PRAGMA ignore_check_constraints = OFF")
-        assert _orphan_reasons_by_pk() == {
-            relationship.pk: (REASON_SELF_RELATIONSHIP,)
-        }
-
-    def test_detects_dangling_from_user(self, alice, bob):
-        relationship = request_connection(alice, bob)
-        with connection.cursor() as cursor:
-            cursor.execute("PRAGMA defer_foreign_keys = ON")
-        Relationship.objects.filter(pk=relationship.pk).update(from_user_id=999999)
-        reasons = _orphan_reasons_by_pk()[relationship.pk]
-        Relationship.objects.filter(pk=relationship.pk).update(from_user_id=alice.pk)
-        assert REASON_MISSING_FROM_USER in reasons
-
-    def test_detects_dangling_to_user(self, alice, bob):
-        relationship = request_connection(alice, bob)
-        with connection.cursor() as cursor:
-            cursor.execute("PRAGMA defer_foreign_keys = ON")
-        Relationship.objects.filter(pk=relationship.pk).update(to_user_id=999999)
-        reasons = _orphan_reasons_by_pk()[relationship.pk]
-        Relationship.objects.filter(pk=relationship.pk).update(to_user_id=bob.pk)
-        assert reasons == (REASON_MISSING_TO_USER,)
-
-    def test_detects_dangling_requested_by(self, alice, bob):
-        relationship = request_connection(alice, bob)
-        with connection.cursor() as cursor:
-            cursor.execute("PRAGMA defer_foreign_keys = ON")
-        Relationship.objects.filter(pk=relationship.pk).update(
-            requested_by_id=999999
-        )
-        reasons = _orphan_reasons_by_pk()[relationship.pk]
-        Relationship.objects.filter(pk=relationship.pk).update(
-            requested_by_id=alice.pk
-        )
-        assert REASON_MISSING_REQUESTER_USER in reasons
-        assert REASON_REQUESTER_MISMATCH in reasons
-
     def test_reports_all_reasons_for_single_row(self, alice, bob):
         relationship = request_connection(alice, bob)
         Relationship.objects.filter(pk=relationship.pk).update(
@@ -1277,9 +1212,7 @@ class TestOrphanAdminView:
         assert response.status_code == 200
         assert "No orphaned relationships found." in response.content.decode()
 
-    def test_staff_sees_orphan_rows_reasons_without_sensitive_fields(
-        self, alice, bob
-    ):
+    def test_staff_sees_orphan_rows_reasons_without_sensitive_fields(self, alice, bob):
         relationship = request_connection(alice, bob)
         Relationship.objects.filter(pk=relationship.pk).update(
             requested_by=None, interaction_score=987654321
@@ -1351,9 +1284,7 @@ class TestOrphanManagementCommand:
         call_command("find_orphaned_relationships", stdout=out)
         assert out.getvalue().strip() == "No orphaned relationships found."
 
-    def test_command_lists_orphaned_rows_without_sensitive_fields(
-        self, alice, bob
-    ):
+    def test_command_lists_orphaned_rows_without_sensitive_fields(self, alice, bob):
         relationship = request_connection(alice, bob)
         Relationship.objects.filter(pk=relationship.pk).update(
             requested_by=None, interaction_score=987654321

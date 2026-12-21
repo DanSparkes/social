@@ -9,7 +9,8 @@ the shared relationship actions partial and signal HTMX with
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any, cast
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -19,13 +20,13 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_POST
-
 from graph import services
 from graph.models import Block, Relationship, Status, Tier
 from graph.throttling import relationship_mutation_throttle
+from identity.models import User as UserModel
 
 User = get_user_model()
-USERNAME_FIELD = User.USERNAME_FIELD
+USERNAME_FIELD = getattr(User, "USERNAME_FIELD", "username")
 
 RELATIONSHIP_ACTIONS_TEMPLATE = "graph/partials/relationship_actions.html"
 RELATIONSHIP_SETTINGS_TEMPLATE = "graph/relationships.html"
@@ -94,8 +95,7 @@ def build_relationship_context(viewer: Any, target: Any) -> dict[str, Any]:
             not is_blocked
             and relationship is not None
             and relationship.status == Status.ACTIVE
-            and viewer_pk
-            in (relationship.from_user_id, relationship.to_user_id)
+            and viewer_pk in (relationship.from_user_id, relationship.to_user_id)
         )
         can_block = not viewer_has_block
         can_unblock = viewer_has_block
@@ -242,7 +242,7 @@ def relationship_status(request: HttpRequest, username: str) -> HttpResponse:
 @login_required
 @require_GET
 def relationship_settings(request: HttpRequest) -> HttpResponse:
-    viewer = request.user
+    viewer = cast(UserModel, request.user)
     relationship_rows = (
         Relationship.objects.filter(Q(from_user=viewer) | Q(to_user=viewer))
         .exclude(status__in=[Status.DECLINED, Status.BLOCKED])

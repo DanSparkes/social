@@ -18,7 +18,7 @@ Including another URLconf
 from dashboard.views import home, htmx_hello
 from django.contrib import admin
 from django.contrib.auth.views import LogoutView
-from django.urls import include, path
+from django.urls import URLPattern, URLResolver, include, path
 from forum.views import (
     create_forum_category,
     create_thread,
@@ -41,7 +41,7 @@ from identity.views import (
 
 # The graph app exposes /graph/... endpoints plus the root-level
 # /settings/relationships/ page under a single "graph" namespace.
-_graph_urlpatterns = [
+_graph_urlpatterns: list[URLPattern | URLResolver] = [
     path("graph/", include(graph_urls.urlpatterns)),
     *graph_urls.settings_urlpatterns,
 ]

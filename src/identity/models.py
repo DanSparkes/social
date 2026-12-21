@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import secrets
 
 from django.contrib.auth.models import AbstractUser
@@ -39,7 +41,7 @@ class Invitation(models.Model):
 
     created_at: models.DateTimeField = models.DateTimeField(auto_now_add=True)
     used_at: models.DateTimeField = models.DateTimeField(null=True, blank=True)
-    used_by: models.ForeignKey = models.ForeignKey(
+    used_by: models.ForeignKey[User | None, User | None] = models.ForeignKey(
         User,
         related_name="accepted_invitation",
         null=True,

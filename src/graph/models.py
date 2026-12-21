@@ -59,12 +59,12 @@ class Relationship(models.Model):
     )
     tier = models.CharField(
         max_length=10,
-        choices=Tier.choices,
+        choices=Tier,
         default=Tier.KNOWN,
     )
     status = models.CharField(
         max_length=10,
-        choices=Status.choices,
+        choices=Status,
         default=Status.PENDING,
     )
     requested_by = models.ForeignKey(

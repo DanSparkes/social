@@ -20,6 +20,8 @@ from identity.forms import ProfileEditForm, ProfileSetupForm, SignUpForm
 from identity.models import Invitation, User, generate_invite_code
 from identity.tasks import track_signup
 
+logger = logging.getLogger(__name__)
+
 
 def register(request, invite_code):
     try:
@@ -28,38 +30,48 @@ def register(request, invite_code):
         return redirect("request_access")
     if request.method == "POST":
         form = ProfileSetupForm(request.POST)
-        logging.info(
-            f"Registration attempt with email: {request.POST.get('username')} and invite code: {invite_code}"
-        )
+        logger.info("Registration attempt", extra={"invite_code": invite_code})
         if form.is_valid():
-            logging.info(
-                f"Registration form valid for email: {form.cleaned_data['username']}"
-            )
+            logger.info("Registration form valid", extra={"invite_code": invite_code})
             with transaction.atomic():
                 user = form.save(commit=False)
                 user.onboarding_step = User.OnboardingStep.PROFILE_SETUP
                 user.email = invite.recipient_email
                 user.save()
                 raw_password = form.cleaned_data["password1"]
-                user = authenticate(
+                authenticated_user = authenticate(
                     request, username=user.username, password=raw_password
                 )
+                if authenticated_user is None:
+                    logger.error(
+                        "Authentication failed after registration",
+                        extra={"invite_code": invite_code},
+                    )
+                    transaction.set_rollback(True)
+                    messages.error(
+                        request,
+                        "Registration could not be completed. Please try signing in.",
+                    )
+                    return redirect("login")
 
-                invite.used_by = user
+                invite.used_by = authenticated_user
                 invite.used_at = timezone.now()
                 invite.save()
 
-                logging.info(
-                    f"User {user.email} registered successfully with invite code: {invite_code}"
+                logger.info(
+                    "User registered",
+                    extra={
+                        "user_id": authenticated_user.pk,
+                        "invite_code": invite_code,
+                    },
                 )
 
-                track_signup.delay(user.id, source="invite")
+                track_signup.delay(authenticated_user.id, source="invite")
 
-            if user:
-                login(request, user)
+            login(request, authenticated_user)
             return redirect("home")
         else:
-            messages.error(request, form.errors)
+            messages.error(request, form.errors.as_text())
 
     else:
         form = ProfileSetupForm(initial={"username": invite.recipient_email})
@@ -96,7 +108,7 @@ def onboarding_flow(request):
 
 def login_view(request):
     """Handle user login"""
-    logging.info(f"Login view accessed with method: {request.method}")
+    logger.info("Login view accessed", extra={"method": request.method})
     if request.user.is_authenticated:
         return redirect("home")
 
@@ -106,13 +118,12 @@ def login_view(request):
         next_param = request.POST.get("next") or request.GET.get("next")
         username = request.POST.get("username")
         password = request.POST.get("password")
-        logging.info(f"Login attempt for username: {username}")
+        logger.info("Login attempt received", extra={"method": request.method})
 
         user = authenticate(request, username=username, password=password)
+        authenticated = user is not None
 
-        logging.info(
-            f"Authentication result for {username}: {'Success' if user else 'Failure'}"
-        )
+        logger.info("Authentication result", extra={"success": authenticated})
 
         if user is not None:
             login(request, user)
@@ -131,16 +142,18 @@ def request_access_view(request):
         form = SignUpForm(request.POST)
         if form.is_valid():
             email = form.cleaned_data["email"]
-            logging.info(f"Access request received from: {email}")
-            Invitation.objects.create(
+            invitation = Invitation.objects.create(
                 recipient_email=email, code=generate_invite_code(email)
+            )
+            logger.info(
+                "Access request recorded", extra={"invitation_id": invitation.pk}
             )
             messages.success(
                 request, "Thank you for your interest! We will get back to you soon."
             )
             return redirect("login")
         else:
-            messages.error(request, form.errors)
+            messages.error(request, form.errors.as_text())
     else:
         form = SignUpForm()
 

@@ -61,14 +61,27 @@ repos:
       - id: check-case-conflict
       - id: check-executables-have-shebangs
       - id: check-merge-conflict
+      - id: detect-private-key
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v1.19.1
     hooks:
       - id: mypy
-        exclude: "nexopia/tests"
+        exclude: '(^|/)(tests?/|tests?\.py$|test_[^/]*\.py$)'
         additional_dependencies:
           - django-stubs==5.1.3
-          - Django
+          - django-axes>=8.1.0
+          - django-environ==0.12.0
+          - django-extensions==4.1
+          - django-health-check==3.21.0
+          - django-htmx>=1.27.0
+          - celery==5.6.2
+          - redis==7.2.1
+          - psycopg2-binary==2.9.11
+          - whitenoise==6.9.0
   - repo: https://github.com/pre-commit/pygrep-hooks
     rev: v1.10.0
     hooks:
@@ -80,6 +93,7 @@ repos:
     rev: 0.4.3
     hooks:
       - id: teyit
+        language_version: python3.13
   - repo: https://github.com/charliermarsh/ruff-pre-commit
     rev: "v0.14.14"
     hooks:
@@ -103,4 +117,32 @@ repos:
     hooks:
       - id: bandit
         # Ignore test modules and test directories (e.g. src/*/tests.py or */tests/)
-        exclude: '(^|/)(tests?)(/|$)|tests\.py$'
+        exclude: '(^|/)(tests?)(/|$)|(^|/)tests?\.py$|(^|/)test_[^/]*\.py$'
+  - repo: local
+    hooks:
+      - id: log-pii
+        name: Enforce No PII In Logging
+        entry: python scripts/check_log_pii.py
+        language: python
+        types: [python]
+        exclude: .*/migrations/
+      - id: log-quality
+        name: Enforce Valuable Log Statements
+        entry: python scripts/check_log_quality.py
+        language: python
+        types: [python]
+        exclude: .*/migrations/
+      - id: migration-prefixes
+        name: Enforce Migration Prefix Uniqueness
+        entry: python scripts/check_migration_prefixes.py
+        language: python
+        types: [python]
+        pass_filenames: false
+  - repo: https://github.com/fabasoad/pre-commit-grype
+    rev: v0.6.4
+    hooks:
+      - id: grype-dir
+        args:
+          - --hook-args=--log-level error
+          - --grype-args=--fail-on high --only-fixed -q --exclude=./.venv --exclude=./node_modules --exclude=./.opencode
+        stages: [manual]

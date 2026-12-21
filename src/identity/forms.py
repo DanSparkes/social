@@ -24,7 +24,10 @@ class SignUpForm(forms.Form):
         fields = ("email", "invite_code")
 
     def clean_email(self):
-        email = self.cleaned_data.get("email").lower()
+        email = self.cleaned_data.get("email")
+        if not email:
+            raise forms.ValidationError("Email is required.")
+        email = email.lower()
         if User.objects.filter(email=email).exists():
             raise forms.ValidationError("This email is already registered.")
         return email

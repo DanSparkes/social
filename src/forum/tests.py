@@ -7,7 +7,6 @@ from django.contrib.contenttypes.models import ContentType
 from django.test import Client
 from django.urls import reverse
 from django.utils.text import slugify
-
 from forum.models import ForumCategory, Like, Post, Thread
 
 User = get_user_model()
@@ -393,6 +392,14 @@ class TestCreateThreadView:
 class TestThreadDetailView:
     """Tests for thread_detail_view."""
 
+    @pytest.fixture(autouse=True)
+    def _mock_redis(self, fake_redis):
+        with (
+            patch("forum.views._redis", fake_redis),
+            patch("forum.templatetags.forum_likes._redis", fake_redis),
+        ):
+            yield
+
     @pytest.fixture
     def category(self):
         return ForumCategory.objects.create(
@@ -586,9 +593,7 @@ class TestThreadDetailView:
 @pytest.mark.django_db
 class TestLikeModel:
     def test_create_like_on_post(self, test_user):
-        category = ForumCategory.objects.create(
-            name="Cat", slug="cat", description=""
-        )
+        category = ForumCategory.objects.create(name="Cat", slug="cat", description="")
         ct_cat = ContentType.objects.get_for_model(ForumCategory)
         thread = Thread.objects.create(
             title="T", author=test_user, content_type=ct_cat, object_id=category.pk
@@ -632,9 +637,7 @@ class TestLikeModel:
         from django.db import IntegrityError
 
         with pytest.raises(IntegrityError):
-            Like.objects.create(
-                user=test_user, content_type=ct_post, object_id=post.pk
-            )
+            Like.objects.create(user=test_user, content_type=ct_post, object_id=post.pk)
 
     def test_different_users_can_like_same_object(self, test_user):
         other_user = User.objects.create_user(
@@ -650,11 +653,17 @@ class TestLikeModel:
         ct_thread = ContentType.objects.get_for_model(Thread)
 
         Like.objects.create(user=test_user, content_type=ct_thread, object_id=thread.pk)
-        Like.objects.create(user=other_user, content_type=ct_thread, object_id=thread.pk)
-        assert Like.objects.filter(content_type=ct_thread, object_id=thread.pk).count() == 2
+        Like.objects.create(
+            user=other_user, content_type=ct_thread, object_id=thread.pk
+        )
+        assert (
+            Like.objects.filter(content_type=ct_thread, object_id=thread.pk).count()
+            == 2
+        )
 
 
 # ─── Like View Tests ─────────────────────────────────────────────────
+
 
 class FakeRedis:
     """Minimal in-memory Redis stand-in for sets."""
@@ -684,6 +693,7 @@ class FakeRedis:
     def rename(self, src, dst):
         if src not in self._data:
             import redis
+
             raise redis.exceptions.ResponseError("no such key")
         self._data[dst] = self._data.pop(src)
 
@@ -728,7 +738,9 @@ class TestToggleLikeView:
             response = authenticated_client.get(url)
         assert response.status_code == 405
 
-    def test_like_adds_user_to_redis(self, authenticated_client, post_with_ct, fake_redis, test_user):
+    def test_like_adds_user_to_redis(
+        self, authenticated_client, post_with_ct, fake_redis, test_user
+    ):
         post, ct = post_with_ct
         url = self._url(ct.pk, post.pk)
         with patch("forum.views._redis", fake_redis):
@@ -776,9 +788,7 @@ class TestToggleLikeView:
         content = response.content.decode()
         assert "text-slate-400" in content
 
-    def test_invalid_content_type_returns_404(
-        self, authenticated_client, fake_redis
-    ):
+    def test_invalid_content_type_returns_404(self, authenticated_client, fake_redis):
         url = self._url(99999, 1)
         with patch("forum.views._redis", fake_redis):
             response = authenticated_client.post(url)
@@ -871,9 +881,12 @@ class TestSyncLikesToDb:
             sync_likes_to_db()
             sync_likes_to_db()
 
-        assert Like.objects.filter(
-            user=test_user, content_type=ct, object_id=post.pk
-        ).count() == 1
+        assert (
+            Like.objects.filter(
+                user=test_user, content_type=ct, object_id=post.pk
+            ).count()
+            == 1
+        )
 
     def test_bulk_create_multiple_users(self, test_user, post_with_ct, fake_redis):
         other = User.objects.create_user(
@@ -907,9 +920,7 @@ class TestSyncLikesToDb:
 
 @pytest.mark.django_db
 class TestLikeButtonTag:
-    def test_renders_unliked_state(
-        self, test_user, post_with_ct, fake_redis
-    ):
+    def test_renders_unliked_state(self, test_user, post_with_ct, fake_redis):
         post, ct = post_with_ct
 
         with patch("forum.templatetags.forum_likes._redis", fake_redis):
@@ -924,9 +935,7 @@ class TestLikeButtonTag:
         assert context["content_type_id"] == ct.pk
         assert context["object_id"] == post.pk
 
-    def test_renders_liked_state_from_redis(
-        self, test_user, post_with_ct, fake_redis
-    ):
+    def test_renders_liked_state_from_redis(self, test_user, post_with_ct, fake_redis):
         post, ct = post_with_ct
         redis_key = f"likes:{ct.pk}:{post.pk}"
         fake_redis.sadd(redis_key, str(test_user.pk))
@@ -941,9 +950,7 @@ class TestLikeButtonTag:
         assert context["liked"] is True
         assert context["like_count"] == 1
 
-    def test_renders_liked_state_from_db(
-        self, test_user, post_with_ct, fake_redis
-    ):
+    def test_renders_liked_state_from_db(self, test_user, post_with_ct, fake_redis):
         post, ct = post_with_ct
         Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
 
@@ -957,9 +964,7 @@ class TestLikeButtonTag:
         assert context["liked"] is True
         assert context["like_count"] == 1
 
-    def test_count_merges_redis_and_db(
-        self, test_user, post_with_ct, fake_redis
-    ):
+    def test_count_merges_redis_and_db(self, test_user, post_with_ct, fake_redis):
         """Count should be the union of DB and Redis users."""
         other = User.objects.create_user(
             username="tag_u", email="tag@example.com", password="pass"
@@ -997,3 +1002,148 @@ class TestLikeButtonTag:
 
         assert context["liked"] is False
         assert context["like_count"] == 0
+
+
+# ─── Orphan Detection / Reaping Tests ─────────────────────────────────
+
+
+@pytest.mark.django_db
+class TestOrphanedLikes:
+    def test_detects_like_pointing_at_deleted_object(self, test_user, post_with_ct):
+        from forum.integrity import find_orphaned_likes
+
+        post, ct = post_with_ct
+        like = Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+        post.delete()
+
+        orphans = find_orphaned_likes()
+        assert [o.like.pk for o in orphans] == [like.pk]
+
+    def test_valid_like_is_not_reported(self, test_user, post_with_ct):
+        from forum.integrity import find_orphaned_likes
+
+        post, ct = post_with_ct
+        Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+
+        assert find_orphaned_likes() == []
+
+    def test_reap_dry_run_reports_without_deleting(self, test_user, post_with_ct):
+        from forum.integrity import reap_orphaned_likes
+
+        post, ct = post_with_ct
+        like = Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+        post.delete()
+
+        ids = reap_orphaned_likes(dry_run=True)
+        assert ids == [like.pk]
+        assert Like.objects.filter(pk=like.pk).exists()
+
+    def test_reap_deletes_orphans_and_keeps_valid(self, test_user, post_with_ct):
+        from forum.integrity import reap_orphaned_likes
+
+        post, ct = post_with_ct
+        orphan = Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+        other_post = Post.objects.create(
+            thread=post.thread, author=test_user, content="ok"
+        )
+        valid = Like.objects.create(
+            user=test_user, content_type=ct, object_id=other_post.pk
+        )
+        post.delete()
+
+        ids = reap_orphaned_likes(dry_run=False)
+        assert ids == [orphan.pk]
+        assert not Like.objects.filter(pk=orphan.pk).exists()
+        assert Like.objects.filter(pk=valid.pk).exists()
+
+    def test_target_exists_helper(self, test_user, post_with_ct):
+        from forum.integrity import target_exists
+
+        post, ct = post_with_ct
+        assert target_exists(ct.pk, post.pk) is True
+        assert target_exists(ct.pk, 99999) is False
+        assert target_exists(99999, post.pk) is False
+
+
+@pytest.mark.django_db
+class TestReapOrphanedLikesCommand:
+    def test_dry_run_reports_and_keeps(self, test_user, post_with_ct):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        post, ct = post_with_ct
+        post_pk = post.pk
+        Like.objects.create(user=test_user, content_type=ct, object_id=post_pk)
+        post.delete()
+
+        out = StringIO()
+        call_command("reap_orphaned_likes", stdout=out)
+        assert "Would reap" in out.getvalue()
+        assert Like.objects.filter(content_type=ct, object_id=post_pk).exists()
+
+    def test_no_dry_run_deletes(self, test_user, post_with_ct):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        post, ct = post_with_ct
+        post_pk = post.pk
+        Like.objects.create(user=test_user, content_type=ct, object_id=post_pk)
+        post.delete()
+
+        out = StringIO()
+        call_command("reap_orphaned_likes", "--no-dry-run", stdout=out)
+        assert "Reaped" in out.getvalue()
+        assert not Like.objects.filter(content_type=ct, object_id=post_pk).exists()
+
+    def test_clean_like_reports_clean(self, test_user, post_with_ct):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        post, ct = post_with_ct
+        Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+
+        out = StringIO()
+        call_command("reap_orphaned_likes", stdout=out)
+        assert "No orphaned likes found." in out.getvalue()
+
+
+@pytest.mark.django_db
+class TestLikeClean:
+    def test_clean_raises_for_missing_target(self, test_user, post_with_ct):
+        from django.core.exceptions import ValidationError
+
+        post, ct = post_with_ct
+        like = Like(user=test_user, content_type=ct, object_id=post.pk)
+        post.delete()
+
+        with pytest.raises(ValidationError):
+            like.full_clean()
+
+    def test_clean_passes_for_existing_target(self, test_user, post_with_ct):
+        post, ct = post_with_ct
+        like = Like(user=test_user, content_type=ct, object_id=post.pk)
+        like.full_clean()
+
+
+@pytest.mark.django_db
+class TestSyncSkipsMissingTarget:
+    def test_sync_does_not_create_likes_for_missing_target(
+        self, test_user, post_with_ct, fake_redis
+    ):
+        post, ct = post_with_ct
+        post_pk = post.pk
+        redis_key = f"likes:{ct.pk}:{post_pk}"
+        fake_redis.sadd(redis_key, str(test_user.pk))
+        post.delete()
+
+        with patch("forum.tasks._redis", fake_redis):
+            from forum.tasks import sync_likes_to_db
+
+            sync_likes_to_db()
+
+        assert not Like.objects.filter(
+            user=test_user, content_type=ct, object_id=post_pk
+        ).exists()

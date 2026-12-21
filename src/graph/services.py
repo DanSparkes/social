@@ -31,13 +31,12 @@ scores).
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
-
 from graph import notifications
 from graph.models import (
     Block,
@@ -89,7 +88,9 @@ def _ensure_pair(actor: Any, target: Any) -> tuple[Any, Any]:
     actor_pk = _user_pk(actor)
     target_pk = _user_pk(target)
     if actor_pk is None or target_pk is None:
-        raise PermissionDenied("Both users must be saved before modifying a relationship.")
+        raise PermissionDenied(
+            "Both users must be saved before modifying a relationship."
+        )
     if actor_pk == target_pk:
         raise SelfRelationshipError("Self-relationships are not allowed.")
     return actor_pk, target_pk
@@ -108,7 +109,7 @@ def _get_pair(
     queryset = _pair_queryset(user_a_pk, user_b_pk).order_by("pk")
     if for_update:
         queryset = queryset.select_for_update()
-    return queryset.first()
+    return cast(Relationship | None, queryset.first())
 
 
 def _party_has_block(user_a_pk: Any, user_b_pk: Any) -> bool:
@@ -230,7 +231,9 @@ def request_connection(actor: Any, target: Any) -> Relationship:
         if relationship.status == Status.ACTIVE:
             raise PermissionDenied("A connection between these users already exists.")
         if relationship.status != Status.DECLINED:
-            raise PermissionDenied("Relationship cannot be requested in its current state.")
+            raise PermissionDenied(
+                "Relationship cannot be requested in its current state."
+            )
 
         metadata["previous_status"] = str(relationship.status)
         relationship.from_user = actor
@@ -242,7 +245,9 @@ def request_connection(actor: Any, target: Any) -> Relationship:
         relationship.save()
 
     event_type = RelationshipEvent.EventType.REQUESTED
-    metadata.update({"status": str(relationship.status), "tier": str(relationship.tier)})
+    metadata.update(
+        {"status": str(relationship.status), "tier": str(relationship.tier)}
+    )
     _emit_event(relationship, event_type, metadata)
     _log_transition(event_type, relationship)
     _log_counter("request_sent")
@@ -381,13 +386,17 @@ def remove_connection(actor: Any, target: Any) -> Relationship:
     """
     actor_pk, target_pk = _ensure_pair(actor, target)
     if _party_has_block(actor_pk, target_pk):
-        raise PermissionDenied("Blocked relationships cannot be removed; unblock instead.")
+        raise PermissionDenied(
+            "Blocked relationships cannot be removed; unblock instead."
+        )
 
     relationship = _get_pair(actor_pk, target_pk, for_update=True)
     if relationship is None:
         raise PermissionDenied("No relationship exists to remove.")
     if relationship.status == Status.BLOCKED:
-        raise PermissionDenied("Blocked relationships cannot be removed; unblock instead.")
+        raise PermissionDenied(
+            "Blocked relationships cannot be removed; unblock instead."
+        )
     if relationship.status == Status.DECLINED:
         raise PermissionDenied("Relationship is already removed or declined.")
 

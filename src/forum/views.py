@@ -1,15 +1,17 @@
 import json
 import logging
+from typing import cast
 
 import redis
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.db import models, transaction
-from django.http import HttpResponseNotAllowed
+from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, render
 from django.utils.text import slugify
 
+from .integrity import content_type_target_exists
 from .models import ForumCategory, Like, Post, Thread
 
 _redis = redis.Redis.from_url(settings.CELERY_BROKER_URL, decode_responses=True)
@@ -32,7 +34,7 @@ def forum_list_view(request):
 
     categories = list(ForumCategory.objects.all())
     for category in categories:
-        category.topic_count = thread_count_by_category.get(category.pk, 0)
+        category.topic_count = thread_count_by_category.get(category.pk, 0)  # type: ignore[attr-defined]
 
     return render(
         request,
@@ -268,8 +270,8 @@ def _get_like_count(content_type_id: int, object_id: int) -> int:
     like_key = _redis_like_key(content_type_id, object_id)
     unlike_key = _redis_unlike_key(content_type_id, object_id)
 
-    redis_likes = {int(uid) for uid in _redis.smembers(like_key)}
-    redis_unlikes = {int(uid) for uid in _redis.smembers(unlike_key)}
+    redis_likes = {int(uid) for uid in cast(set[str], _redis.smembers(like_key))}
+    redis_unlikes = {int(uid) for uid in cast(set[str], _redis.smembers(unlike_key))}
 
     db_user_ids = set(
         Like.objects.filter(
@@ -284,10 +286,12 @@ def toggle_like(request, content_type_id: int, object_id: int):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
 
-    ct = get_object_or_404(ContentType, pk=content_type_id)
-    # Verify the target object exists
-    model_class = ct.model_class()
-    get_object_or_404(model_class, pk=object_id)
+    content_type = get_object_or_404(ContentType, pk=content_type_id)
+    # Verify the target object exists before any Redis write.
+    # Note: race condition exists between this check and Redis writes;
+    # reap_orphaned_likes is the authoritative cleanup mechanism.
+    if not content_type_target_exists(content_type, object_id):
+        raise Http404("Target object does not exist.")
 
     like_key = _redis_like_key(content_type_id, object_id)
     unlike_key = _redis_unlike_key(content_type_id, object_id)
