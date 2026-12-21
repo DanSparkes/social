@@ -7,7 +7,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.management import call_command
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.db.migrations.loader import MigrationLoader
+from django.db.models import Q
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -244,19 +246,74 @@ class TestBlockModel:
         block = Block.objects.create(blocker=alice, blocked=bob)
         assert block.reason == ""
         assert block.created_at is not None
+        assert block.removed_at is None
+        assert block.removed_by is None
         assert str(block) == f"Block {block.pk}: {alice.pk} blocked {bob.pk}"
 
     def test_meta_constraints(self):
-        assert {constraint.name for constraint in Block._meta.constraints} == {
-            "graph_block_unique_pair",
+        constraints = {
+            constraint.name: constraint for constraint in Block._meta.constraints
+        }
+        assert set(constraints) == {
+            "graph_block_active_unique_pair",
             "graph_block_no_self",
         }
+        active_unique = constraints["graph_block_active_unique_pair"]
+        assert active_unique.fields == ("blocker", "blocked")
+        assert active_unique.condition == Q(removed_at__isnull=True)
 
     def test_duplicate_block_raises_integrity_error(self, alice, bob):
         Block.objects.create(blocker=alice, blocked=bob)
         with pytest.raises(IntegrityError), transaction.atomic():
             Block.objects.create(blocker=alice, blocked=bob)
         assert Block.objects.count() == 1
+
+    def test_multiple_removed_blocks_for_same_pair_allowed(self, alice, bob):
+        removed_at = timezone.now()
+        first = Block.objects.create(
+            blocker=alice, blocked=bob, removed_at=removed_at, removed_by=alice
+        )
+        second = Block.objects.create(
+            blocker=alice, blocked=bob, removed_at=removed_at, removed_by=alice
+        )
+        assert first.pk != second.pk
+        assert (
+            Block.objects.filter(
+                blocker=alice, blocked=bob, removed_at__isnull=False
+            ).count()
+            == 2
+        )
+
+    def test_one_active_block_allowed_with_removed_history(self, alice, bob):
+        Block.objects.create(
+            blocker=alice,
+            blocked=bob,
+            removed_at=timezone.now(),
+            removed_by=alice,
+        )
+        active = Block.objects.create(blocker=alice, blocked=bob)
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Block.objects.create(blocker=alice, blocked=bob)
+        active_blocks = Block.objects.filter(
+            blocker=alice, blocked=bob, removed_at__isnull=True
+        )
+        assert list(active_blocks) == [active]
+
+    def test_removed_by_becomes_null_when_removing_user_deleted(
+        self, alice, bob, carol
+    ):
+        block = Block.objects.create(
+            blocker=alice,
+            blocked=bob,
+            removed_at=timezone.now(),
+            removed_by=carol,
+        )
+        assert list(carol.blocks_removed.all()) == [block]
+        carol.delete()
+        block.refresh_from_db()
+        assert Block.objects.filter(pk=block.pk).exists()
+        assert block.removed_at is not None
+        assert block.removed_by_id is None
 
     def test_duplicate_block_full_clean_raises_validation_error(self, alice, bob):
         Block.objects.create(blocker=alice, blocked=bob)
@@ -1064,10 +1121,14 @@ class TestBlockUser:
 @pytest.mark.django_db
 class TestUnblockUser:
     def test_blocker_unblocks_sets_declined_state(self, alice, bob):
-        block_user(alice, bob)
+        block = block_user(alice, bob)
         relationship = get_relationship(alice, bob)
         unblocked = unblock_user(alice, bob)
-        assert Block.objects.count() == 0
+        block.refresh_from_db()
+        assert Block.objects.count() == 1
+        assert block.removed_at is not None
+        assert block.removed_by == alice
+        assert not Block.objects.filter(removed_at__isnull=True).exists()
         assert unblocked.pk == relationship.pk
         assert unblocked.status == Status.DECLINED
         assert unblocked.tier == Tier.KNOWN
@@ -1086,6 +1147,9 @@ class TestUnblockUser:
         with pytest.raises(PermissionDenied):
             unblock_user(carol, alice)
         assert Block.objects.count() == 1
+        block = Block.objects.get()
+        assert block.removed_at is None
+        assert block.removed_by is None
         relationship = get_relationship(alice, bob)
         assert relationship.status == Status.BLOCKED
         assert _event_types(relationship) == ["blocked"]
@@ -1100,19 +1164,39 @@ class TestUnblockUser:
             unblock_user(alice, alice)
 
     def test_unblock_with_reverse_block_keeps_blocked(self, alice, bob):
-        block_user(alice, bob)
-        block_user(bob, alice)
+        forward_block = block_user(alice, bob)
+        reverse_block = block_user(bob, alice)
         relationship = get_relationship(alice, bob)
         still_blocked = unblock_user(alice, bob)
-        assert Block.objects.filter(blocker=alice, blocked=bob).exists() is False
-        assert Block.objects.filter(blocker=bob, blocked=alice).exists() is True
+        forward_block.refresh_from_db()
+        reverse_block.refresh_from_db()
+        assert forward_block.removed_at is not None
+        assert forward_block.removed_by == alice
+        assert reverse_block.removed_at is None
+        assert reverse_block.removed_by is None
+        assert (
+            Block.objects.filter(
+                blocker=alice, blocked=bob, removed_at__isnull=True
+            ).exists()
+            is False
+        )
+        assert (
+            Block.objects.filter(
+                blocker=bob, blocked=alice, removed_at__isnull=True
+            ).exists()
+            is True
+        )
         assert still_blocked.status == Status.BLOCKED
         assert still_blocked.tier == Tier.KNOWN
         assert is_blocked(alice, bob) is True
         assert _event_types(still_blocked) == ["blocked", "blocked", "unblocked"]
         assert _latest_event(still_blocked).metadata["still_blocked"] is True
         cleared = unblock_user(bob, alice)
-        assert Block.objects.count() == 0
+        reverse_block.refresh_from_db()
+        assert reverse_block.removed_at is not None
+        assert reverse_block.removed_by == bob
+        assert Block.objects.count() == 2
+        assert not Block.objects.filter(removed_at__isnull=True).exists()
         assert cleared.pk == relationship.pk
         assert cleared.status == Status.DECLINED
         assert cleared.tier == Tier.KNOWN
@@ -1126,13 +1210,55 @@ class TestUnblockUser:
         assert _latest_event(cleared).metadata["still_blocked"] is False
 
     def test_unblock_creates_declined_row_when_missing(self, alice, bob):
-        Block.objects.create(blocker=alice, blocked=bob)
+        block = Block.objects.create(blocker=alice, blocked=bob)
         relationship = unblock_user(alice, bob)
-        assert Block.objects.count() == 0
+        block.refresh_from_db()
+        assert Block.objects.count() == 1
+        assert block.removed_at is not None
+        assert block.removed_by == alice
+        assert not Block.objects.filter(removed_at__isnull=True).exists()
         assert relationship.status == Status.DECLINED
         assert relationship.tier == Tier.KNOWN
         assert relationship.requested_by is None
         assert _event_types(relationship) == ["unblocked"]
+
+    def test_unblock_reblock_unblock_preserves_history(self, alice, bob):
+        first_block = block_user(alice, bob, reason="first")
+        first_unblocked = unblock_user(alice, bob)
+        second_block = block_user(alice, bob, reason="second")
+        assert second_block.pk != first_block.pk
+        first_block.refresh_from_db()
+        assert first_block.removed_at is not None
+        assert first_block.removed_by == alice
+        assert first_block.reason == "first"
+        assert second_block.removed_at is None
+        assert second_block.removed_by is None
+        assert second_block.reason == "second"
+        assert Block.objects.count() == 2
+        assert Block.objects.filter(removed_at__isnull=True).count() == 1
+        assert is_blocked(alice, bob) is True
+        assert get_relationship_tier(alice, bob) is None
+        relationship = get_relationship(alice, bob)
+        assert relationship.status == Status.BLOCKED
+        assert _event_types(relationship) == ["blocked", "unblocked", "blocked"]
+        second_unblocked = unblock_user(alice, bob)
+        second_block.refresh_from_db()
+        assert second_block.removed_at is not None
+        assert second_block.removed_by == alice
+        assert Block.objects.count() == 2
+        assert not Block.objects.filter(removed_at__isnull=True).exists()
+        assert second_unblocked.pk == first_unblocked.pk
+        assert second_unblocked.status == Status.DECLINED
+        assert second_unblocked.tier == Tier.KNOWN
+        assert is_blocked(alice, bob) is False
+        assert get_relationship_tier(alice, bob) is None
+        assert _event_types(second_unblocked) == [
+            "blocked",
+            "unblocked",
+            "blocked",
+            "unblocked",
+        ]
+        assert _latest_event(second_unblocked).metadata["still_blocked"] is False
 
 
 @pytest.mark.django_db
@@ -1308,6 +1434,19 @@ class TestOrphanDetection:
         assert relationship.status == Status.DECLINED
         assert find_orphaned_relationships() == []
 
+    def test_removed_block_row_does_not_orphan_active_relationship(self, alice, bob):
+        relationship = request_connection(alice, bob)
+        accept_connection(bob, alice)
+        relationship.refresh_from_db()
+        Block.objects.create(
+            blocker=alice,
+            blocked=bob,
+            removed_at=timezone.now(),
+            removed_by=alice,
+        )
+        assert relationship.status == Status.ACTIVE
+        assert find_orphaned_relationships() == []
+
     def test_detects_pending_missing_requested_by(self, alice, bob):
         relationship = request_connection(alice, bob)
         Relationship.objects.filter(pk=relationship.pk).update(requested_by=None)
@@ -1386,6 +1525,18 @@ class TestOrphanDetection:
         block_user(alice, bob)
         relationship = get_relationship(alice, bob)
         Block.objects.all().delete()
+        assert _orphan_reasons_by_pk() == {
+            relationship.pk: (REASON_BLOCKED_WITHOUT_BLOCK,)
+        }
+
+    def test_detects_blocked_without_active_block_when_only_removed_rows(
+        self, alice, bob
+    ):
+        block = block_user(alice, bob)
+        block.removed_at = timezone.now()
+        block.removed_by = alice
+        block.save(update_fields=["removed_at", "removed_by"])
+        relationship = get_relationship(alice, bob)
         assert _orphan_reasons_by_pk() == {
             relationship.pk: (REASON_BLOCKED_WITHOUT_BLOCK,)
         }
@@ -1540,3 +1691,74 @@ class TestOrphanManagementCommand:
         assert "bob@example.com" not in output
         assert "987654321" not in output
         assert "interaction_score" not in output
+
+
+@pytest.mark.django_db
+class TestBlockAdmin:
+    def test_staff_changelist_shows_active_and_removed_rows(self, alice, bob, carol):
+        dave = _make_user("dave", "dave@example.com")
+        active = Block.objects.create(
+            blocker=alice, blocked=bob, reason="active reason"
+        )
+        removed = Block.objects.create(
+            blocker=carol,
+            blocked=bob,
+            reason="removed reason",
+            removed_at=timezone.now(),
+            removed_by=dave,
+        )
+        client = _staff_client()
+        response = client.get(reverse("admin:graph_block_changelist"))
+        assert response.status_code == 200
+        change_list = response.context["cl"]
+        assert "removed_at" in change_list.list_display
+        assert "removed_by" in change_list.list_display
+        assert {block.pk for block in change_list.result_list} == {
+            active.pk,
+            removed.pk,
+        }
+        content = response.content.decode()
+        assert "active reason" in content
+        assert "removed reason" in content
+        assert dave.username in content
+
+    def test_non_staff_cannot_view_block_changelist(self, alice, bob):
+        Block.objects.create(blocker=alice, blocked=bob)
+        client = Client()
+        client.force_login(alice)
+        response = client.get(reverse("admin:graph_block_changelist"))
+        assert response.status_code in (302, 403)
+
+
+@pytest.mark.django_db
+class TestBlockMigration:
+    def test_fresh_database_has_migration_0002_and_active_unique_constraint(self):
+        loader = MigrationLoader(connection, ignore_no_migrations=True)
+        assert loader.graph.leaf_nodes("graph") == [
+            ("graph", "0002_block_removed_at_removed_by")
+        ]
+        assert (
+            "graph",
+            "0002_block_removed_at_removed_by",
+        ) in loader.applied_migrations
+        call_command(
+            "makemigrations",
+            "graph",
+            check=True,
+            dry_run=True,
+            verbosity=0,
+        )
+        with connection.cursor() as cursor:
+            constraints = connection.introspection.get_constraints(
+                cursor, Block._meta.db_table
+            )
+            columns = {
+                column.name
+                for column in connection.introspection.get_table_description(
+                    cursor, Block._meta.db_table
+                )
+            }
+        assert "graph_block_active_unique_pair" in constraints
+        assert constraints["graph_block_active_unique_pair"]["unique"] is True
+        assert "graph_block_unique_pair" not in constraints
+        assert {"removed_at", "removed_by_id"} <= columns

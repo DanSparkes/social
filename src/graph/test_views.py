@@ -695,14 +695,22 @@ class TestRelationshipStateFlow:
         response = bob_client.post(unblock_alice)
         assert response.status_code == 403
         assert not response.has_header("HX-Trigger")
-        assert Block.objects.filter(blocker=alice, blocked=bob).exists()
+        assert Block.objects.filter(
+            blocker=alice, blocked=bob, removed_at__isnull=True
+        ).exists()
 
         _assert_relationship_response(
             alice_client.post(unblock_bob),
             buttons=["Connect", "Block"],
             badges=[],
         )
-        assert not Block.objects.filter(blocker=alice, blocked=bob).exists()
+        block.refresh_from_db()
+        assert block.removed_at is not None
+        assert block.removed_by == alice
+        assert Block.objects.count() == 1
+        assert not Block.objects.filter(
+            blocker=alice, blocked=bob, removed_at__isnull=True
+        ).exists()
         relationship.refresh_from_db()
         assert relationship.status == Status.DECLINED
         assert relationship.tier == Tier.KNOWN
@@ -1188,6 +1196,33 @@ class TestRelationshipSettings:
         )
         assert _has_button(content, "Unblock")
         assert "private reason" not in content
+
+    def test_removed_block_is_hidden_and_reblock_shows_active_block(
+        self, alice_client, alice, bob
+    ):
+        services.block_user(alice, bob, reason="first")
+        services.unblock_user(alice, bob)
+
+        response = alice_client.get(self._url())
+        assert response.status_code == 200
+        assert list(response.context["blocks"]) == []
+        content = response.content.decode()
+        assert f"@{bob.username}" not in content
+        assert "No blocked accounts." in content
+        assert not _has_button(content, "Unblock")
+
+        services.block_user(alice, bob, reason="again")
+
+        response = alice_client.get(self._url())
+        assert response.status_code == 200
+        blocks = list(response.context["blocks"])
+        assert len(blocks) == 1
+        assert blocks[0].blocked_id == bob.pk
+        assert blocks[0].removed_at is None
+        content = response.content.decode()
+        assert f"@{bob.username}" in content
+        assert _has_button(content, "Unblock")
+        assert Block.objects.filter(blocker=alice, blocked=bob).count() == 2
 
     def test_empty_state(self, alice_client):
         response = alice_client.get(self._url())
