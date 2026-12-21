@@ -78,5 +78,14 @@ def reap_orphaned_likes(dry_run: bool = True) -> list[int]:
     ids = [orphan.like.pk for orphan in orphans]
     if not dry_run and ids:
         with transaction.atomic():
-            Like.objects.filter(pk__in=ids).delete()
+            # Re-check inside the transaction so a target recreated after the
+            # initial scan is not deleted from a stale snapshot.
+            still_orphaned = [
+                orphan.like.pk
+                for orphan in find_orphaned_likes()
+                if orphan.like.pk in set(ids)
+            ]
+            if still_orphaned:
+                Like.objects.filter(pk__in=still_orphaned).delete()
+        ids = still_orphaned
     return ids

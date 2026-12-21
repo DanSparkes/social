@@ -68,8 +68,10 @@ class Post(models.Model):
     class Meta:
         ordering = ["created_at"]
 
-    def __str__(self):
-        return f"Post by {self.author} on {self.thread}"
+    def __str__(self) -> str:
+        # Numeric ids only: rendering author/thread would embed the
+        # author's email (via User.__str__) in logs/debug output.
+        return f"Post {self.pk}: thread {self.thread_id}"
 
 
 class Like(models.Model):
@@ -112,5 +114,6 @@ class Like(models.Model):
                     {"object_id": "Like target object does not exist."}
                 )
 
-    def __str__(self):
-        return f"Like by {self.user} on {self.content_type}:{self.object_id}"
+    def __str__(self) -> str:
+        # Numeric ids only: rendering user would embed the user's email.
+        return f"Like {self.pk}: user {self.user_id} on {self.content_type}:{self.object_id}"

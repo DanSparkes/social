@@ -1,6 +1,7 @@
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
+from identity.models import Invitation
 
 User = get_user_model()
 
@@ -232,3 +233,20 @@ class TestProfileEditView:
         response = authenticated_client.get(url)
 
         assert response.status_code == 404
+
+
+@pytest.mark.django_db
+class TestModelStr:
+    """__str__ must not leak email or invite secrets into logs/debug output."""
+
+    def test_user_str_is_username_not_email(self, test_user):
+        assert str(test_user) == test_user.username
+        assert test_user.email not in str(test_user)
+
+    def test_invitation_str_excludes_code_and_recipient_email(self, db):
+        invitation = Invitation.objects.create(
+            code="secret-code", recipient_email="invitee@example.com"
+        )
+        assert str(invitation) == f"Invitation {invitation.pk}"
+        assert invitation.code not in str(invitation)
+        assert invitation.recipient_email not in str(invitation)

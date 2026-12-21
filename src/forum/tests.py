@@ -914,6 +914,45 @@ class TestSyncLikesToDb:
 
             sync_likes_to_db()  # should not raise
 
+    def test_malformed_member_does_not_abort_sync_or_strand_keys(
+        self, test_user, post_with_ct, fake_redis
+    ):
+        """A non-numeric user id is skipped and temp keys are still cleaned up."""
+        post, ct = post_with_ct
+        like_key = f"likes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(like_key, str(test_user.pk), "not-an-int")
+
+        with patch("forum.tasks._redis", fake_redis):
+            from forum.tasks import sync_likes_to_db
+
+            sync_likes_to_db()
+
+        assert Like.objects.filter(
+            user=test_user, content_type=ct, object_id=post.pk
+        ).exists()
+        assert like_key not in fake_redis._data
+        assert f"_sync:{like_key}" not in fake_redis._data
+
+    def test_temp_keys_cleaned_up_on_reconcile_error(
+        self, test_user, post_with_ct, fake_redis
+    ):
+        """Renamed _sync:* keys are deleted even if reconciliation fails."""
+        post, ct = post_with_ct
+        like_key = f"likes:{ct.pk}:{post.pk}"
+        fake_redis.sadd(like_key, str(test_user.pk))
+
+        with (
+            patch("forum.tasks._redis", fake_redis),
+            patch("forum.tasks.target_exists", side_effect=RuntimeError("boom")),
+        ):
+            from forum.tasks import sync_likes_to_db
+
+            with pytest.raises(RuntimeError, match="boom"):
+                sync_likes_to_db()
+
+        assert like_key not in fake_redis._data
+        assert f"_sync:{like_key}" not in fake_redis._data
+
 
 # ─── Template Tag Tests ───────────────────────────────────────────────
 
@@ -1056,6 +1095,21 @@ class TestOrphanedLikes:
         assert not Like.objects.filter(pk=orphan.pk).exists()
         assert Like.objects.filter(pk=valid.pk).exists()
 
+    def test_reap_skips_row_recreated_after_scan(self, test_user, post_with_ct):
+        from forum import integrity
+
+        post, ct = post_with_ct
+        orphan = Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+        post.delete()
+
+        stale = integrity.find_orphaned_likes()
+
+        with patch("forum.integrity.find_orphaned_likes", side_effect=[stale, []]):
+            ids = integrity.reap_orphaned_likes(dry_run=False)
+
+        assert ids == []
+        assert Like.objects.filter(pk=orphan.pk).exists()
+
     def test_target_exists_helper(self, test_user, post_with_ct):
         from forum.integrity import target_exists
 
@@ -1108,6 +1162,22 @@ class TestReapOrphanedLikesCommand:
         out = StringIO()
         call_command("reap_orphaned_likes", stdout=out)
         assert "No orphaned likes found." in out.getvalue()
+
+
+@pytest.mark.django_db
+class TestModelStr:
+    """__str__ must not leak email into logs/debug output."""
+
+    def test_post_str_uses_numeric_ids_not_email(self, test_user, post_with_ct):
+        post, _ct = post_with_ct
+        assert str(post) == f"Post {post.pk}: thread {post.thread_id}"
+        assert test_user.email not in str(post)
+
+    def test_like_str_uses_numeric_ids_not_email(self, test_user, post_with_ct):
+        post, ct = post_with_ct
+        like = Like.objects.create(user=test_user, content_type=ct, object_id=post.pk)
+        assert str(like) == f"Like {like.pk}: user {test_user.pk} on {ct}:{post.pk}"
+        assert test_user.email not in str(like)
 
 
 @pytest.mark.django_db

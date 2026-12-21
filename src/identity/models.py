@@ -25,8 +25,10 @@ class User(AbstractUser):
     USERNAME_FIELD = "username"
     REQUIRED_FIELDS = ["email"]
 
-    def __str__(self):
-        return self.email
+    def __str__(self) -> str:
+        # Username is the public identifier (used in URLs/admin search);
+        # email is PII and must not leak via __str__ into logs/debug output.
+        return self.username
 
 
 def generate_invite_code(email: str) -> str:
@@ -50,3 +52,7 @@ class Invitation(models.Model):
     )
 
     expires_at: models.DateTimeField = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        # PK only: code is a bearer secret and recipient_email is PII.
+        return f"Invitation {self.pk}"
