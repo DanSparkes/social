@@ -341,6 +341,7 @@ class TestRelationshipEventModel:
             event_type=RelationshipEvent.EventType.REQUESTED,
         )
         assert event.metadata == {}
+        assert event.actor is None
         assert event.created_at is not None
         assert str(event) == f"{relationship.pk}: requested"
 
@@ -533,6 +534,75 @@ class TestRelationshipEventMetadataContract:
             rendered = " ".join(str(value) for value in event.metadata.values())
             for token in forbidden_tokens:
                 assert token not in rendered
+
+
+@pytest.mark.django_db
+class TestRelationshipEventActorAttribution:
+    """Ticket 013: mutating services persist the acting user on each event."""
+
+    def test_request_connection_records_requester_as_actor(self, alice, bob):
+        relationship = request_connection(alice, bob)
+        event = _latest_event(relationship)
+        assert event.event_type == RelationshipEvent.EventType.REQUESTED
+        assert event.actor == alice
+
+    def test_accept_connection_records_recipient_as_actor(self, alice, bob):
+        request_connection(alice, bob)
+        relationship = accept_connection(bob, alice)
+        event = _latest_event(relationship)
+        assert event.event_type == RelationshipEvent.EventType.ACCEPTED
+        assert event.actor == bob
+
+    def test_decline_connection_records_recipient_as_actor(self, alice, bob):
+        request_connection(alice, bob)
+        relationship = decline_connection(bob, alice)
+        event = _latest_event(relationship)
+        assert event.event_type == RelationshipEvent.EventType.DECLINED
+        assert event.actor == bob
+
+    def test_set_tier_records_owner_as_actor(self, alice, bob):
+        request_connection(alice, bob)
+        accept_connection(bob, alice)
+        relationship = set_tier(bob, alice, Tier.TRUSTED)
+        event = _latest_event(relationship)
+        assert event.event_type == RelationshipEvent.EventType.UPGRADED
+        assert event.actor == bob
+
+    def test_remove_connection_records_acting_party_as_actor(self, alice, bob):
+        request_connection(alice, bob)
+        accept_connection(bob, alice)
+        relationship = remove_connection(bob, alice)
+        event = _latest_event(relationship)
+        assert event.event_type == RelationshipEvent.EventType.DOWNGRADED
+        assert event.actor == bob
+
+    def test_block_user_records_blocker_as_actor(self, alice, bob):
+        block_user(alice, bob)
+        relationship = get_relationship(alice, bob)
+        event = _latest_event(relationship)
+        assert event.event_type == RelationshipEvent.EventType.BLOCKED
+        assert event.actor == alice
+
+    def test_unblock_user_records_unblocker_as_actor(self, alice, bob):
+        block_user(alice, bob)
+        relationship = unblock_user(alice, bob)
+        event = _latest_event(relationship)
+        assert event.event_type == RelationshipEvent.EventType.UNBLOCKED
+        assert event.actor == alice
+
+    def test_actor_becomes_null_when_acting_user_deleted(self, alice, bob, carol):
+        relationship = Relationship.objects.create(from_user=bob, to_user=carol)
+        event = RelationshipEvent.objects.create(
+            relationship=relationship,
+            event_type=RelationshipEvent.EventType.INTERACTION,
+            actor=alice,
+        )
+        assert list(alice.graph_events.all()) == [event]
+        alice.delete()
+        event.refresh_from_db()
+        assert RelationshipEvent.objects.filter(pk=event.pk).exists()
+        assert event.actor_id is None
+        assert event.actor is None
 
 
 class TestServiceErrors:
@@ -1735,7 +1805,7 @@ class TestBlockMigration:
     def test_fresh_database_has_migration_0002_and_active_unique_constraint(self):
         loader = MigrationLoader(connection, ignore_no_migrations=True)
         assert loader.graph.leaf_nodes("graph") == [
-            ("graph", "0002_block_removed_at_removed_by")
+            ("graph", "0003_relationshipevent_actor")
         ]
         assert (
             "graph",

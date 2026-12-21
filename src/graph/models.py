@@ -154,7 +154,12 @@ class Block(models.Model):
 
 
 class RelationshipEvent(models.Model):
-    """Audit trail entry for a relationship state transition or interaction."""
+    """Audit trail entry for a relationship state transition or interaction.
+
+    ``actor`` records the user who performed the transition and survives user
+    deletion via ``SET_NULL``. It is NULL for historical rows created before
+    attribution existed, and for any event emitted without an acting user.
+    """
 
     class EventType(models.TextChoices):
         REQUESTED = "requested", "Requested"
@@ -176,6 +181,13 @@ class RelationshipEvent(models.Model):
         choices=EventType.choices,
     )
     metadata = models.JSONField(default=dict, blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="graph_events",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:
