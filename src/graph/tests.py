@@ -77,6 +77,54 @@ def _latest_event(relationship):
     )
 
 
+_METADATA_KEY_TYPES: dict[str, type] = {
+    "status": str,
+    "tier": str,
+    "previous_status": str,
+    "previous_tier": str,
+    "action": str,
+    "still_blocked": bool,
+}
+
+_FORBIDDEN_METADATA_KEYS = ("username", "email", "interaction_score")
+
+
+def _assert_payload_conforms(payload: dict[str, object]) -> None:
+    assert isinstance(payload, dict)
+    for key, value in payload.items():
+        assert isinstance(key, str)
+        assert key in _METADATA_KEY_TYPES, f"unexpected metadata key {key!r}"
+        expected_type = _METADATA_KEY_TYPES[key]
+        if expected_type is bool:
+            assert isinstance(value, bool)
+        else:
+            assert isinstance(value, str)
+    if "status" in payload:
+        assert payload["status"] in Status.values
+    if "tier" in payload:
+        assert payload["tier"] in Tier.values
+    if "previous_status" in payload:
+        assert payload["previous_status"] in Status.values
+    if "previous_tier" in payload:
+        assert payload["previous_tier"] in Tier.values
+    if "action" in payload:
+        assert payload["action"] in {"withdrawn", "removed"}
+    for forbidden_key in _FORBIDDEN_METADATA_KEYS:
+        assert forbidden_key not in payload
+
+
+def _assert_metadata_matches_contract(
+    event: RelationshipEvent | None,
+    expected_event_type: str,
+    expected_payload: dict[str, object],
+) -> None:
+    assert event is not None
+    assert event.event_type == expected_event_type
+    assert event.metadata == expected_payload
+    assert set(event.metadata) == set(expected_payload)
+    _assert_payload_conforms(event.metadata)
+
+
 def _orphan_reasons_by_pk():
     return {
         item.relationship.pk: item.reasons for item in find_orphaned_relationships()
@@ -238,6 +286,196 @@ class TestRelationshipEventModel:
         assert event.metadata == {}
         assert event.created_at is not None
         assert str(event) == f"{relationship.pk}: requested"
+
+
+@pytest.mark.django_db
+class TestRelationshipEventMetadataContract:
+    """Characterization tests for docs/relationship-event-metadata-contract.md."""
+
+    def test_requested_new_request_payload(self, alice, bob):
+        relationship = request_connection(alice, bob)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.REQUESTED,
+            {"status": "pending", "tier": "KNOWN"},
+        )
+
+    def test_requested_re_request_after_decline_payload(self, alice, bob):
+        request_connection(alice, bob)
+        decline_connection(bob, alice)
+        relationship = request_connection(bob, alice)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.REQUESTED,
+            {"previous_status": "declined", "status": "pending", "tier": "KNOWN"},
+        )
+
+    def test_accepted_payload(self, alice, bob):
+        request_connection(alice, bob)
+        relationship = accept_connection(bob, alice)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.ACCEPTED,
+            {"status": "active", "tier": "MUTUAL"},
+        )
+
+    def test_declined_payload(self, alice, bob):
+        request_connection(alice, bob)
+        relationship = decline_connection(bob, alice)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.DECLINED,
+            {"status": "declined", "tier": "KNOWN"},
+        )
+
+    def test_declined_withdrawal_payload(self, alice, bob):
+        request_connection(alice, bob)
+        relationship = remove_connection(alice, bob)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.DECLINED,
+            {
+                "action": "withdrawn",
+                "previous_status": "pending",
+                "status": "declined",
+                "tier": "KNOWN",
+            },
+        )
+
+    def test_upgraded_payload(self, alice, bob):
+        request_connection(alice, bob)
+        accept_connection(bob, alice)
+        relationship = set_tier(alice, bob, Tier.TRUSTED)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.UPGRADED,
+            {"previous_tier": "MUTUAL", "tier": "TRUSTED", "status": "active"},
+        )
+
+    def test_downgraded_via_set_tier_payload(self, alice, bob):
+        request_connection(alice, bob)
+        accept_connection(bob, alice)
+        set_tier(alice, bob, Tier.TRUSTED)
+        relationship = set_tier(alice, bob, Tier.MUTUAL)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.DOWNGRADED,
+            {"previous_tier": "TRUSTED", "tier": "MUTUAL", "status": "active"},
+        )
+
+    def test_downgraded_via_active_removal_payload(self, alice, bob):
+        request_connection(alice, bob)
+        accept_connection(bob, alice)
+        set_tier(alice, bob, Tier.TRUSTED)
+        relationship = remove_connection(alice, bob)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.DOWNGRADED,
+            {
+                "action": "removed",
+                "previous_status": "active",
+                "previous_tier": "TRUSTED",
+                "status": "declined",
+                "tier": "KNOWN",
+            },
+        )
+
+    def test_blocked_without_existing_relationship_payload(self, alice, bob):
+        block_user(alice, bob)
+        relationship = get_relationship(alice, bob)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.BLOCKED,
+            {"status": "blocked"},
+        )
+
+    def test_blocked_with_existing_relationship_payload(self, alice, bob):
+        request_connection(alice, bob)
+        accept_connection(bob, alice)
+        set_tier(alice, bob, Tier.TRUSTED)
+        block_user(alice, bob)
+        relationship = get_relationship(alice, bob)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.BLOCKED,
+            {
+                "status": "blocked",
+                "previous_status": "active",
+                "previous_tier": "TRUSTED",
+            },
+        )
+
+    def test_unblocked_still_blocked_true_payload(self, alice, bob):
+        block_user(alice, bob)
+        block_user(bob, alice)
+        relationship = unblock_user(alice, bob)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.UNBLOCKED,
+            {"status": "blocked", "still_blocked": True},
+        )
+
+    def test_unblocked_still_blocked_false_payload(self, alice, bob):
+        block_user(alice, bob)
+        relationship = unblock_user(alice, bob)
+        _assert_metadata_matches_contract(
+            _latest_event(relationship),
+            RelationshipEvent.EventType.UNBLOCKED,
+            {"status": "declined", "still_blocked": False},
+        )
+
+    def test_interaction_has_no_service_producer_and_allows_empty_payload(
+        self, alice, bob
+    ):
+        relationship = request_connection(alice, bob)
+        accept_connection(bob, alice)
+        set_tier(alice, bob, Tier.TRUSTED)
+        set_tier(alice, bob, Tier.MUTUAL)
+        remove_connection(alice, bob)
+        request_connection(alice, bob)
+        decline_connection(bob, alice)
+        request_connection(alice, bob)
+        block_user(alice, bob)
+        unblock_user(alice, bob)
+
+        emitted_types = set(
+            RelationshipEvent.objects.values_list("event_type", flat=True)
+        )
+        assert emitted_types == set(RelationshipEvent.EventType.values) - {
+            "interaction"
+        }
+
+        direct = RelationshipEvent.objects.create(
+            relationship=relationship,
+            event_type=RelationshipEvent.EventType.INTERACTION,
+        )
+        assert direct.metadata == {}
+        _assert_payload_conforms(direct.metadata)
+
+    def test_no_emitted_payload_contains_pii_or_interaction_score(self, alice, bob):
+        request_connection(alice, bob)
+        accept_connection(bob, alice)
+        set_tier(alice, bob, Tier.TRUSTED)
+        set_tier(alice, bob, Tier.MUTUAL)
+        remove_connection(alice, bob)
+        request_connection(alice, bob)
+        decline_connection(bob, alice)
+        request_connection(alice, bob)
+        block_user(alice, bob)
+        unblock_user(alice, bob)
+        block_user(bob, alice)
+        block_user(alice, bob)
+        unblock_user(alice, bob)
+        unblock_user(bob, alice)
+
+        events = list(RelationshipEvent.objects.all())
+        assert events
+        forbidden_tokens = {alice.username, bob.username, alice.email, bob.email}
+        for event in events:
+            _assert_payload_conforms(event.metadata)
+            rendered = " ".join(str(value) for value in event.metadata.values())
+            for token in forbidden_tokens:
+                assert token not in rendered
 
 
 class TestServiceErrors:
