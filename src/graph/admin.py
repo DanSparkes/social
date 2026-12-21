@@ -138,13 +138,33 @@ class RelationshipAdmin(ReadOnlyStaffAdmin):
 
 @admin.register(Block)
 class BlockAdmin(ReadOnlyStaffAdmin):
-    list_display = ("id", "blocker", "blocked", "reason", "created_at")
-    list_filter = ("created_at",)
-    search_fields = ("blocker__username", "blocked__username", "reason")
-    readonly_fields = ("blocker", "blocked", "reason", "created_at")
+    list_display = (
+        "id",
+        "blocker",
+        "blocked",
+        "reason",
+        "created_at",
+        "removed_at",
+        "removed_by",
+    )
+    list_filter = ("created_at", "removed_at")
+    search_fields = (
+        "blocker__username",
+        "blocked__username",
+        "removed_by__username",
+        "reason",
+    )
+    readonly_fields = (
+        "blocker",
+        "blocked",
+        "reason",
+        "created_at",
+        "removed_at",
+        "removed_by",
+    )
     date_hierarchy = "created_at"
     ordering = ("-created_at", "-id")
-    list_select_related = ("blocker", "blocked")
+    list_select_related = ("blocker", "blocked", "removed_by")
 
 
 @admin.register(RelationshipEvent)

@@ -49,19 +49,19 @@ from graph.models import (
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "SelfRelationshipError",
     "InvalidTierError",
+    "SelfRelationshipError",
+    "accept_connection",
+    "block_user",
+    "can_interact",
+    "decline_connection",
     "get_relationship",
     "get_relationship_tier",
-    "request_connection",
-    "accept_connection",
-    "decline_connection",
-    "set_tier",
-    "remove_connection",
-    "block_user",
-    "unblock_user",
     "is_blocked",
-    "can_interact",
+    "remove_connection",
+    "request_connection",
+    "set_tier",
+    "unblock_user",
 ]
 
 _TIER_RANK = {
@@ -113,10 +113,11 @@ def _get_pair(
 
 
 def _party_has_block(user_a_pk: Any, user_b_pk: Any) -> bool:
-    """Return True if either user has blocked the other."""
+    """Return True if either user has an active block against the other."""
     return Block.objects.filter(
         Q(blocker_id=user_a_pk, blocked_id=user_b_pk)
-        | Q(blocker_id=user_b_pk, blocked_id=user_a_pk)
+        | Q(blocker_id=user_b_pk, blocked_id=user_a_pk),
+        removed_at__isnull=True,
     ).exists()
 
 
@@ -452,9 +453,15 @@ def block_user(actor: Any, target: Any, reason: str = "") -> Block:
     """Block ``target`` for ``actor`` and clear active relationship state."""
     actor_pk, target_pk = _ensure_pair(actor, target)
 
+    # Only an active row is idempotent; removed rows remain as history and
+    # must not prevent re-blocking.
     existing = (
         Block.objects.select_for_update()
-        .filter(blocker_id=actor_pk, blocked_id=target_pk)
+        .filter(
+            blocker_id=actor_pk,
+            blocked_id=target_pk,
+            removed_at__isnull=True,
+        )
         .first()
     )
     if existing is not None:
@@ -500,18 +507,24 @@ def block_user(actor: Any, target: Any, reason: str = "") -> Block:
 
 @transaction.atomic
 def unblock_user(actor: Any, target: Any) -> Relationship:
-    """Remove ``actor``'s own block on ``target`` and clear blocked state."""
+    """Soft-remove ``actor``'s own block on ``target`` and clear blocked state."""
     actor_pk, target_pk = _ensure_pair(actor, target)
 
     block = (
         Block.objects.select_for_update()
-        .filter(blocker_id=actor_pk, blocked_id=target_pk)
+        .filter(
+            blocker_id=actor_pk,
+            blocked_id=target_pk,
+            removed_at__isnull=True,
+        )
         .first()
     )
     if block is None:
         raise PermissionDenied("Only the blocker can remove their own block.")
 
-    block.delete()
+    block.removed_at = timezone.now()
+    block.removed_by = actor
+    block.save(update_fields=["removed_at", "removed_by"])
     still_blocked = _party_has_block(actor_pk, target_pk)
 
     relationship = _get_pair(actor_pk, target_pk, for_update=True)

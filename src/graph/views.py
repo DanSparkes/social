@@ -34,12 +34,16 @@ RELATIONSHIP_CHANGED_EVENT = "relationshipChanged"
 
 
 def _viewer_has_block(viewer: Any, target: Any) -> bool:
-    """Return True only when ``viewer`` has an outgoing Block row for ``target``."""
+    """Return True only when ``viewer`` has an active Block row for ``target``."""
     viewer_pk = getattr(viewer, "pk", None)
     target_pk = getattr(target, "pk", None)
     if viewer_pk is None or target_pk is None or viewer_pk == target_pk:
         return False
-    return Block.objects.filter(blocker_id=viewer_pk, blocked_id=target_pk).exists()
+    return Block.objects.filter(
+        blocker_id=viewer_pk,
+        blocked_id=target_pk,
+        removed_at__isnull=True,
+    ).exists()
 
 
 def build_relationship_context(viewer: Any, target: Any) -> dict[str, Any]:
@@ -272,7 +276,7 @@ def relationship_settings(request: HttpRequest) -> HttpResponse:
         )
 
     blocks = list(
-        Block.objects.filter(blocker=viewer)
+        Block.objects.filter(blocker=viewer, removed_at__isnull=True)
         .select_related("blocked")
         .order_by("-created_at", "-pk")
     )

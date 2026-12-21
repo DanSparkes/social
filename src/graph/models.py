@@ -110,7 +110,9 @@ class Relationship(models.Model):
 class Block(models.Model):
     """A private, directional block from ``blocker`` to ``blocked``.
 
-    ``reason`` is optional, short, and private to the blocker.
+    ``reason`` is optional, short, and private to the blocker. ``removed_at``
+    is NULL while the block is active; unblocking sets it (along with
+    ``removed_by``) so the row is retained for audit.
     """
 
     blocker = models.ForeignKey(
@@ -125,12 +127,21 @@ class Block(models.Model):
     )
     reason = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    removed_at = models.DateTimeField(null=True, blank=True)
+    removed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="blocks_removed",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+    )
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
                 fields=["blocker", "blocked"],
-                name="graph_block_unique_pair",
+                condition=models.Q(removed_at__isnull=True),
+                name="graph_block_active_unique_pair",
             ),
             models.CheckConstraint(
                 condition=~models.Q(blocker=models.F("blocked")),

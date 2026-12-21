@@ -25,8 +25,8 @@ REASON_ACTIVE_MISSING_ACCEPTED_AT = "active relationship missing accepted_at"
 REASON_PENDING_HAS_ACCEPTED_AT = "pending relationship has accepted_at"
 REASON_INACTIVE_HAS_ACCEPTED_AT = "declined or blocked relationship has accepted_at"
 REASON_NON_ACTIVE_HIGH_TIER = "non-active relationship has MUTUAL or TRUSTED tier"
-REASON_BLOCKED_WITHOUT_BLOCK = "blocked relationship has no Block row"
-REASON_NON_BLOCKED_WITH_BLOCK = "non-blocked relationship has a Block row"
+REASON_BLOCKED_WITHOUT_BLOCK = "blocked relationship has no active Block row"
+REASON_NON_BLOCKED_WITH_BLOCK = "non-blocked relationship has an active Block row"
 REASON_INVALID_STATUS = "invalid status"
 REASON_INVALID_TIER = "invalid tier"
 
@@ -153,7 +153,8 @@ def find_orphaned_relationships() -> list[OrphanedRelationship]:
 
     pair_block_exists = Block.objects.filter(
         Q(blocker_id=OuterRef("from_user_id"), blocked_id=OuterRef("to_user_id"))
-        | Q(blocker_id=OuterRef("to_user_id"), blocked_id=OuterRef("from_user_id"))
+        | Q(blocker_id=OuterRef("to_user_id"), blocked_id=OuterRef("from_user_id")),
+        removed_at__isnull=True,
     )
     record(
         Relationship.objects.filter(status=Status.BLOCKED)
