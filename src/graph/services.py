@@ -125,11 +125,14 @@ def _emit_event(
     relationship: Relationship,
     event_type: str,
     metadata: dict[str, Any] | None = None,
+    *,
+    actor: Any = None,
 ) -> RelationshipEvent:
     return RelationshipEvent.objects.create(
         relationship=relationship,
         event_type=event_type,
         metadata=metadata or {},
+        actor=actor,
     )
 
 
@@ -249,7 +252,7 @@ def request_connection(actor: Any, target: Any) -> Relationship:
     metadata.update(
         {"status": str(relationship.status), "tier": str(relationship.tier)}
     )
-    _emit_event(relationship, event_type, metadata)
+    _emit_event(relationship, event_type, metadata, actor=actor)
     _log_transition(event_type, relationship)
     _log_counter("request_sent")
     _notify(actor, target, event_type, relationship, metadata, quiet=False)
@@ -278,7 +281,7 @@ def accept_connection(actor: Any, target: Any) -> Relationship:
 
     event_type = RelationshipEvent.EventType.ACCEPTED
     metadata = {"status": str(relationship.status), "tier": str(relationship.tier)}
-    _emit_event(relationship, event_type, metadata)
+    _emit_event(relationship, event_type, metadata, actor=actor)
     _log_transition(event_type, relationship)
     _log_counter("request_accepted")
     _notify(actor, target, event_type, relationship, metadata, quiet=False)
@@ -307,7 +310,7 @@ def decline_connection(actor: Any, target: Any) -> Relationship:
 
     event_type = RelationshipEvent.EventType.DECLINED
     metadata = {"status": str(relationship.status), "tier": str(relationship.tier)}
-    _emit_event(relationship, event_type, metadata)
+    _emit_event(relationship, event_type, metadata, actor=actor)
     _log_transition(event_type, relationship)
     _log_counter("request_declined")
     _notify(actor, target, event_type, relationship, metadata, quiet=False)
@@ -365,7 +368,7 @@ def set_tier(owner: Any, target: Any, tier: Any) -> Relationship:
         "tier": str(new_tier),
         "status": str(relationship.status),
     }
-    _emit_event(relationship, event_type, metadata)
+    _emit_event(relationship, event_type, metadata, actor=owner)
     _log_transition(event_type, relationship)
     _notify(
         owner,
@@ -442,7 +445,7 @@ def remove_connection(actor: Any, target: Any) -> Relationship:
     else:
         raise PermissionDenied("Relationship cannot be removed in its current state.")
 
-    _emit_event(relationship, event_type, metadata)
+    _emit_event(relationship, event_type, metadata, actor=actor)
     _log_transition(event_type, relationship)
     _notify(actor, target, event_type, relationship, metadata, quiet=quiet)
     return relationship
@@ -498,7 +501,7 @@ def block_user(actor: Any, target: Any, reason: str = "") -> Block:
     if previous_status is not None:
         metadata["previous_status"] = str(previous_status)
         metadata["previous_tier"] = str(previous_tier)
-    _emit_event(relationship, event_type, metadata)
+    _emit_event(relationship, event_type, metadata, actor=actor)
     _log_transition(event_type, relationship)
     _log_counter("blocked")
     _notify(actor, target, event_type, relationship, metadata, quiet=False)
@@ -555,7 +558,7 @@ def unblock_user(actor: Any, target: Any) -> Relationship:
         "status": str(relationship.status),
         "still_blocked": still_blocked,
     }
-    _emit_event(relationship, event_type, metadata)
+    _emit_event(relationship, event_type, metadata, actor=actor)
     _log_transition(event_type, relationship)
     _notify(actor, target, event_type, relationship, metadata, quiet=False)
     return relationship

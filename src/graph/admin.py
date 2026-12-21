@@ -28,8 +28,8 @@ class RelationshipEventInline(admin.TabularInline):
     model = RelationshipEvent
     extra = 0
     can_delete = False
-    fields = ("event_type", "metadata", "created_at")
-    readonly_fields = ("event_type", "metadata", "created_at")
+    fields = ("event_type", "actor", "metadata", "created_at")
+    readonly_fields = ("event_type", "actor", "metadata", "created_at")
     ordering = ("-created_at",)
 
     def has_add_permission(self, request, obj=None):
@@ -169,18 +169,19 @@ class BlockAdmin(ReadOnlyStaffAdmin):
 
 @admin.register(RelationshipEvent)
 class RelationshipEventAdmin(ReadOnlyStaffAdmin):
-    list_display = ("id", "relationship", "event_type", "created_at")
+    list_display = ("id", "relationship", "event_type", "actor", "created_at")
     list_filter = ("event_type", "created_at")
     search_fields = (
         "relationship__from_user__username",
         "relationship__to_user__username",
         "event_type",
     )
-    readonly_fields = ("relationship", "event_type", "metadata", "created_at")
+    readonly_fields = ("relationship", "event_type", "actor", "metadata", "created_at")
     date_hierarchy = "created_at"
     ordering = ("-created_at", "-id")
     list_select_related = (
         "relationship",
+        "actor",
         "relationship__from_user",
         "relationship__to_user",
     )
