@@ -17,7 +17,13 @@
   </nav>
 
   {# ── Thread title ── #}
-  <h1 class="text-2xl font-bold mb-6">{{ thread.title }}</h1>
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl font-bold">{{ thread.title }}</h1>
+    <div class="flex items-center gap-2">
+      {% include "dashboard/partials/toggle_button.html" with action="subscription" is_active=is_subscribed content_type_id=content_type_id object_id=thread.pk %}
+      {% include "dashboard/partials/mute_menu.html" with content_type_id=content_type_id object_id=thread.pk is_muted=is_muted %}
+    </div>
+  </div>
 
   {# ── Original Post ── #}
   {% if op %}
