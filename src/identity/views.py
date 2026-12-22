@@ -1,13 +1,17 @@
 import json
 import logging
 from types import SimpleNamespace
+from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.contrib.contenttypes.models import ContentType
+from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.http import HttpResponseForbidden
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from forum.utils import (
@@ -16,11 +20,34 @@ from forum.utils import (
     get_threads_for_parent,
     prefetch_thread_posts,
 )
-from identity.forms import ProfileEditForm, ProfileSetupForm, SignUpForm
-from identity.models import Invitation, User, generate_invite_code
+from graph.permissions import (
+    action_flags,
+    can_post_on_profile,
+    can_view_activity,
+    can_view_profile,
+    can_view_profile_posts,
+)
+from identity.forms import (
+    PrivacySettingsForm,
+    ProfileEditForm,
+    ProfileSetupForm,
+    SignUpForm,
+)
+from identity.models import (
+    Invitation,
+    User,
+    UserPrivacySettings,
+    generate_invite_code,
+)
 from identity.tasks import track_signup
 
 logger = logging.getLogger(__name__)
+
+PRIVACY_SETTINGS_TEMPLATE = "identity/privacy_settings.html"
+PRIVACY_SETTINGS_PARTIAL_TEMPLATE = "identity/partials/privacy_settings_form.html"
+PRIVACY_SETTINGS_UPDATED_EVENT = "identity.privacy_settings.updated"
+PRIVACY_SETTINGS_UPDATED_COUNTER = "identity.privacy_settings.updated"
+PRIVACY_SETTINGS_SAVED_MESSAGE = "Your privacy settings have been saved."
 
 
 def register(request, invite_code):
@@ -160,17 +187,92 @@ def request_access_view(request):
     return render(request, "identity/request_access.html", {"form": form})
 
 
+def _is_htmx_request(request: HttpRequest) -> bool:
+    return request.headers.get("HX-Request") == "true"
+
+
+def _increment_privacy_settings_counter() -> None:
+    key = PRIVACY_SETTINGS_UPDATED_COUNTER
+    try:
+        if not cache.add(key, 1, timeout=None):
+            cache.incr(key)
+    except Exception:
+        logger.debug(
+            "identity.privacy_settings.counter_unavailable",
+            extra={"counter_key": key},
+        )
+
+
 @login_required
-def profile_view(request, username):
-    """
-    Public user profile page.
-    """
-    profile_user = get_object_or_404(User, username=username)
-    content_type = ContentType.objects.get_for_model(User)
-    threads = prefetch_thread_posts(
-        get_threads_for_parent(content_type, profile_user.pk)
+def privacy_settings(request: HttpRequest) -> HttpResponse:
+    """Let a signed-in user edit their own privacy controls."""
+    privacy, _ = UserPrivacySettings.objects.get_or_create(user=request.user)
+
+    if request.method == "POST":
+        form = PrivacySettingsForm(request.POST, instance=privacy)
+        if form.is_valid():
+            with transaction.atomic():
+                form.save()
+            logger.info(
+                PRIVACY_SETTINGS_UPDATED_EVENT,
+                extra={"user_id": request.user.pk},
+            )
+            _increment_privacy_settings_counter()
+            if _is_htmx_request(request):
+                response = render(
+                    request,
+                    PRIVACY_SETTINGS_PARTIAL_TEMPLATE,
+                    {"form": form, "saved": True},
+                )
+                response["HX-Trigger"] = "privacySettingsSaved"
+                return response
+            messages.success(request, PRIVACY_SETTINGS_SAVED_MESSAGE)
+            return redirect("privacy_settings")
+    else:
+        form = PrivacySettingsForm(instance=privacy)
+
+    if _is_htmx_request(request):
+        return render(
+            request,
+            PRIVACY_SETTINGS_PARTIAL_TEMPLATE,
+            {"form": form, "saved": False},
+        )
+
+    return render(
+        request,
+        PRIVACY_SETTINGS_TEMPLATE,
+        {"form": form, "saved": False},
     )
-    active_forums = get_recent_forums_for_user(profile_user)
+
+
+def profile_view(request, username):
+    """User profile page, gated by the owner's privacy settings."""
+    profile_user = get_object_or_404(User, username=username)
+    can_view = can_view_profile(request.user, profile_user)
+    if not can_view:
+        if request.user.is_authenticated:
+            raise Http404
+        return redirect_to_login(request.get_full_path())
+
+    can_view_posts = can_view_profile_posts(request.user, profile_user, audit=False)
+    action_cache: dict[Any, tuple[bool, bool]] = {}
+    if can_view_posts:
+        content_type = ContentType.objects.get_for_model(User)
+        threads = list(
+            prefetch_thread_posts(get_threads_for_parent(content_type, profile_user.pk))
+        )
+        for thread in threads:
+            for post in thread.forum_posts.all():
+                post.can_like, post.can_report = action_flags(
+                    request.user, post, action_cache
+                )
+    else:
+        threads = []
+
+    can_view_activity_flag = can_view_activity(request.user, profile_user, audit=False)
+    active_forums = (
+        get_recent_forums_for_user(profile_user) if can_view_activity_flag else []
+    )
     return render(
         request,
         "identity/profile.html",
@@ -178,6 +280,15 @@ def profile_view(request, username):
             "profile_user": profile_user,
             "threads": threads,
             "active_forums": active_forums,
+            "can_view_profile": can_view,
+            "can_view_profile_posts": can_view_posts,
+            "can_post_on_profile": can_post_on_profile(
+                request.user, profile_user, audit=False
+            ),
+            "can_view_activity": can_view_activity_flag,
+            "is_own_profile": (
+                request.user.is_authenticated and request.user == profile_user
+            ),
         },
     )
 
@@ -191,6 +302,8 @@ def create_profile_thread(request, user_id: int):
     """Give profiles their own forum thread creation flow."""
 
     profile_user = get_object_or_404(User, pk=user_id)
+    if not can_post_on_profile(request.user, profile_user):
+        raise PermissionDenied("You cannot post in this profile space.")
     content_type = ContentType.objects.get_for_model(User)
     category_proxy = _profile_thread_parent(profile_user)
 
@@ -229,6 +342,8 @@ def create_profile_thread(request, user_id: int):
                 title,
                 content,
             )
+
+        post.can_like, post.can_report = action_flags(request.user, post)
 
         response = render(
             request,

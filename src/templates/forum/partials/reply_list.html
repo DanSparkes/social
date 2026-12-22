@@ -35,7 +35,7 @@
     {% include "forum/partials/post_card.html" with post=post is_op=False %}
   {% empty %}
     <div class="glass rounded-2xl p-8 text-center text-slate-400">
-      <p>No replies yet. Be the first to reply!</p>
+      <p>{% if can_reply %}No replies yet. Be the first to reply!{% else %}No replies yet.{% endif %}</p>
     </div>
   {% endfor %}
 </div>

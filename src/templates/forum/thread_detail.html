@@ -25,6 +25,7 @@
   {% endif %}
 
   {# ── Reply form ── #}
+  {% if can_reply %}
   <div
     class="glass rounded-2xl p-6 my-6 border border-slate-700/50"
     x-data="{ replyErrorMessage: '{{ errors.content|default:''|escapejs }}' }"
@@ -62,6 +63,7 @@
       </div>
     </form>
   </div>
+  {% endif %}
 
   {# ── Replies section (replaced by HTMX on sort toggle) ── #}
   <div id="replies-section" hx-on:afterSwap="document.getElementById('reply-form')?.reset();">

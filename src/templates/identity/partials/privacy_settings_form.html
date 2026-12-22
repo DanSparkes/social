@@ -1,0 +1,65 @@
+{% if saved %}
+<div
+  role="status"
+  data-privacy-settings-saved
+  class="mb-6 bg-green-500/10 border border-green-500/30 text-green-400 px-4 py-3 rounded-lg text-sm"
+>
+  Your privacy settings have been saved.
+</div>
+{% endif %}
+
+<form
+  id="privacy-settings-form"
+  method="post"
+  action="{% url 'privacy_settings' %}"
+  hx-post="{% url 'privacy_settings' %}"
+  hx-target="#privacy-settings-panel"
+  hx-swap="innerHTML"
+  class="space-y-6"
+>
+  {% csrf_token %}
+
+  {% if form.non_field_errors %}
+  <div class="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm" role="alert">
+    {{ form.non_field_errors }}
+  </div>
+  {% endif %}
+
+  {% for field in form %}
+  <div>
+    {% if field.field.widget.input_type == "checkbox" %}
+    <div class="flex items-start gap-3">
+      {{ field }}
+      <div>
+        <label for="{{ field.id_for_label }}" class="block text-sm font-medium text-slate-200">
+          {{ field.label }}
+        </label>
+        {% if field.help_text %}
+        <p class="mt-1 text-xs text-slate-400">{{ field.help_text }}</p>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <label for="{{ field.id_for_label }}" class="block text-sm font-medium text-slate-200 mb-2">
+      {{ field.label }}
+    </label>
+    {{ field }}
+    {% if field.help_text %}
+    <p class="mt-1 text-xs text-slate-400">{{ field.help_text }}</p>
+    {% endif %}
+    {% endif %}
+    {% for error in field.errors %}
+    <p class="mt-1 text-sm text-red-400" role="alert">{{ error }}</p>
+    {% endfor %}
+  </div>
+  {% endfor %}
+
+  <div class="flex justify-end">
+    <button
+      type="submit"
+      class="px-5 py-2.5 btn-primary text-white rounded-full font-semibold hover:shadow-lg transition"
+    >
+      Save privacy settings
+    </button>
+  </div>
+</form>

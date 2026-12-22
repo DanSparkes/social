@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Privacy settings — Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-slate-100{% endblock body_class %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto p-6 space-y-8">
+  <div>
+    <h1 class="text-3xl font-bold mb-2">Privacy settings</h1>
+    <p class="text-slate-400 text-sm">
+      Choose who can see your space and how people can interact with you. These
+      choices are always applied by the site, and you can change them at any
+      time.
+    </p>
+  </div>
+
+  {% if messages %}
+  <div class="space-y-2" role="status">
+    {% for message in messages %}
+    <div class="{% if 'success' in message.tags %}bg-green-500/10 border-green-500/30 text-green-400{% else %}bg-red-500/10 border-red-500/30 text-red-400{% endif %} border px-4 py-3 rounded-lg text-sm">
+      {{ message }}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <section class="glass rounded-2xl p-6" aria-labelledby="privacy-settings-heading">
+    <h2 id="privacy-settings-heading" class="font-bold text-lg mb-2">
+      Who can see and interact with you
+    </h2>
+    <p class="text-slate-400 text-sm mb-6">
+      Pick the option that feels right for you. Nothing is public unless you
+      choose it.
+    </p>
+    <div id="privacy-settings-panel">
+      {% include "identity/partials/privacy_settings_form.html" %}
+    </div>
+  </section>
+</div>
+{% endblock content %}

@@ -1,8 +1,18 @@
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
+from identity.models import UserPrivacySettings
 
 User = get_user_model()
+
+_PRIVACY_SELECT_CLASS = (
+    "w-full bg-slate-800/50 rounded-lg px-4 py-3 text-slate-200 "
+    "border border-slate-700 focus:border-nex-primary focus:outline-none transition"
+)
+_PRIVACY_CHECKBOX_CLASS = (
+    "h-4 w-4 rounded border-slate-600 bg-slate-800 text-nex-primary "
+    "focus:ring-nex-primary"
+)
 
 
 class SignUpForm(forms.Form):
@@ -97,3 +107,63 @@ class ProfileEditForm(forms.ModelForm):
         if commit:
             user.save()
         return user
+
+
+class PrivacySettingsForm(forms.ModelForm):
+    """Plain-language controls for who can see and interact with a user."""
+
+    class Meta:
+        model = UserPrivacySettings
+        fields = [
+            "profile_visibility",
+            "profile_posts_visibility",
+            "who_can_post_on_profile",
+            "who_can_reply_to_my_threads",
+            "who_can_mention_me",
+            "show_activity",
+        ]
+        labels = {
+            "profile_visibility": "Who can see your profile?",
+            "profile_posts_visibility": "Who can see posts in your space?",
+            "who_can_post_on_profile": "Who can post in your space?",
+            "who_can_reply_to_my_threads": "Who can reply to your threads?",
+            "who_can_mention_me": "Who can mention you?",
+            "show_activity": "Show your activity",
+        }
+        help_texts = {
+            "profile_visibility": (
+                "Choose who can open your profile page. You can change this at "
+                "any time."
+            ),
+            "profile_posts_visibility": (
+                "Choose who can see posts in your profile space. This only "
+                "affects your space, not public forums."
+            ),
+            "who_can_post_on_profile": (
+                "Choose who can start a conversation in your profile space."
+            ),
+            "who_can_reply_to_my_threads": (
+                "Choose who can reply to discussions you start."
+            ),
+            "who_can_mention_me": ("Choose who can mention you in posts and replies."),
+            "show_activity": (
+                "Let others see which forums you have been active in. Keep this "
+                "off if you would rather not share that."
+            ),
+        }
+        widgets = {
+            "profile_visibility": forms.Select(attrs={"class": _PRIVACY_SELECT_CLASS}),
+            "profile_posts_visibility": forms.Select(
+                attrs={"class": _PRIVACY_SELECT_CLASS}
+            ),
+            "who_can_post_on_profile": forms.Select(
+                attrs={"class": _PRIVACY_SELECT_CLASS}
+            ),
+            "who_can_reply_to_my_threads": forms.Select(
+                attrs={"class": _PRIVACY_SELECT_CLASS}
+            ),
+            "who_can_mention_me": forms.Select(attrs={"class": _PRIVACY_SELECT_CLASS}),
+            "show_activity": forms.CheckboxInput(
+                attrs={"class": _PRIVACY_CHECKBOX_CLASS}
+            ),
+        }
