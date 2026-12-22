@@ -1,12 +1,284 @@
+"""Views for the personal dashboard: feed, subscriptions, and mutes."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterable
+from typing import Any, cast
+
+from dashboard import services
+from dashboard.models import ALLOWED_TARGET_MODELS, Mute, Subscription
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
+from django.contrib.contenttypes.models import ContentType
+from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_GET, require_POST
+from forum.models import ForumCategory, Thread
+from identity.models import User
+
+logger = logging.getLogger(__name__)
+
+FEED_PAGE_TEMPLATE = "dashboard/partials/feed_page.html"
+TOGGLE_BUTTON_TEMPLATE = "dashboard/partials/toggle_button.html"
+SUBSCRIPTION_SETTINGS_TEMPLATE = "dashboard/subscription_settings.html"
+DEFAULT_FEED_LIMIT = 20
+SUBSCRIPTION_CHANGED_EVENT = "subscriptionChanged"
+MUTE_CHANGED_EVENT = "muteChanged"
+
+
+def _safe_next_url(request: HttpRequest) -> str | None:
+    next_url = request.POST.get("next", "")
+    if not next_url:
+        return None
+    if url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return next_url
+    return None
+
+
+def _toggle_redirect(request: HttpRequest) -> HttpResponse:
+    next_url = _safe_next_url(request)
+    if next_url:
+        return redirect(next_url)
+    return redirect("home")
+
+
+def _parse_toggle_target(request: HttpRequest) -> tuple[int, int]:
+    raw_content_type = request.POST.get("content_type", "").strip()
+    raw_object_id = request.POST.get("object_id", "").strip()
+    if not raw_content_type or not raw_object_id:
+        raise ValueError("Missing target.")
+    return int(raw_content_type), int(raw_object_id)
+
+
+def _parse_feed_limit(request: HttpRequest) -> int:
+    raw_limit = request.GET.get("limit", "")
+    if raw_limit == "":
+        return DEFAULT_FEED_LIMIT
+    return int(raw_limit)
+
+
+def _target_url(target: object) -> str | None:
+    if isinstance(target, User):
+        return reverse("profile", args=[target.username])
+    if isinstance(target, ForumCategory):
+        return reverse("forum_detail", args=[target.slug])
+    return None
+
+
+def _resolve_thread_urls(entries: list[dict[str, Any]]) -> None:
+    thread_entries = [entry for entry in entries if isinstance(entry["target"], Thread)]
+    if not thread_entries:
+        return
+
+    category_ct = ContentType.objects.get_for_model(ForumCategory)
+    user_ct = ContentType.objects.get_for_model(User)
+    category_ids = {
+        entry["target"].object_id
+        for entry in thread_entries
+        if entry["target"].content_type_id == category_ct.pk
+    }
+    owner_ids = {
+        entry["target"].object_id
+        for entry in thread_entries
+        if entry["target"].content_type_id == user_ct.pk
+    }
+    categories = ForumCategory.objects.in_bulk(category_ids)
+    owners = User.objects.in_bulk(owner_ids)
+
+    for entry in thread_entries:
+        thread = cast(Thread, entry["target"])
+        if thread.content_type_id == category_ct.pk:
+            category = categories.get(thread.object_id)
+            if category is not None:
+                entry["target_url"] = reverse(
+                    "thread_detail", args=[category.slug, thread.pk]
+                )
+        elif thread.content_type_id == user_ct.pk:
+            owner = owners.get(thread.object_id)
+            if owner is not None:
+                entry["target_url"] = reverse("profile", args=[owner.username])
+
+
+def _build_target_entries(
+    rows: Iterable[Subscription | Mute],
+) -> list[dict[str, Any]]:
+    grouped: dict[int, list[Subscription | Mute]] = {}
+    content_types: dict[int, ContentType] = {}
+    for row in rows:
+        content_types[row.content_type_id] = row.content_type
+        grouped.setdefault(row.content_type_id, []).append(row)
+
+    entries: list[dict[str, Any]] = []
+    for content_type_id, group in grouped.items():
+        content_type = content_types[content_type_id]
+        label = f"{content_type.app_label}.{content_type.model}"
+        if label not in ALLOWED_TARGET_MODELS:
+            continue
+        model_class = content_type.model_class()
+        if model_class is None:
+            continue
+        object_ids = [row.object_id for row in group]
+        targets = model_class._base_manager.in_bulk(object_ids)
+        for row in group:
+            target = targets.get(row.object_id)
+            if target is None:
+                continue
+            entries.append(
+                {
+                    "target": target,
+                    "content_type_id": content_type_id,
+                    "object_id": row.object_id,
+                    "label": str(target),
+                    "created_at": row.created_at,
+                    "target_url": _target_url(target),
+                }
+            )
+
+    _resolve_thread_urls(entries)
+    entries.sort(
+        key=lambda entry: (entry["created_at"], entry["object_id"]),
+        reverse=True,
+    )
+    return entries
 
 
 @login_required
-def home(request):
-    return render(request, "home.html")
+def home(request: HttpRequest) -> HttpResponse:
+    viewer = cast(User, request.user)
+    try:
+        page = services.get_feed_for_user(viewer)
+    except ValueError:
+        logger.warning(
+            "dashboard.feed.home_invalid",
+            extra={"user_id": viewer.pk},
+        )
+        page = services.FeedPage(items=[], next_cursor=None)
+    has_subscriptions = Subscription.objects.filter(user=viewer).exists()
+    return render(
+        request,
+        "home.html",
+        {
+            "items": page.items,
+            "next_cursor": page.next_cursor,
+            "has_subscriptions": has_subscriptions,
+        },
+    )
 
 
 @login_required
-def htmx_hello(request):
+def htmx_hello(request: HttpRequest) -> HttpResponse:
     return render(request, "partials/hello.html")
+
+
+@login_required
+@require_GET
+def feed(request: HttpRequest) -> HttpResponse:
+    viewer = cast(User, request.user)
+    cursor = request.GET.get("cursor") or None
+    try:
+        limit = _parse_feed_limit(request)
+        page = services.get_feed_for_user(viewer, cursor=cursor, limit=limit)
+    except ValueError:
+        logger.warning(
+            "dashboard.feed.invalid_request",
+            extra={"user_id": viewer.pk},
+        )
+        return HttpResponseBadRequest("Invalid feed request")
+    return render(
+        request,
+        FEED_PAGE_TEMPLATE,
+        {"items": page.items, "next_cursor": page.next_cursor},
+    )
+
+
+@login_required
+@require_POST
+@csrf_protect
+def toggle_subscription(request: HttpRequest) -> HttpResponse:
+    viewer = cast(User, request.user)
+    try:
+        content_type_id, object_id = _parse_toggle_target(request)
+        is_active = services.toggle_subscription(viewer, content_type_id, object_id)
+    except ValueError:
+        logger.warning(
+            "dashboard.subscription.toggle_invalid",
+            extra={"user_id": viewer.pk},
+        )
+        return HttpResponseBadRequest("Invalid subscription request")
+
+    if cast(Any, request).htmx:
+        response = render(
+            request,
+            TOGGLE_BUTTON_TEMPLATE,
+            {
+                "action": "subscription",
+                "is_active": is_active,
+                "content_type_id": content_type_id,
+                "object_id": object_id,
+            },
+        )
+        response["HX-Trigger"] = SUBSCRIPTION_CHANGED_EVENT
+        return response
+    return _toggle_redirect(request)
+
+
+@login_required
+@require_POST
+@csrf_protect
+def toggle_mute(request: HttpRequest) -> HttpResponse:
+    viewer = cast(User, request.user)
+    reason = request.POST.get("reason", "")
+    try:
+        content_type_id, object_id = _parse_toggle_target(request)
+        is_active = services.toggle_mute(
+            viewer, content_type_id, object_id, reason=reason
+        )
+    except ValueError:
+        logger.warning(
+            "dashboard.mute.toggle_invalid",
+            extra={"user_id": viewer.pk},
+        )
+        return HttpResponseBadRequest("Invalid mute request")
+
+    if cast(Any, request).htmx:
+        response = render(
+            request,
+            TOGGLE_BUTTON_TEMPLATE,
+            {
+                "action": "mute",
+                "is_active": is_active,
+                "content_type_id": content_type_id,
+                "object_id": object_id,
+            },
+        )
+        response["HX-Trigger"] = MUTE_CHANGED_EVENT
+        return response
+    return _toggle_redirect(request)
+
+
+@login_required
+@require_GET
+def subscription_settings(request: HttpRequest) -> HttpResponse:
+    viewer = cast(User, request.user)
+    subscription_rows = Subscription.objects.filter(user=viewer).select_related(
+        "content_type"
+    )
+    mute_rows = Mute.objects.filter(user=viewer).select_related("content_type")
+    subscription_entries = _build_target_entries(subscription_rows)
+    mute_entries = _build_target_entries(mute_rows)
+    return render(
+        request,
+        SUBSCRIPTION_SETTINGS_TEMPLATE,
+        {
+            "subscription_entries": subscription_entries,
+            "mute_entries": mute_entries,
+            "has_subscriptions": bool(subscription_rows),
+        },
+    )

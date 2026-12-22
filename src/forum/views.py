@@ -103,6 +103,8 @@ def forum_list_view(request):
 
 @login_required
 def forum_detail_view(request, slug):
+    from dashboard.services import is_muted, is_subscribed
+
     category = get_object_or_404(ForumCategory, slug=slug)
     content_type = ContentType.objects.get_for_model(ForumCategory)
     threads = Thread.objects.filter(
@@ -112,7 +114,13 @@ def forum_detail_view(request, slug):
     if blocked_ids:
         threads = threads.exclude(author_id__in=blocked_ids)
 
-    context = {"category": category, "threads": threads}
+    context = {
+        "category": category,
+        "threads": threads,
+        "is_subscribed": is_subscribed(request.user, category),
+        "is_muted": is_muted(request.user, category),
+        "content_type_id": content_type.pk,
+    }
 
     return render(request, "forum/forum_detail.html", context)
 
@@ -251,6 +259,8 @@ def thread_detail_view(request, slug, thread_pk):
     GET:  Render the full page (or replies partial for HTMX sort requests).
     POST: Create a new reply and return the replies list partial.
     """
+    from dashboard.services import is_muted, is_subscribed
+
     category = get_object_or_404(ForumCategory, slug=slug)
     content_type = ContentType.objects.get_for_model(ForumCategory)
     thread = get_object_or_404(
@@ -261,6 +271,10 @@ def thread_detail_view(request, slug, thread_pk):
     )
     if not _can_view_thread(request.user, thread):
         raise Http404
+
+    thread_content_type_id = ContentType.objects.get_for_model(Thread).pk
+    thread_is_subscribed = is_subscribed(request.user, thread)
+    thread_is_muted = is_muted(request.user, thread)
 
     order = request.GET.get("order", "asc")
     order_field = "created_at" if order == "asc" else "-created_at"
@@ -291,6 +305,9 @@ def thread_detail_view(request, slug, thread_pk):
             "reply_count": reply_count,
             "errors": extra_errors or {},
             "can_reply": can_reply_to_thread(request.user, thread, audit=False),
+            "is_subscribed": thread_is_subscribed,
+            "is_muted": thread_is_muted,
+            "content_type_id": thread_content_type_id,
         }
 
     errors: dict = {}

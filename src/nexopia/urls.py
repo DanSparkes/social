@@ -15,7 +15,14 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
-from dashboard.views import home, htmx_hello
+from dashboard.views import (
+    feed,
+    home,
+    htmx_hello,
+    subscription_settings,
+    toggle_mute,
+    toggle_subscription,
+)
 from django.contrib import admin
 from django.contrib.auth.views import LogoutView
 from django.urls import URLPattern, URLResolver, include, path
@@ -49,6 +56,14 @@ _graph_urlpatterns: list[URLPattern | URLResolver] = [
 
 urlpatterns = [
     path("", home, name="home"),
+    path("feed/", feed, name="feed"),
+    path("subscriptions/toggle/", toggle_subscription, name="toggle_subscription"),
+    path("mutes/toggle/", toggle_mute, name="toggle_mute"),
+    path(
+        "settings/subscriptions/",
+        subscription_settings,
+        name="subscription_settings",
+    ),
     path("login/", login_view, name="login"),
     path("htmx/hello/", htmx_hello, name="htmx_hello"),
     path("admin/", admin.site.urls),

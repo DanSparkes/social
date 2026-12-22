@@ -23,9 +23,11 @@
         </div>
       </div>
 
-      <div class="flex items-center space-x-3 mt-3 md:mt-0">
+      <div class="flex flex-wrap items-center gap-2 mt-3 md:mt-0">
         {% if request.user.is_authenticated and request.user != profile_user %}
           {% include "graph/partials/relationship_actions.html" with target_user=profile_user %}
+          {% include "dashboard/partials/toggle_button.html" with action="subscription" is_active=is_subscribed content_type_id=content_type_id object_id=profile_user.pk %}
+          {% include "dashboard/partials/mute_menu.html" with content_type_id=content_type_id object_id=profile_user.pk is_muted=is_muted %}
         {% endif %}
         {% if is_own_profile %}
         <a

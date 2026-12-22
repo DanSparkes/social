@@ -254,6 +254,18 @@ def profile_view(request, username):
             raise Http404
         return redirect_to_login(request.get_full_path())
 
+    viewer = request.user
+    is_own_profile = bool(viewer.is_authenticated and viewer.pk == profile_user.pk)
+    if viewer.is_authenticated and not is_own_profile:
+        from dashboard.services import is_muted, is_subscribed
+
+        is_subscribed_flag = is_subscribed(viewer, profile_user)
+        is_muted_flag = is_muted(viewer, profile_user)
+    else:
+        is_subscribed_flag = False
+        is_muted_flag = False
+    profile_content_type_id = ContentType.objects.get_for_model(User).pk
+
     can_view_posts = can_view_profile_posts(request.user, profile_user, audit=False)
     action_cache: dict[Any, tuple[bool, bool]] = {}
     if can_view_posts:
@@ -286,9 +298,10 @@ def profile_view(request, username):
                 request.user, profile_user, audit=False
             ),
             "can_view_activity": can_view_activity_flag,
-            "is_own_profile": (
-                request.user.is_authenticated and request.user == profile_user
-            ),
+            "is_own_profile": is_own_profile,
+            "is_subscribed": is_subscribed_flag,
+            "is_muted": is_muted_flag,
+            "content_type_id": profile_content_type_id,
         },
     )
 
