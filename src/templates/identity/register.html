@@ -2,112 +2,59 @@
 
 {% block title %}Register - Nexopia{% endblock title %}
 
-{% block body_class %}bg-nex-dark text-slate-100{% endblock body_class %}
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
 
 {% block content %}
-<div class="min-h-screen flex items-center justify-center p-4 relative">
-
-  <div class="fixed inset-0 overflow-hidden pointer-events-none">
-    <div class="absolute top-1/4 left-1/4 w-96 h-96 bg-nex-primary/10 rounded-full blur-3xl"></div>
-    <div class="absolute bottom-1/4 right-1/4 w-96 h-96 bg-nex-secondary/10 rounded-full blur-3xl"></div>
-  </div>
-
-  <div class="glass rounded-2xl p-8 w-full max-w-md relative shadow-2xl border border-slate-700/50">
-    <div class="text-center mb-8">
-      <div class="w-16 h-16 mx-auto rounded-xl bg-gradient-to-br from-nex-primary to-nex-secondary flex items-center justify-center mb-4">
-        <span class="text-white font-bold text-2xl">N</span>
-      </div>
-      <h1 class="text-3xl font-bold gradient-text mb-2">Welcome to Nexopia</h1>
+<div class="min-h-screen flex items-center justify-center p-4">
+  <div class="window-panel w-full max-w-md">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">N</span>
+      <span class="window-titlebar-label">register.exe</span>
     </div>
+    <div class="window-panel-body p-6 sm:p-8">
+      <div class="text-center mb-6">
+        <p class="text-xs font-bold uppercase tracking-wide text-nex-muted mb-2 font-pixel">New member</p>
+        <h1 class="text-2xl font-bold mb-2">Create your account</h1>
+      </div>
 
     {% if messages %}
-      <div class="mb-6">
+      <div class="mb-6 space-y-2">
         {% for message in messages %}
-          <div class="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm">
-            {{ message }}
-          </div>
+          <div class="bevel-inset px-4 py-3 text-sm font-bold alert-retro-error">{{ message }}</div>
         {% endfor %}
       </div>
     {% endif %}
 
-    <form method="post" action="{% url 'register' invite_code=invite_code %}" class="space-y-6">
+    <form method="post" action="{% url 'register' invite_code=invite_code %}" class="space-y-4">
       {% csrf_token %}
       {% if next %}
         <input type="hidden" name="next" value="{{ next }}">
       {% endif %}
 
       <div>
-        <label for="username" class="block text-sm font-medium text-slate-300 mb-2">
-          Username
-        </label>
-        <input
-          type="text"
-          id="username"
-          name="username"
-          required
-          class="w-full bg-slate-800/50 rounded-lg px-4 py-3 text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none transition"
-          placeholder="Enter your username"
-        >
+        <label for="username" class="block text-sm font-bold text-nex-text mb-1">Username</label>
+        <input type="text" id="username" name="username" required class="form-field" placeholder="Enter your username">
       </div>
 
       <div>
-        <label for="password" class="block text-sm font-medium text-slate-300 mb-2">
-          Password
-        </label>
-        <input
-          type="password"
-          id="password1"
-          name="password1"
-          required
-          class="w-full bg-slate-800/50 rounded-lg px-4 py-3 text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none transition"
-          placeholder="Enter your password"
-        >
+        <label for="password1" class="block text-sm font-bold text-nex-text mb-1">Password</label>
+        <input type="password" id="password1" name="password1" required class="form-field" placeholder="Enter your password">
       </div>
       <div>
-        <label for="password2" class="block text-sm font-medium text-slate-300 mb-2">
-          Confirm Password
-        </label>
-        <input
-          type="password"
-          id="password2"
-          name="password2"
-          required
-          class="w-full bg-slate-800/50 rounded-lg px-4 py-3 text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none transition"
-          placeholder="Re-enter your password"
-        >
+        <label for="password2" class="block text-sm font-bold text-nex-text mb-1">Confirm Password</label>
+        <input type="password" id="password2" name="password2" required class="form-field" placeholder="Re-enter your password">
       </div>
-
       <div>
-        <label for="bio" class="block text-sm font-medium text-slate-300 mb-2">
-          Bio
-        </label>
-        <textarea
-          id="bio"
-          name="bio"
-          required
-          class="w-full bg-slate-800/50 rounded-lg px-4 py-3 text-slate-200 placeholder-slate-500 border border-slate-700 focus:border-nex-primary focus:outline-none transition"
-          placeholder="Enter your bio"
-        ></textarea>
+        <label for="bio" class="block text-sm font-bold text-nex-text mb-1">Bio</label>
+        <textarea id="bio" name="bio" required class="form-field" rows="3" placeholder="Enter your bio"></textarea>
       </div>
 
-      <button
-        type="submit"
-        class="w-full py-3 btn-primary text-white rounded-lg font-semibold hover:shadow-lg transition"
-      >
-        Complete Registration
-      </button>
+      <button type="submit" class="btn-primary w-full">Complete Registration</button>
     </form>
-
-  </div>
-
-  <div class="absolute bottom-4 left-0 right-0 text-center">
-    <div class="flex justify-center space-x-6 text-xs text-slate-500">
-      <a href="#" class="hover:text-slate-300 transition">About</a>
-      <a href="#" class="hover:text-slate-300 transition">Privacy</a>
-      <a href="#" class="hover:text-slate-300 transition">Terms</a>
-      <a href="#" class="hover:text-slate-300 transition">Help</a>
+    <div class="mt-4 pt-4 border-t border-nex-border/40 flex justify-center gap-4 text-xs text-nex-muted flex-wrap">
+      <a href="#">About</a><a href="#">Privacy</a><a href="#">Terms</a><a href="#">Help</a>
+    </div>
     </div>
   </div>
-
 </div>
 {% endblock content %}

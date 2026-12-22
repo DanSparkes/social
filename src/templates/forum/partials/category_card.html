@@ -3,28 +3,17 @@
      hx-target="#main-content"
      role="link"
      tabindex="0"
-     onkeydown="if(event.key==='Enter'){ this.click(); }"
-     class="glass rounded-2xl p-6 hover-lift cursor-pointer">
-    <div class="flex items-start justify-between mb-4">
-        <div class="flex items-center space-x-3">
-            <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white font-bold text-xl">
-                {{ category.name|first|upper }}
-            </div>
-            <div>
-                <h3 class="font-bold text-lg">{{ category.name }}</h3>
-                <p class="text-xs text-slate-400">Category: Forum</p>
-            </div>
+     onkeydown="if(event.key==='Enter' || event.key===' '){ event.preventDefault(); this.click(); }"
+     class="window-panel cursor-pointer focus-visible:outline-none h-full">
+    <div class="window-titlebar">
+        <span class="window-titlebar-icon" aria-hidden="true">{{ category.name|first|upper }}</span>
+        <span class="window-titlebar-label">{{ category.name }}</span>
+    </div>
+    <div class="window-panel-body">
+        <p class="text-nex-muted text-sm mb-4 leading-relaxed min-h-[3.5rem]">{{ category.description|truncatewords:20 }}</p>
+        <div class="flex items-center justify-between gap-2 text-sm border-t border-nex-border/40 pt-3">
+            <span class="text-nex-muted"><strong class="text-nex-text">{{ category.topic_count }}</strong> topic{{ category.topic_count|pluralize }}</span>
+            <span class="text-nex-primary font-bold underline">Open »</span>
         </div>
     </div>
-    <p class="text-slate-300 text-sm mb-4">{{ category.description|truncatewords:20 }}</p>
-
-    <div class="flex items-center space-x-2 text-xs text-slate-400">
-        <span class="text-slate-200 font-semibold">
-            {{ category.topic_count }}
-        </span>
-        <span>
-            topic{{ category.topic_count|pluralize }}
-        </span>
-    </div>
-
 </div>

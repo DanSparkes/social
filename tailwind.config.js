@@ -10,20 +10,36 @@ module.exports = {
     },
   ],
   theme: {
+    borderRadius: {
+      none: '0',
+      sm: 'var(--radius)',
+      DEFAULT: 'var(--radius)',
+      md: 'var(--radius)',
+      lg: 'var(--radius)',
+      xl: 'var(--radius)',
+      '2xl': 'var(--radius)',
+      full: '9999px',
+    },
     extend: {
       colors: {
         nex: {
-          primary: '#3b82f6',
-          secondary: '#06b6d4',
-          accent: '#0ea5e9',
-          dark: '#0f172a',
-          card: '#1e293b',
-          muted: '#64748b',
-          surface: '#334155'
+          primary: 'rgb(var(--nex-primary) / <alpha-value>)',
+          secondary: 'rgb(var(--nex-secondary) / <alpha-value>)',
+          accent: 'rgb(var(--nex-accent) / <alpha-value>)',
+          dark: 'rgb(var(--nex-dark) / <alpha-value>)',
+          card: 'rgb(var(--nex-card) / <alpha-value>)',
+          muted: 'rgb(var(--nex-muted) / <alpha-value>)',
+          surface: 'rgb(var(--nex-surface) / <alpha-value>)',
+          border: 'rgb(var(--nex-border) / <alpha-value>)',
         }
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['Verdana', 'Tahoma', '"Trebuchet MS"', 'system-ui', 'sans-serif'],
+        display: ['"Trebuchet MS"', 'Verdana', 'Tahoma', 'sans-serif'],
+      },
+      boxShadow: {
+        hard: '2px 2px 0 rgb(var(--nex-shadow) / 0.35)',
+        'hard-sm': '1px 1px 0 rgb(var(--nex-shadow) / 0.35)',
       },
     },
   },

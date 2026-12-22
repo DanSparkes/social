@@ -2,103 +2,115 @@
 
 {% block title %}Relationships — Nexopia{% endblock title %}
 
-{% block body_class %}bg-nex-dark text-slate-100{% endblock body_class %}
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
 
 {% block content %}
-<div class="max-w-3xl mx-auto p-6 space-y-8">
+<div class="max-w-3xl mx-auto space-y-4">
   <div>
-    <h1 class="text-3xl font-bold mb-2">Relationships</h1>
-    <p class="text-slate-400 text-sm">Manage your relationships, trust, and blocked accounts.</p>
+    <h1 class="text-2xl font-bold mb-1">Relationships</h1>
+    <p class="text-nex-muted text-sm">Manage your relationships, trust, and blocked accounts.</p>
   </div>
 
-  <section class="glass rounded-2xl p-6" aria-labelledby="relationships-heading">
-    <h2 id="relationships-heading" class="font-bold text-lg mb-4">Your Relationships</h2>
-    {% regroup relationships|dictsort:"status" by status as status_groups %}
-    {% for status_group in status_groups %}
-      {% if status_group.grouper == "pending" %}
-      <div class="mb-6">
-        <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-400 mb-2">Pending</h3>
-        <ul class="space-y-2">
-          {% for item in status_group.list %}
-          <li class="flex items-center justify-between gap-3 rounded-xl bg-slate-900/40 p-3">
-            <div class="min-w-0">
-              <a href="{% url 'profile' item.other_user.username %}" class="font-semibold text-slate-100 hover:text-nex-primary transition">@{{ item.other_user.username }}</a>
-              <p class="text-xs text-slate-400">
-                <span>Pending</span>
-                <span aria-hidden="true">·</span>
-                <span>{% if item.is_initiator %}You requested{% else %}They requested{% endif %}</span>
-              </p>
-            </div>
-            <span class="px-2 py-0.5 rounded-full text-xs border border-slate-600 text-slate-300 shrink-0">Pending</span>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-      {% elif status_group.grouper == "active" %}
-        {% regroup status_group.list|dictsort:"tier" by tier as tier_groups %}
-        {% for tier_group in tier_groups %}
+  <section class="window-panel" aria-labelledby="relationships-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">@</span>
+      <span class="window-titlebar-label">Your Relationships</span>
+    </div>
+    <div class="window-panel-body">
+      <h2 id="relationships-heading" class="font-bold text-lg mb-4">Your Relationships</h2>
+      {% regroup relationships|dictsort:"status" by status as status_groups %}
+      {% for status_group in status_groups %}
+        {% if status_group.grouper == "pending" %}
         <div class="mb-6">
-          <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-400 mb-2">
-            {% if tier_group.grouper == "TRUSTED" %}Trusted{% elif tier_group.grouper == "None" or not tier_group.grouper %}Connected{% else %}Connected{% endif %}
-          </h3>
+          <h3 class="text-sm font-bold uppercase tracking-wide text-nex-muted mb-2">Pending</h3>
           <ul class="space-y-2">
-            {% for item in tier_group.list %}
-            <li class="flex items-center justify-between gap-3 rounded-xl bg-slate-900/40 p-3">
+            {% for item in status_group.list %}
+            <li class="flex items-center justify-between gap-3 bevel-inset bg-nex-surface p-3">
               <div class="min-w-0">
-                <a href="{% url 'profile' item.other_user.username %}" class="font-semibold text-slate-100 hover:text-nex-primary transition">@{{ item.other_user.username }}</a>
-                <p class="text-xs text-slate-400">
-                  <span>{% if item.tier == "TRUSTED" %}Trusted{% else %}Connected{% endif %}</span>
+                <a href="{% url 'profile' item.other_user.username %}" class="font-bold text-nex-text">@{{ item.other_user.username }}</a>
+                <p class="text-xs text-nex-muted">
+                  <span>Pending</span>
                   <span aria-hidden="true">·</span>
                   <span>{% if item.is_initiator %}You requested{% else %}They requested{% endif %}</span>
                 </p>
               </div>
-              <span class="px-2 py-0.5 rounded-full text-xs border shrink-0 {% if item.tier == 'TRUSTED' %}border-nex-primary/50 text-nex-primary{% else %}border-slate-600 text-slate-300{% endif %}">
-                {% if item.tier == "TRUSTED" %}Trusted{% else %}Connected{% endif %}
-              </span>
+              <span class="px-2 py-0.5 text-xs border border-nex-border bg-nex-card text-nex-muted shrink-0 rounded">Pending</span>
             </li>
             {% endfor %}
           </ul>
         </div>
-        {% endfor %}
-      {% else %}
-        {# Future-proofing: render rows for any status not explicitly handled above #}
-        <div class="mb-6">
-          <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-400 mb-2">{{ status_group.grouper|capfirst }}</h3>
-          <ul class="space-y-2">
-            {% for item in status_group.list %}
-            <li class="flex items-center justify-between gap-3 rounded-xl bg-slate-900/40 p-3">
-              <div class="min-w-0">
-                <a href="{% url 'profile' item.other_user.username %}" class="font-semibold text-slate-100 hover:text-nex-primary transition">@{{ item.other_user.username }}</a>
-              </div>
-            </li>
-            {% endfor %}
-          </ul>
-        </div>
+        {% elif status_group.grouper == "active" %}
+          {% regroup status_group.list|dictsort:"tier" by tier as tier_groups %}
+          {% for tier_group in tier_groups %}
+          <div class="mb-6">
+            <h3 class="text-sm font-bold uppercase tracking-wide text-nex-muted mb-2">
+              {% if tier_group.grouper == "TRUSTED" %}Trusted{% elif tier_group.grouper == "None" or not tier_group.grouper %}Connected{% else %}Connected{% endif %}
+            </h3>
+            <ul class="space-y-2">
+              {% for item in tier_group.list %}
+              <li class="flex items-center justify-between gap-3 bevel-inset bg-nex-surface p-3">
+                <div class="min-w-0">
+                  <a href="{% url 'profile' item.other_user.username %}" class="font-bold text-nex-text">@{{ item.other_user.username }}</a>
+                  <p class="text-xs text-nex-muted">
+                    <span>{% if item.tier == "TRUSTED" %}Trusted{% else %}Connected{% endif %}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{% if item.is_initiator %}You requested{% else %}They requested{% endif %}</span>
+                  </p>
+                </div>
+                <span class="px-2 py-0.5 text-xs border shrink-0 rounded {% if item.tier == 'TRUSTED' %}border-nex-primary text-nex-primary{% else %}border-nex-border bg-nex-card text-nex-muted{% endif %}">
+                  {% if item.tier == "TRUSTED" %}Trusted{% else %}Connected{% endif %}
+                </span>
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
+        {% else %}
+          {# Future-proofing: render rows for any status not explicitly handled above #}
+          <div class="mb-6">
+            <h3 class="text-sm font-bold uppercase tracking-wide text-nex-muted mb-2">{{ status_group.grouper|capfirst }}</h3>
+            <ul class="space-y-2">
+              {% for item in status_group.list %}
+              <li class="flex items-center justify-between gap-3 bevel-inset bg-nex-surface p-3">
+                <div class="min-w-0">
+                  <a href="{% url 'profile' item.other_user.username %}" class="font-bold text-nex-text">@{{ item.other_user.username }}</a>
+                </div>
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+      {% endfor %}
+      {% if not relationships %}
+      <p class="text-nex-muted text-sm">No relationships yet.</p>
       {% endif %}
-    {% endfor %}
-    {% if not relationships %}
-    <p class="text-slate-400 text-sm">No relationships yet.</p>
-    {% endif %}
+    </div>
   </section>
 
-  <section class="glass rounded-2xl p-6" aria-labelledby="blocks-heading">
-    <h2 id="blocks-heading" class="font-bold text-lg mb-4">Blocked Accounts</h2>
-    {% for block in blocks %}
-    <div data-blocked-row class="flex items-center justify-between gap-3 rounded-xl bg-slate-900/40 p-3 mb-2">
-      <span class="font-semibold text-slate-100">@{{ block.blocked.username }}</span>
-      <button
-        type="button"
-        hx-post="{% url 'graph:unblock_user' block.blocked.username %}"
-        hx-target="closest [data-blocked-row]"
-        hx-swap="delete"
-        class="px-3 py-1.5 rounded-full border border-slate-600 text-slate-300 hover:bg-slate-800 transition text-xs shrink-0"
-      >
-        Unblock
-      </button>
+  <section class="window-panel" aria-labelledby="blocks-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">X</span>
+      <span class="window-titlebar-label">Blocked Accounts</span>
     </div>
-    {% empty %}
-    <p class="text-slate-400 text-sm">No blocked accounts.</p>
-    {% endfor %}
+    <div class="window-panel-body">
+      <h2 id="blocks-heading" class="font-bold text-lg mb-4">Blocked Accounts</h2>
+      {% for block in blocks %}
+      <div data-blocked-row class="flex items-center justify-between gap-3 bevel-inset bg-nex-surface p-3 mb-2">
+        <span class="font-bold text-nex-text">@{{ block.blocked.username }}</span>
+        <button
+          type="button"
+          hx-post="{% url 'graph:unblock_user' block.blocked.username %}"
+          hx-target="closest [data-blocked-row]"
+          hx-swap="delete"
+          class="btn-secondary text-xs shrink-0"
+        >
+          Unblock
+        </button>
+      </div>
+      {% empty %}
+      <p class="text-nex-muted text-sm">No blocked accounts.</p>
+      {% endfor %}
+    </div>
   </section>
 </div>
 {% endblock content %}

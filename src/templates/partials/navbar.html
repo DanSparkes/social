@@ -1,42 +1,40 @@
-<nav class="glass sticky top-0 z-50 border-b border-slate-700/50" x-data="{ mobileMenu: false }">
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    <div class="flex justify-between h-16 items-center">
-      <a href="{% url 'home' %}" class="flex items-center space-x-2">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-nex-primary to-nex-secondary flex items-center justify-center">
-          <span class="text-white font-bold text-lg">N</span>
-        </div>
-        <span class="text-xl font-bold gradient-text">Nexopia</span>
+<nav class="retro-nav sticky top-0 z-50" x-data="{ mobileMenu: false }">
+  <div class="max-w-6xl mx-auto px-4">
+    <div class="flex justify-between min-h-[52px] items-center gap-4 py-1">
+      <a href="{% url 'home' %}" class="flex items-center gap-2 shrink-0 no-underline text-white">
+        <span class="inline-flex items-center justify-center w-8 h-8 bg-nex-card text-nex-primary border-2 border-nex-card/60 font-bold text-sm shadow-hard-sm" aria-hidden="true">N</span>
+        <span class="text-xl font-bold text-nex-card font-display text-shadow-retro">Nexopia</span>
       </a>
-      <div class="hidden md:flex items-center space-x-8">
-        <a href="{% url 'forums' %}" class="text-slate-300 hover:text-white transition">Forums</a>
+      <div class="hidden md:flex items-center gap-1">
+        <a href="{% url 'forums' %}" class="nav-link-retro">Forums</a>
         {% if request.user.is_authenticated %}
-          <a href="{% url 'profile' request.user.username %}" class="text-slate-300 hover:text-white transition">Your Space</a>
-          <a href="{% url 'graph:relationship_settings' %}" class="text-slate-300 hover:text-white transition">Relationships</a>
-          <a href="{% url 'privacy_settings' %}" class="text-slate-300 hover:text-white transition">Privacy</a>
-        {% endif %}
-      </div>
-      <div class="flex items-center space-x-4">
-        {% if request.user.is_authenticated %}
-          <form method="post" action="{% url 'logout' %}" class="hidden md:block">
+          <a href="{% url 'profile' request.user.username %}" class="nav-link-retro">Your Space</a>
+          <a href="{% url 'graph:relationship_settings' %}" class="nav-link-retro">Relationships</a>
+          <a href="{% url 'privacy_settings' %}" class="nav-link-retro">Privacy</a>
+          <a href="{% url 'profile_customization' %}" class="nav-link-retro">Customize</a>
+          <form method="post" action="{% url 'logout' %}" class="hidden md:flex items-center m-0">
             {% csrf_token %}
-            <button type="submit" class="text-slate-400 hover:text-white transition text-sm">Sign out</button>
+            <button type="submit" class="nav-link-retro bg-transparent border-0 text-nex-card cursor-pointer text-[0.9rem] font-bold">Sign out</button>
           </form>
         {% endif %}
-        <button @click="mobileMenu = !mobileMenu" class="md:hidden text-slate-300 hover:text-white transition p-2">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+      </div>
+      <div class="md:hidden">
+        <button @click="mobileMenu = !mobileMenu" aria-label="Toggle menu" :aria-expanded="mobileMenu.toString()" class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 bg-nex-card/10 border-2 border-nex-card/50 text-nex-card rounded-[2px]">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
         </button>
       </div>
     </div>
-    <div x-show="mobileMenu" class="md:hidden">
-      <div class="flex flex-col space-y-2 p-4">
-        <a href="{% url 'forums' %}" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">Forums</a>
+    <div x-show="mobileMenu" x-cloak class="md:hidden border-t border-nex-card/30 py-2">
+      <div class="flex flex-col gap-1">
+        <a href="{% url 'forums' %}" class="nav-link-retro !justify-start !min-h-[44px]">Forums</a>
         {% if request.user.is_authenticated %}
-          <a href="{% url 'profile' request.user.username %}" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">Your Space</a>
-          <a href="{% url 'graph:relationship_settings' %}" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">Relationships</a>
-          <a href="{% url 'privacy_settings' %}" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">Privacy</a>
-          <form method="post" action="{% url 'logout' %}">
+          <a href="{% url 'profile' request.user.username %}" class="nav-link-retro !justify-start !min-h-[44px]">Your Space</a>
+          <a href="{% url 'graph:relationship_settings' %}" class="nav-link-retro !justify-start !min-h-[44px]">Relationships</a>
+          <a href="{% url 'privacy_settings' %}" class="nav-link-retro !justify-start !min-h-[44px]">Privacy</a>
+          <a href="{% url 'profile_customization' %}" class="nav-link-retro !justify-start !min-h-[44px]">Customize</a>
+          <form method="post" action="{% url 'logout' %}" class="m-0">
             {% csrf_token %}
-            <button type="submit" class="w-full text-left px-4 py-3 rounded-xl text-slate-400 hover:bg-slate-700/50 hover:text-white transition">Sign out</button>
+            <button type="submit" class="nav-link-retro !justify-start !min-h-[44px] w-full bg-transparent border-0 text-nex-card cursor-pointer text-left text-[0.9rem] font-bold">Sign out</button>
           </form>
         {% endif %}
       </div>

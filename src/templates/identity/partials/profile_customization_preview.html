@@ -1,0 +1,45 @@
+{# djlint:off H021 #}
+{% comment %}
+Inline style is limited to server-validated CSS custom properties and fixed
+declarations that consume them; no request data is rendered into the style.
+{% endcomment %}
+{% if preview_invalid %}
+<p role="status" class="mb-2 text-xs text-nex-muted">
+  Showing your saved profile until the form errors are fixed.
+</p>
+{% endif %}
+<div
+  class="profile-theme-preview profile-layout-{{ preview_theme.profile_layout }} window-panel space-y-2 p-4"
+  data-profile-layout="{{ preview_theme.profile_layout }}"
+  data-profile-preset="{{ preview_theme.preset }}"
+  style="{% for key, value in preview_theme.css_vars.items %}{{ key }}: {{ value }}; {% endfor %} background-color: var(--profile-bg); color: var(--profile-text); font-family: var(--profile-body-font); font-size: var(--profile-base-font-size);"
+>
+  <p class="text-xs font-bold uppercase tracking-wide text-nex-muted">Profile preview</p>
+  <h3 class="text-xl font-bold" style="font-family: var(--profile-heading-font); color: var(--profile-text);">
+    {% if preview_customization.display_name %}{{ preview_customization.display_name }}{% else %}{{ request.user.username }}{% endif %}
+  </h3>
+  {% if preview_customization.tagline %}
+  <p class="text-sm" style="color: var(--profile-muted);">{{ preview_customization.tagline }}</p>
+  {% endif %}
+  {% if preview_customization.location_text or preview_website_url %}
+  <div class="flex flex-wrap gap-3 text-sm">
+    {% if preview_customization.location_text %}
+    <span style="color: var(--profile-muted);">{{ preview_customization.location_text }}</span>
+    {% endif %}
+    {% if preview_website_url %}
+    <a href="{{ preview_website_url }}" rel="nofollow noopener" style="color: var(--profile-accent);">{{ preview_website_url }}</a>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if preview_theme.visibility.show_about or preview_theme.visibility.show_forums %}
+  <div class="flex flex-wrap gap-2 pt-1 text-xs font-bold">
+    {% if preview_theme.visibility.show_about %}
+    <span class="bevel-inset px-2 py-1">About</span>
+    {% endif %}
+    {% if preview_theme.visibility.show_forums %}
+    <span class="bevel-inset px-2 py-1">Forums</span>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{# djlint:on #}

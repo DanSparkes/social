@@ -4,7 +4,9 @@ import secrets
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import URLValidator
 from django.db import models
+from identity.services import validate_theme_config
 
 
 class User(AbstractUser):
@@ -127,3 +129,59 @@ class UserPrivacySettings(models.Model):
     def __str__(self) -> str:
         # User PK only: username and email are PII and must not leak via logs.
         return f"Privacy settings for user {self.user_id}"
+
+
+class ProfileCustomization(models.Model):
+    """Per-user profile presentation and theme preferences.
+
+    Visibility toggles stay on ``UserPrivacySettings``; this model stores only
+    presentation data and bounded theme tokens.
+    """
+
+    class AccentPreset(models.TextChoices):
+        RETRO = "retro", "Retro"
+        CALM = "calm", "Calm"
+        FOREST = "forest", "Forest"
+        OCEAN = "ocean", "Ocean"
+        SUNSET = "sunset", "Sunset"
+        PLUM = "plum", "Plum"
+
+    class ProfileLayout(models.TextChoices):
+        CLASSIC = "classic", "Classic"
+        COMPACT = "compact", "Compact"
+        FOCUSED = "focused", "Focused"
+
+    user: models.OneToOneField[User, User] = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="profile_customization",
+    )
+    display_name: models.CharField = models.CharField(max_length=60, blank=True)
+    tagline: models.CharField = models.CharField(max_length=120, blank=True)
+    location_text: models.CharField = models.CharField(max_length=80, blank=True)
+    website_url: models.URLField = models.URLField(
+        max_length=200,
+        blank=True,
+        validators=[URLValidator(schemes=["http", "https"])],
+    )
+    accent_preset: models.CharField = models.CharField(
+        max_length=24,
+        choices=AccentPreset.choices,
+        default=AccentPreset.RETRO,
+    )
+    profile_layout: models.CharField = models.CharField(
+        max_length=24,
+        choices=ProfileLayout.choices,
+        default=ProfileLayout.CLASSIC,
+    )
+    theme_config: models.JSONField = models.JSONField(default=dict, blank=True)
+    created_at: models.DateTimeField = models.DateTimeField(auto_now_add=True)
+    updated_at: models.DateTimeField = models.DateTimeField(auto_now=True)
+
+    def clean(self) -> None:
+        super().clean()
+        self.theme_config = validate_theme_config(self.theme_config)
+
+    def __str__(self) -> str:
+        # User PK only: username and email are PII and must not leak via logs.
+        return f"Profile customization for user {self.user_id}"

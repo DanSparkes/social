@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}Customize your profile — Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-4">
+  <div>
+    <h1 class="text-2xl font-bold mb-1">Customize your profile</h1>
+    <p class="text-nex-muted text-sm">
+      Choose a small, curated set of appearance options for your space. Calm
+      defaults are always available, and the preview updates as you change the
+      form.
+    </p>
+  </div>
+
+  {% if messages %}
+  <div class="space-y-2" role="status">
+    {% for message in messages %}
+    <div class="{% if 'success' in message.tags %}bevel-inset bg-nex-surface text-nex-text{% else %}bevel-inset bg-nex-surface text-[rgb(var(--nex-danger))]{% endif %} px-4 py-3 text-sm font-bold">
+      {{ message }}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <section class="window-panel" aria-labelledby="profile-customization-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">*</span>
+      <span class="window-titlebar-label">Profile customization</span>
+    </div>
+    <div class="window-panel-body">
+      <h2 id="profile-customization-heading" class="font-bold text-lg mb-2">
+        Appearance, layout, and profile info
+      </h2>
+      <p class="text-nex-muted text-sm mb-6">
+        Only the options below are available. Your profile stays readable and
+        consistent on every screen size.
+      </p>
+      <div id="profile-customization-panel">
+        {% include "identity/partials/profile_customization_form.html" %}
+      </div>
+    </div>
+  </section>
+
+  <section class="window-panel" aria-labelledby="profile-preview-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">*</span>
+      <span class="window-titlebar-label">Live preview</span>
+    </div>
+    <div class="window-panel-body">
+      <h2 id="profile-preview-heading" class="font-bold text-lg mb-3">
+        Profile preview
+      </h2>
+      <div
+        id="profile-customization-preview"
+        hx-post="{% url 'profile_customization' %}"
+        hx-trigger="input changed delay:300ms from:#profile-customization-form, change from:#profile-customization-form, profileCustomizationSaved from:body"
+        hx-include="#profile-customization-form"
+        hx-vals='{"preview": "1"}'
+        hx-target="#profile-customization-preview"
+        hx-swap="innerHTML"
+      >
+        {% include "identity/partials/profile_customization_preview.html" %}
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock content %}

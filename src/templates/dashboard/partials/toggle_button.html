@@ -5,7 +5,7 @@
   hx-target="this"
   hx-swap="outerHTML"
   aria-pressed="{% if is_active %}true{% else %}false{% endif %}"
-  class="px-3 py-1.5 rounded-full border text-xs transition shrink-0 {% if is_active %}border-slate-500 bg-slate-700/60 text-slate-100 hover:bg-slate-700{% else %}border-slate-600 text-slate-300 hover:bg-slate-800{% endif %}"
+  class="px-3 py-1.5 border-2 text-xs font-bold shrink-0 cursor-pointer rounded {% if is_active %}border-nex-primary bg-nex-card text-nex-text{% else %}border-nex-border bg-nex-surface text-nex-text{% endif %}"
 >
   {% if action == "mute" %}
     {% if is_active %}{{ active_label|default:"Unmute" }}{% else %}{{ inactive_label|default:"Mute" }}{% endif %}

@@ -3,91 +3,89 @@
 
 {% block title %}{{ category.name }} — Forum — Nexopia{% endblock title %}
 
-{% block body_class %}bg-nex-dark text-slate-100{% endblock body_class %}
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
 
 {% block content %}
 <div
   x-data="{ createTopicModalOpen: false }"
-  x-init="$nextTick(() => {})"
-  class="opacity-100 transition-opacity duration-300"
   @open-modal.window="createTopicModalOpen = true"
   @close-modal.window="createTopicModalOpen = false"
   @threadCreated.window="createTopicModalOpen = false">
-  <section class="py-8">
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div class="flex items-center space-x-4">
-          <div class="w-16 h-16 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white font-bold text-2xl">
-            {{ category.name|first|upper }}
-          </div>
-          <div>
-            <h1 class="text-2xl font-bold">{{ category.name }}</h1>
-            <p class="text-sm text-slate-400">{{ category.description }}</p>
-          </div>
+  <section class="py-4">
+    <div class="max-w-5xl mx-auto">
+      <div class="window-panel mb-4">
+        <div class="window-titlebar">
+          <span class="window-titlebar-icon" aria-hidden="true">{{ category.name|first|upper }}</span>
+          <span class="window-titlebar-label">{{ category.name }}</span>
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-3 mt-4 md:mt-0">
-          <div class="text-right">
-            <p id="thread-count" class="text-2xl font-bold">{% thread_count category %}</p>
-            <p class="text-xs text-slate-400">Topics</p>
+        <div class="window-panel-body">
+          <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+            <div class="flex items-start gap-3">
+              <div class="avatar-frame w-14 h-14 flex items-center justify-center text-nex-primary font-bold text-2xl flex-shrink-0">
+                {{ category.name|first|upper }}
+              </div>
+              <div>
+                <p class="text-xs text-nex-muted mb-1"><a href="{% url 'forums' %}">Forums</a> / <span>{{ category.name }}</span></p>
+                <h1 class="text-2xl font-bold">{{ category.name }}</h1>
+                <p class="text-sm text-nex-muted mt-1">{{ category.description }}</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-4">
+              <div class="text-left md:text-right">
+                <p id="thread-count" class="text-2xl font-bold leading-none">{% thread_count category %}</p>
+                <p class="text-xs text-nex-muted">Topics</p>
+              </div>
+              <div class="text-left md:text-right">
+                <p id="post-count" class="text-2xl font-bold leading-none">{% post_count category %}</p>
+                <p class="text-xs text-nex-muted">Posts</p>
+              </div>
+              {% include "dashboard/partials/toggle_button.html" with action="subscription" is_active=is_subscribed content_type_id=content_type_id object_id=category.pk %}
+              {% include "dashboard/partials/mute_menu.html" with content_type_id=content_type_id object_id=category.pk is_muted=is_muted %}
+              <button @click="createTopicModalOpen = true" class="btn-primary">
+                + New Topic
+              </button>
+            </div>
           </div>
-          <div class="text-right">
-            <p id="post-count" class="text-2xl font-bold">{% post_count category %}</p>
-            <p class="text-xs text-slate-400">Posts</p>
-          </div>
-          {% include "dashboard/partials/toggle_button.html" with action="subscription" is_active=is_subscribed content_type_id=content_type_id object_id=category.pk %}
-          {% include "dashboard/partials/mute_menu.html" with content_type_id=content_type_id object_id=category.pk is_muted=is_muted %}
-          <button
-            @click="createTopicModalOpen = true"
-            class="px-5 py-2.5 btn-primary text-white rounded-lg font-semibold flex items-center space-x-2"
-          >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-            <span>New Topic</span>
-          </button>
         </div>
       </div>
 
-      {# ── Thread List ── #}
-      <div id="thread-list" class="space-y-3">
-        {% for thread in threads %}
-          {% include "forum/partials/thread_card.html" with thread=thread %}
-        {% empty %}
-          <div id="thread-empty-state" class="bg-slate-800/20 rounded-2xl p-6">
-            <p class="text-slate-400 text-center">No topics yet. Start a conversation!</p>
+      <div class="window-panel">
+        <div class="window-titlebar">
+          <span class="window-titlebar-icon" aria-hidden="true">≡</span>
+          <span class="window-titlebar-label">Topics</span>
+        </div>
+        <div class="window-panel-body">
+          <div id="thread-list" class="space-y-3">
+            {% for thread in threads %}
+              {% include "forum/partials/thread_card.html" with thread=thread %}
+            {% empty %}
+              <div id="thread-empty-state" class="bevel-inset bg-nex-surface p-8 text-center">
+                <p class="text-nex-muted">No topics yet. Be the first to start a conversation.</p>
+              </div>
+            {% endfor %}
           </div>
-        {% endfor %}
+        </div>
       </div>
     </div>
   </section>
 
-  {# ── Create Thread Modal ── #}
   <div
     x-show="createTopicModalOpen"
     x-cloak
     @keydown.escape.window="createTopicModalOpen = false"
-    class="fixed inset-0 z-50 flex items-center justify-center"
-  >
-    {# Backdrop #}
-    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="createTopicModalOpen = false"></div>
-
-    {# Modal panel #}
-    <div
-      @click.away="createTopicModalOpen = false"
-      class="relative w-full max-w-lg mx-4 glass rounded-2xl p-8 shadow-2xl"
-    >
-      <button
-        @click="createTopicModalOpen = false"
-        class="absolute top-4 right-4 text-slate-400 hover:text-white transition"
-      >
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-        </svg>
-      </button>
-
-      <h2 class="text-2xl font-bold mb-6">New Topic</h2>
-
-      <div id="form-container" hx-get="{% url 'create_thread' category.slug %}" hx-trigger="load" hx-swap="innerHTML">
-        <div class="flex items-center justify-center py-8">
-          <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-nex-primary"></div>
+    class="fixed inset-0 z-50 flex items-center justify-center p-4"
+    role="dialog" aria-modal="true" aria-label="New topic">
+    <div class="absolute inset-0 retro-backdrop-dark" @click="createTopicModalOpen = false" aria-hidden="true"></div>
+    <div @click.away="createTopicModalOpen = false" class="window-panel relative w-full max-w-lg">
+      <div class="window-titlebar">
+        <span class="window-titlebar-icon" aria-hidden="true">+</span>
+        <span class="window-titlebar-label">New Topic</span>
+        <button @click="createTopicModalOpen = false" class="ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
+      </div>
+      <div class="window-panel-body">
+        <h2 class="text-xl font-bold mb-4">New Topic</h2>
+        <div id="form-container" hx-get="{% url 'create_thread' category.slug %}" hx-trigger="load" hx-swap="innerHTML">
+          <div class="flex items-center justify-center py-8"><div class="text-sm text-nex-muted">Loading form...</div></div>
         </div>
       </div>
     </div>
