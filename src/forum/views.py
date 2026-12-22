@@ -1,20 +1,78 @@
 import json
 import logging
-from typing import cast
+from typing import Any, cast
 
 import redis
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied
 from django.db import models, transaction
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, render
 from django.utils.text import slugify
+from graph.models import Block
+from graph.permissions import (
+    action_flags,
+    can_like,
+    can_reply_to_thread,
+    can_view_profile_posts,
+)
+from graph.services import is_blocked
 
 from .integrity import content_type_target_exists
 from .models import ForumCategory, Like, Post, Thread
 
 _redis = redis.Redis.from_url(settings.CELERY_BROKER_URL, decode_responses=True)
+
+
+def _is_staff_override(viewer: Any) -> bool:
+    return bool(
+        getattr(viewer, "is_staff", False) or getattr(viewer, "is_superuser", False)
+    )
+
+
+def _can_view_thread(viewer: Any, thread: Thread) -> bool:
+    """Return whether ``viewer`` may view ``thread``.
+
+    Existing-thread visibility decision: a thread authored by a user who has
+    an active block in either direction with the viewer is hidden from that
+    viewer (excluded from category listings and 404 on direct detail URLs, so
+    block state never leaks). Profile-space threads (``parent_object`` is a
+    ``User``) additionally require profile-post visibility via
+    ``can_view_profile_posts``; self and staff overrides come from that helper,
+    and staff also bypass the author-block rule for moderation.
+    """
+    if not _is_staff_override(viewer) and is_blocked(viewer, thread.author):
+        return False
+    parent = thread.parent_object
+    if isinstance(parent, get_user_model()):
+        return can_view_profile_posts(viewer, parent)
+    return True
+
+
+def _blocked_user_ids(viewer: Any) -> set[int]:
+    """Return ids of users with an active block in either direction with ``viewer``."""
+    if not getattr(viewer, "is_authenticated", False) or _is_staff_override(viewer):
+        return set()
+    rows = Block.objects.filter(
+        models.Q(blocker_id=viewer.pk) | models.Q(blocked_id=viewer.pk),
+        removed_at__isnull=True,
+    ).values_list("blocker_id", "blocked_id")
+    return {
+        blocked_id if blocker_id == viewer.pk else blocker_id
+        for blocker_id, blocked_id in rows
+    }
+
+
+def _annotate_action_flags(
+    viewer: Any,
+    obj: Thread | Post,
+    cache: dict[Any, tuple[bool, bool]] | None = None,
+) -> None:
+    target = cast(Any, obj)
+    target.can_like, target.can_report = action_flags(viewer, obj, cache)
 
 
 @login_required
@@ -47,7 +105,12 @@ def forum_list_view(request):
 def forum_detail_view(request, slug):
     category = get_object_or_404(ForumCategory, slug=slug)
     content_type = ContentType.objects.get_for_model(ForumCategory)
-    threads = Thread.objects.filter(content_type=content_type, object_id=category.pk)
+    threads = Thread.objects.filter(
+        content_type=content_type, object_id=category.pk
+    ).select_related("author")
+    blocked_ids = _blocked_user_ids(request.user)
+    if blocked_ids:
+        threads = threads.exclude(author_id__in=blocked_ids)
 
     context = {"category": category, "threads": threads}
 
@@ -191,11 +254,13 @@ def thread_detail_view(request, slug, thread_pk):
     category = get_object_or_404(ForumCategory, slug=slug)
     content_type = ContentType.objects.get_for_model(ForumCategory)
     thread = get_object_or_404(
-        Thread,
+        Thread.objects.select_related("author"),
         pk=thread_pk,
         content_type=content_type,
         object_id=category.pk,
     )
+    if not _can_view_thread(request.user, thread):
+        raise Http404
 
     order = request.GET.get("order", "asc")
     order_field = "created_at" if order == "asc" else "-created_at"
@@ -207,9 +272,16 @@ def thread_detail_view(request, slug, thread_pk):
         replies_qs = thread.forum_posts.select_related("author").order_by(order_field)
         return replies_qs.exclude(pk=op.pk) if op else replies_qs
 
+    action_cache: dict[Any, tuple[bool, bool]] = {}
+
     def build_context(extra_errors=None):
-        replies = get_ordered_replies()
+        replies = list(get_ordered_replies())
         reply_count = thread.forum_posts.count() - (1 if op else 0)
+        _annotate_action_flags(request.user, thread, action_cache)
+        if op is not None:
+            _annotate_action_flags(request.user, op, action_cache)
+        for reply in replies:
+            _annotate_action_flags(request.user, reply, action_cache)
         return {
             "category": category,
             "thread": thread,
@@ -218,11 +290,14 @@ def thread_detail_view(request, slug, thread_pk):
             "order": order,
             "reply_count": reply_count,
             "errors": extra_errors or {},
+            "can_reply": can_reply_to_thread(request.user, thread, audit=False),
         }
 
     errors: dict = {}
 
     if request.method == "POST":
+        if not can_reply_to_thread(request.user, thread):
+            raise PermissionDenied
         content = request.POST.get("content", "").strip()
         if not content:
             errors["content"] = "Reply content cannot be empty."
@@ -292,6 +367,16 @@ def toggle_like(request, content_type_id: int, object_id: int):
     # reap_orphaned_likes is the authoritative cleanup mechanism.
     if not content_type_target_exists(content_type, object_id):
         raise Http404("Target object does not exist.")
+    model_class = content_type.model_class()
+    target = (
+        model_class._base_manager.filter(pk=object_id).first()
+        if model_class is not None
+        else None
+    )
+    if target is None:
+        raise Http404("Target object does not exist.")
+    if not can_like(request.user, target):
+        raise PermissionDenied
 
     like_key = _redis_like_key(content_type_id, object_id)
     unlike_key = _redis_unlike_key(content_type_id, object_id)

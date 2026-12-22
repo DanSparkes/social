@@ -12,6 +12,7 @@
         {% if request.user.is_authenticated %}
           <a href="{% url 'profile' request.user.username %}" class="text-slate-300 hover:text-white transition">Your Space</a>
           <a href="{% url 'graph:relationship_settings' %}" class="text-slate-300 hover:text-white transition">Relationships</a>
+          <a href="{% url 'privacy_settings' %}" class="text-slate-300 hover:text-white transition">Privacy</a>
         {% endif %}
       </div>
       <div class="flex items-center space-x-4">
@@ -32,6 +33,7 @@
         {% if request.user.is_authenticated %}
           <a href="{% url 'profile' request.user.username %}" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">Your Space</a>
           <a href="{% url 'graph:relationship_settings' %}" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">Relationships</a>
+          <a href="{% url 'privacy_settings' %}" class="px-4 py-3 rounded-xl text-slate-300 hover:bg-slate-700/50 hover:text-white transition flex items-center space-x-3">Privacy</a>
           <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
             <button type="submit" class="w-full text-left px-4 py-3 rounded-xl text-slate-400 hover:bg-slate-700/50 hover:text-white transition">Sign out</button>

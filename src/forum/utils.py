@@ -31,7 +31,10 @@ def create_thread_for_parent(
 
 def prefetch_thread_posts(queryset):
     return queryset.prefetch_related(
-        Prefetch("forum_posts", queryset=Post.objects.order_by("created_at"))
+        Prefetch(
+            "forum_posts",
+            queryset=Post.objects.select_related("author").order_by("created_at"),
+        )
     )
 
 

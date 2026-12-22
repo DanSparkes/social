@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import secrets
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
@@ -56,3 +57,73 @@ class Invitation(models.Model):
     def __str__(self) -> str:
         # PK only: code is a bearer secret and recipient_email is PII.
         return f"Invitation {self.pk}"
+
+
+class UserPrivacySettings(models.Model):
+    """Per-user controls for profile visibility and social interactions.
+
+    Defaults stay conservative but usable: profiles are visible to signed-in
+    members and profile posting is limited to mutual connections.
+    """
+
+    class Visibility(models.TextChoices):
+        PUBLIC = "public", "Anyone"
+        AUTHENTICATED = "authenticated", "Signed-in members"
+        MUTUALS = "mutuals", "Mutual connections"
+        TRUSTED = "trusted", "Trusted connections"
+        PRIVATE = "private", "Only me"
+
+    class PostOnProfile(models.TextChoices):
+        KNOWN = "known", "People I know"
+        MUTUALS = "mutuals", "Mutual connections"
+        TRUSTED = "trusted", "Trusted connections"
+        NO_ONE = "no_one", "No one"
+
+    class ReplyChoice(models.TextChoices):
+        EVERYONE_AUTHENTICATED = "everyone_authenticated", "Any signed-in member"
+        MUTUALS = "mutuals", "Mutual connections"
+        TRUSTED = "trusted", "Trusted connections"
+
+    class MentionChoice(models.TextChoices):
+        EVERYONE_AUTHENTICATED = "everyone_authenticated", "Any signed-in member"
+        MUTUALS = "mutuals", "Mutual connections"
+        TRUSTED = "trusted", "Trusted connections"
+        NO_ONE = "no_one", "No one"
+
+    user: models.OneToOneField[User, User] = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="privacy_settings",
+    )
+    profile_visibility: models.CharField = models.CharField(
+        max_length=24,
+        choices=Visibility.choices,
+        default=Visibility.AUTHENTICATED,
+    )
+    profile_posts_visibility: models.CharField = models.CharField(
+        max_length=24,
+        choices=Visibility.choices,
+        default=Visibility.AUTHENTICATED,
+    )
+    who_can_post_on_profile: models.CharField = models.CharField(
+        max_length=24,
+        choices=PostOnProfile.choices,
+        default=PostOnProfile.MUTUALS,
+    )
+    who_can_reply_to_my_threads: models.CharField = models.CharField(
+        max_length=24,
+        choices=ReplyChoice.choices,
+        default=ReplyChoice.EVERYONE_AUTHENTICATED,
+    )
+    who_can_mention_me: models.CharField = models.CharField(
+        max_length=24,
+        choices=MentionChoice.choices,
+        default=MentionChoice.MUTUALS,
+    )
+    show_activity: models.BooleanField = models.BooleanField(default=False)
+    created_at: models.DateTimeField = models.DateTimeField(auto_now_add=True)
+    updated_at: models.DateTimeField = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        # User PK only: username and email are PII and must not leak via logs.
+        return f"Privacy settings for user {self.user_id}"

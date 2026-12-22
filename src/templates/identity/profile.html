@@ -27,7 +27,13 @@
         {% if request.user.is_authenticated and request.user != profile_user %}
           {% include "graph/partials/relationship_actions.html" with target_user=profile_user %}
         {% endif %}
-        {% if request.user == profile_user %}
+        {% if is_own_profile %}
+        <a
+          href="{% url 'privacy_settings' %}"
+          class="px-4 md:px-6 py-2 border border-slate-600 rounded-full text-slate-300 hover:bg-slate-800 transition text-sm"
+        >
+          Privacy settings
+        </a>
         <button
           @click="editModalOpen = true"
           class="px-4 md:px-6 py-2 border border-slate-600 rounded-full text-slate-300 hover:bg-slate-800 transition text-sm"
@@ -50,6 +56,7 @@
       </p>
     </div>
 
+    {% if is_own_profile %}
     <div
       x-show="editModalOpen"
       x-cloak
@@ -89,14 +96,17 @@
         </div>
       </div>
     </div>
+    {% endif %}
   </div>
 
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
       <div class="lg:col-span-3 space-y-6">
+        {% if can_post_on_profile or is_own_profile %}
         <div class="glass rounded-2xl p-6">
           <h3 class="font-bold text-lg mb-4">Your Space</h3>
           <div class="space-y-2">
+            {% if can_post_on_profile %}
             <button
               type="button"
               @click="createThreadModalOpen = true"
@@ -105,9 +115,20 @@
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
               <span>New Post</span>
             </button>
+            {% endif %}
+            {% if is_own_profile %}
+            <a
+              href="{% url 'privacy_settings' %}"
+              class="w-full py-2 px-4 rounded-lg bg-slate-800/40 text-slate-300 hover:bg-slate-800/70 transition text-left flex items-center space-x-2"
+            >
+              <span>Privacy settings</span>
+            </a>
+            {% endif %}
           </div>
         </div>
+        {% endif %}
       </div>
+      {% if can_view_profile_posts %}
       <div class="lg:col-span-6 space-y-6" id="thread-feed">
         <div id="thread-list" class="space-y-3">
           {% for thread in threads %}
@@ -123,6 +144,8 @@
           {% endfor %}
         </div>
       </div>
+      {% endif %}
+      {% if can_view_activity %}
       <div class="lg:col-span-3 space-y-6">
         <div class="glass rounded-2xl p-6 space-y-4">
           <h3 class="font-bold text-lg mb-4">Active Forums</h3>
@@ -148,9 +171,11 @@
           {% endif %}
         </div>
       </div>
+      {% endif %}
     </div>
   </div>
 
+  {% if can_post_on_profile %}
   <div
     x-show="createThreadModalOpen"
     x-cloak
@@ -187,6 +212,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
 </div>
 {% endblock content %}
 
@@ -209,6 +235,7 @@ function showToast(message) {
 }
 </script>
 
+{% if can_post_on_profile %}
 <script>
 document.addEventListener('htmx:afterSwap', (event) => {
   const target = event.detail && event.detail.target;
@@ -226,4 +253,5 @@ document.addEventListener('htmx:afterSwap', (event) => {
   form.setAttribute('action', profileThreadUrl);
 });
 </script>
+{% endif %}
 {% endblock extra_head %}

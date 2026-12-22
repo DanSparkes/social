@@ -1,7 +1,11 @@
+from importlib import import_module
+
 import pytest
+from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
 from django.test import Client
-from identity.models import Invitation
+from identity.models import Invitation, UserPrivacySettings
+from identity.signals import create_privacy_settings
 
 User = get_user_model()
 
@@ -250,3 +254,133 @@ class TestModelStr:
         assert str(invitation) == f"Invitation {invitation.pk}"
         assert invitation.code not in str(invitation)
         assert invitation.recipient_email not in str(invitation)
+
+    def test_privacy_settings_str_uses_user_id_only(self, test_user):
+        settings_obj = UserPrivacySettings.objects.get(user=test_user)
+        rendered = str(settings_obj)
+
+        assert str(test_user.pk) in rendered
+        assert test_user.username not in rendered
+        assert test_user.email not in rendered
+
+
+@pytest.mark.django_db
+class TestUserPrivacySettings:
+    """Per-user privacy settings: canonical defaults and auto-creation."""
+
+    def test_defaults_match_canonical_schema(self, test_user):
+        settings_obj = UserPrivacySettings.objects.get(user=test_user)
+
+        assert settings_obj.profile_visibility == "authenticated"
+        assert settings_obj.profile_posts_visibility == "authenticated"
+        assert settings_obj.who_can_post_on_profile == "mutuals"
+        assert settings_obj.who_can_reply_to_my_threads == "everyone_authenticated"
+        assert settings_obj.who_can_mention_me == "mutuals"
+        assert settings_obj.show_activity is False
+        assert settings_obj.created_at is not None
+        assert settings_obj.updated_at is not None
+
+    @pytest.mark.parametrize(
+        ("choice_class", "expected_values"),
+        [
+            (
+                UserPrivacySettings.Visibility,
+                ["public", "authenticated", "mutuals", "trusted", "private"],
+            ),
+            (
+                UserPrivacySettings.PostOnProfile,
+                ["known", "mutuals", "trusted", "no_one"],
+            ),
+            (
+                UserPrivacySettings.ReplyChoice,
+                ["everyone_authenticated", "mutuals", "trusted"],
+            ),
+            (
+                UserPrivacySettings.MentionChoice,
+                ["everyone_authenticated", "mutuals", "trusted", "no_one"],
+            ),
+        ],
+    )
+    def test_choice_values_match_canonical_schema(self, choice_class, expected_values):
+        assert list(choice_class.values) == expected_values
+
+    def test_new_user_gets_privacy_settings(self, db):
+        user = User.objects.create_user(
+            username="privacyuser",
+            email="privacy@example.com",
+            password="password123",
+        )
+
+        settings_obj = UserPrivacySettings.objects.get(user=user)
+        assert settings_obj.profile_visibility == "authenticated"
+        assert settings_obj.who_can_post_on_profile == "mutuals"
+        assert settings_obj.who_can_reply_to_my_threads == "everyone_authenticated"
+
+    def test_saving_existing_user_does_not_duplicate_settings(self, test_user):
+        test_user.bio = "updated"
+        test_user.save()
+
+        assert UserPrivacySettings.objects.filter(user=test_user).count() == 1
+
+    def test_create_signal_handler_is_idempotent(self, test_user):
+        UserPrivacySettings.objects.filter(user=test_user).delete()
+        assert not UserPrivacySettings.objects.filter(user=test_user).exists()
+
+        create_privacy_settings(sender=User, instance=test_user, created=True)
+        create_privacy_settings(sender=User, instance=test_user, created=True)
+
+        assert UserPrivacySettings.objects.filter(user=test_user).count() == 1
+
+    def test_create_signal_handler_skips_existing_users(self, test_user):
+        UserPrivacySettings.objects.filter(user=test_user).delete()
+
+        create_privacy_settings(sender=User, instance=test_user, created=False)
+
+        assert not UserPrivacySettings.objects.filter(user=test_user).exists()
+
+
+@pytest.mark.django_db
+class TestPrivacySettingsBackfill:
+    """Data migration creates default rows for users that lack them."""
+
+    def _run_backfill(self):
+        module = import_module(
+            "identity.migrations.0005_backfill_user_privacy_settings"
+        )
+        module.backfill_user_privacy_settings(django_apps, None)
+
+    def test_backfill_creates_rows_for_existing_users(self):
+        legacy_users = User.objects.bulk_create(
+            [
+                User(username="legacy1", email="legacy1@example.com"),
+                User(username="legacy2", email="legacy2@example.com"),
+            ]
+        )
+        assert UserPrivacySettings.objects.filter(user__in=legacy_users).count() == 0
+
+        self._run_backfill()
+
+        assert UserPrivacySettings.objects.filter(user__in=legacy_users).count() == 2
+        for user in legacy_users:
+            settings_obj = UserPrivacySettings.objects.get(user=user)
+            assert settings_obj.profile_visibility == "authenticated"
+            assert settings_obj.who_can_post_on_profile == "mutuals"
+            assert settings_obj.who_can_reply_to_my_threads == "everyone_authenticated"
+
+    def test_backfill_is_idempotent_and_preserves_existing_settings(self, test_user):
+        UserPrivacySettings.objects.filter(user=test_user).update(
+            profile_visibility=UserPrivacySettings.Visibility.PRIVATE
+        )
+        legacy_user = User.objects.bulk_create(
+            [User(username="legacy3", email="legacy3@example.com")]
+        )[0]
+
+        self._run_backfill()
+        self._run_backfill()
+
+        assert UserPrivacySettings.objects.filter(user=test_user).count() == 1
+        assert (
+            UserPrivacySettings.objects.get(user=test_user).profile_visibility
+            == UserPrivacySettings.Visibility.PRIVATE
+        )
+        assert UserPrivacySettings.objects.filter(user=legacy_user).count() == 1

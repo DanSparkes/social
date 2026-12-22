@@ -20,8 +20,12 @@
 
       {# ── Post actions ── #}
       <div class="flex items-center space-x-4 mt-4 pt-3 border-t border-slate-700/50">
-        {% like_button post %}
-        <button class="text-slate-400 hover:text-slate-200 transition text-sm">Report</button>
+        {% if post.can_like %}
+          {% like_button post %}
+        {% endif %}
+        {% if post.can_report %}
+          <button class="text-slate-400 hover:text-slate-200 transition text-sm">Report</button>
+        {% endif %}
       </div>
     </div>
 
