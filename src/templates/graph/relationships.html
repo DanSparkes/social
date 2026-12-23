@@ -5,10 +5,10 @@
 {% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
 
 {% block content %}
-<div class="max-w-3xl mx-auto space-y-4">
-  <div>
-    <h1 class="text-2xl font-bold mb-1">Relationships</h1>
-    <p class="text-nex-muted text-sm">Manage your relationships, trust, and blocked accounts.</p>
+<div class="max-w-3xl mx-auto space-y-6">
+  <div class="space-y-1.5">
+    <h1 class="text-2xl font-bold">Relationships</h1>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-2xl">Manage your relationships, trust, and blocked accounts.</p>
   </div>
 
   <section class="window-panel" aria-labelledby="relationships-heading">
@@ -17,24 +17,24 @@
       <span class="window-titlebar-label">Your Relationships</span>
     </div>
     <div class="window-panel-body">
-      <h2 id="relationships-heading" class="font-bold text-lg mb-4">Your Relationships</h2>
+      <h2 id="relationships-heading" class="font-bold text-lg mb-5">Your Relationships</h2>
       {% regroup relationships|dictsort:"status" by status as status_groups %}
       {% for status_group in status_groups %}
         {% if status_group.grouper == "pending" %}
-        <div class="mb-6">
-          <h3 class="text-sm font-bold uppercase tracking-wide text-nex-muted mb-2">Pending</h3>
-          <ul class="space-y-2">
+        <div class="mb-7">
+          <h3 class="text-sm font-bold uppercase tracking-wide text-nex-muted mb-3">Pending</h3>
+          <ul class="space-y-3">
             {% for item in status_group.list %}
-            <li class="flex items-center justify-between gap-3 bevel-inset bg-nex-surface p-3">
+            <li class="flex items-center justify-between gap-4 bevel-inset bg-nex-surface px-4 py-3.5">
               <div class="min-w-0">
                 <a href="{% url 'profile' item.other_user.username %}" class="font-bold text-nex-text">@{{ item.other_user.username }}</a>
-                <p class="text-xs text-nex-muted">
+                <p class="mt-1 text-xs text-nex-muted">
                   <span>Pending</span>
                   <span aria-hidden="true">·</span>
                   <span>{% if item.is_initiator %}You requested{% else %}They requested{% endif %}</span>
                 </p>
               </div>
-              <span class="px-2 py-0.5 text-xs border border-nex-border bg-nex-card text-nex-muted shrink-0 rounded">Pending</span>
+              <span class="px-2.5 py-1 text-xs border border-nex-border bg-nex-card text-nex-muted shrink-0 rounded">Pending</span>
             </li>
             {% endfor %}
           </ul>
@@ -42,22 +42,22 @@
         {% elif status_group.grouper == "active" %}
           {% regroup status_group.list|dictsort:"tier" by tier as tier_groups %}
           {% for tier_group in tier_groups %}
-          <div class="mb-6">
-            <h3 class="text-sm font-bold uppercase tracking-wide text-nex-muted mb-2">
+          <div class="mb-7">
+            <h3 class="text-sm font-bold uppercase tracking-wide text-nex-muted mb-3">
               {% if tier_group.grouper == "TRUSTED" %}Trusted{% elif tier_group.grouper == "None" or not tier_group.grouper %}Connected{% else %}Connected{% endif %}
             </h3>
-            <ul class="space-y-2">
+            <ul class="space-y-3">
               {% for item in tier_group.list %}
-              <li class="flex items-center justify-between gap-3 bevel-inset bg-nex-surface p-3">
+              <li class="flex items-center justify-between gap-4 bevel-inset bg-nex-surface px-4 py-3.5">
                 <div class="min-w-0">
                   <a href="{% url 'profile' item.other_user.username %}" class="font-bold text-nex-text">@{{ item.other_user.username }}</a>
-                  <p class="text-xs text-nex-muted">
+                  <p class="mt-1 text-xs text-nex-muted">
                     <span>{% if item.tier == "TRUSTED" %}Trusted{% else %}Connected{% endif %}</span>
                     <span aria-hidden="true">·</span>
                     <span>{% if item.is_initiator %}You requested{% else %}They requested{% endif %}</span>
                   </p>
                 </div>
-                <span class="px-2 py-0.5 text-xs border shrink-0 rounded {% if item.tier == 'TRUSTED' %}border-nex-primary text-nex-primary{% else %}border-nex-border bg-nex-card text-nex-muted{% endif %}">
+                <span class="px-2.5 py-1 text-xs border shrink-0 rounded {% if item.tier == 'TRUSTED' %}border-nex-primary text-nex-primary bg-nex-card{% else %}border-nex-border bg-nex-card text-nex-muted{% endif %}">
                   {% if item.tier == "TRUSTED" %}Trusted{% else %}Connected{% endif %}
                 </span>
               </li>
@@ -67,11 +67,11 @@
           {% endfor %}
         {% else %}
           {# Future-proofing: render rows for any status not explicitly handled above #}
-          <div class="mb-6">
-            <h3 class="text-sm font-bold uppercase tracking-wide text-nex-muted mb-2">{{ status_group.grouper|capfirst }}</h3>
-            <ul class="space-y-2">
+          <div class="mb-7">
+            <h3 class="text-sm font-bold uppercase tracking-wide text-nex-muted mb-3">{{ status_group.grouper|capfirst }}</h3>
+            <ul class="space-y-3">
               {% for item in status_group.list %}
-              <li class="flex items-center justify-between gap-3 bevel-inset bg-nex-surface p-3">
+              <li class="flex items-center justify-between gap-4 bevel-inset bg-nex-surface px-4 py-3.5">
                 <div class="min-w-0">
                   <a href="{% url 'profile' item.other_user.username %}" class="font-bold text-nex-text">@{{ item.other_user.username }}</a>
                 </div>
@@ -93,9 +93,9 @@
       <span class="window-titlebar-label">Blocked Accounts</span>
     </div>
     <div class="window-panel-body">
-      <h2 id="blocks-heading" class="font-bold text-lg mb-4">Blocked Accounts</h2>
+      <h2 id="blocks-heading" class="font-bold text-lg mb-5">Blocked Accounts</h2>
       {% for block in blocks %}
-      <div data-blocked-row class="flex items-center justify-between gap-3 bevel-inset bg-nex-surface p-3 mb-2">
+      <div data-blocked-row class="flex items-center justify-between gap-4 bevel-inset bg-nex-surface px-4 py-3.5 mb-2.5">
         <span class="font-bold text-nex-text">@{{ block.blocked.username }}</span>
         <button
           type="button"

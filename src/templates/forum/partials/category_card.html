@@ -10,8 +10,8 @@
         <span class="window-titlebar-label">{{ category.name }}</span>
     </div>
     <div class="window-panel-body">
-        <p class="text-nex-muted text-sm mb-4 leading-relaxed min-h-[3.5rem]">{{ category.description|truncatewords:20 }}</p>
-        <div class="flex items-center justify-between gap-2 text-sm border-t border-nex-border/40 pt-3">
+        <p class="text-nex-muted text-sm mb-5 leading-relaxed min-h-[4rem]">{{ category.description|truncatewords:20 }}</p>
+        <div class="flex items-center justify-between gap-3 text-sm border-t border-nex-border/40 pt-3.5">
             <span class="text-nex-muted"><strong class="text-nex-text">{{ category.topic_count }}</strong> topic{{ category.topic_count|pluralize }}</span>
             <span class="text-nex-primary font-bold underline">Open »</span>
         </div>

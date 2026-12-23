@@ -2,11 +2,11 @@
       hx-target="#category-list"
       hx-swap="afterbegin"
       hx-on::after-request="if(event.detail.successful){ document.getElementById('no-categories')?.remove(); this.reset(); $dispatch('close-modal'); }"
-      class="space-y-4">
+      class="space-y-5">
     {% csrf_token %}
 
     <div>
-        <label for="name" class="block text-sm font-bold text-nex-text mb-1">Name</label>
+        <label for="name" class="block text-sm font-bold text-nex-text mb-2">Name</label>
         <input type="text" id="name" name="name" value="{{ name|default:'' }}"
                required
                class="form-field"
@@ -14,18 +14,18 @@
                autocomplete="off"
                placeholder="e.g. Music, Gaming, Art">
         {% if errors.name %}
-            <p class="mt-1 text-sm text-[rgb(var(--nex-danger))] font-bold">{{ errors.name }}</p>
+            <p class="mt-1.5 text-sm text-[rgb(var(--nex-danger))] font-bold">{{ errors.name }}</p>
         {% endif %}
     </div>
 
     <div>
-        <label for="description" class="block text-sm font-bold text-nex-text mb-1">Description</label>
+        <label for="description" class="block text-sm font-bold text-nex-text mb-2">Description</label>
         <textarea id="description" name="description" rows="3"
                   class="form-field"
                   placeholder="What is this forum about?">{{ description|default:'' }}</textarea>
     </div>
 
-    <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+    <div class="flex flex-col-reverse sm:flex-row justify-end gap-3 pt-3">
         <button type="button"
                 @click="$dispatch('close-modal')"
                 class="btn-secondary">

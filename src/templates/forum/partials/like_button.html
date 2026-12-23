@@ -2,7 +2,7 @@
 <button hx-post="{% url 'toggle_like' content_type_id=content_type_id object_id=object_id %}"
         hx-target="this"
         hx-swap="outerHTML"
-        class="inline-flex items-center gap-1.5 min-h-[44px] px-1 text-sm font-bold underline {% if liked %}text-[#b03060]{% else %}text-nex-primary{% endif %}">
+        class="inline-flex items-center gap-2 min-h-[44px] px-2 cursor-pointer text-sm font-bold underline {% if liked %}text-[#b03060]{% else %}text-nex-primary{% endif %}">
   {% if liked %}
   <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
     <path d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>

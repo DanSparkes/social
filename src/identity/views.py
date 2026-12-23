@@ -44,6 +44,7 @@ from identity.models import (
     generate_invite_code,
 )
 from identity.services import (
+    ACCENT_PRESET_TOKENS,
     DEFAULT_ACCENT_PRESET,
     DEFAULT_PROFILE_LAYOUT,
     default_theme_config,
@@ -304,11 +305,44 @@ def _safe_website_url(value: str) -> str:
 
 
 def _preview_context(customization: ProfileCustomization) -> dict[str, Any]:
+    theme = resolve_profile_theme(customization)
     return {
-        "preview_theme": resolve_profile_theme(customization),
+        "preview_theme": theme,
         "preview_customization": customization,
         "preview_website_url": _safe_website_url(customization.website_url),
+        "preview_section_order": {
+            section: index
+            for index, section in enumerate(theme["layout"]["section_order"], start=1)
+        },
     }
+
+
+def _saved_color_tokens(customization: ProfileCustomization) -> dict[str, str]:
+    initial = ProfileCustomizationForm(instance=customization).initial
+    preset = initial.get("accent_preset")
+    if not isinstance(preset, str) or preset not in ACCENT_PRESET_TOKENS:
+        preset = DEFAULT_ACCENT_PRESET
+    accent = initial.get("color_accent")
+    if not isinstance(accent, str) or not accent:
+        accent = ACCENT_PRESET_TOKENS[preset]
+    return {
+        "bg": str(initial.get("color_bg", "")),
+        "surface": str(initial.get("color_surface", "")),
+        "text": str(initial.get("color_text", "")),
+        "muted": str(initial.get("color_muted", "")),
+        "accent": accent,
+    }
+
+
+def _preview_trigger_payload(form: ProfileCustomizationForm) -> str:
+    return json.dumps(
+        {
+            "profileCustomizationPreviewed": {
+                "colors": dict(form.adjusted_colors),
+                "adjustments": list(form.color_adjustments),
+            }
+        }
+    )
 
 
 def _log_invalid_profile_customization(
@@ -333,7 +367,13 @@ def _render_profile_customization_form(
     response = render(
         request,
         PROFILE_CUSTOMIZATION_PARTIAL_TEMPLATE,
-        {"form": form, "saved": saved, "reset": reset},
+        {
+            "form": form,
+            "saved": saved,
+            "reset": reset,
+            "color_adjustments": getattr(form, "color_adjustments", []),
+            "color_values": getattr(form, "adjusted_colors", {}),
+        },
     )
     if saved:
         response["HX-Trigger"] = PROFILE_CUSTOMIZATION_SAVED_TRIGGER
@@ -345,10 +385,24 @@ def _profile_customization_preview(
 ) -> HttpResponse:
     form = ProfileCustomizationForm(request.POST, instance=customization)
     if form.is_valid():
-        context = {**_preview_context(form.instance), "preview_invalid": False}
-    else:
-        customization.refresh_from_db()
-        context = {**_preview_context(customization), "preview_invalid": True}
+        context = {
+            **_preview_context(form.instance),
+            "preview_invalid": False,
+            "form": form,
+            "color_adjustments": form.color_adjustments,
+            "color_values": form.adjusted_colors,
+        }
+        response = render(request, PROFILE_CUSTOMIZATION_PREVIEW_TEMPLATE, context)
+        response["HX-Trigger"] = _preview_trigger_payload(form)
+        return response
+    customization.refresh_from_db()
+    context = {
+        **_preview_context(customization),
+        "preview_invalid": True,
+        "form": form,
+        "color_adjustments": [],
+        "color_values": _saved_color_tokens(customization),
+    }
     return render(request, PROFILE_CUSTOMIZATION_PREVIEW_TEMPLATE, context)
 
 
@@ -394,19 +448,22 @@ def profile_customization(request: HttpRequest) -> HttpResponse:
         form = ProfileCustomizationForm(request.POST, instance=customization)
         if form.is_valid():
             preset = str(form.cleaned_data["accent_preset"])
+            adjustments = list(form.color_adjustments)
             with transaction.atomic():
                 form.save()
             logger.info(
                 PROFILE_CUSTOMIZATION_UPDATED_EVENT,
-                extra={"user_id": request.user.pk, "preset": preset},
+                extra={
+                    "user_id": request.user.pk,
+                    "preset": preset,
+                    "adjusted_fields": ", ".join(
+                        str(adjustment["field"]) for adjustment in adjustments
+                    ),
+                },
             )
             increment_profile_theme_counter(preset)
             if _is_htmx_request(request):
-                return _render_profile_customization_form(
-                    request,
-                    ProfileCustomizationForm(instance=customization),
-                    saved=True,
-                )
+                return _render_profile_customization_form(request, form, saved=True)
             messages.success(request, PROFILE_CUSTOMIZATION_SAVED_MESSAGE)
             return redirect("profile_customization")
 
@@ -416,10 +473,16 @@ def profile_customization(request: HttpRequest) -> HttpResponse:
         customization.refresh_from_db()
     else:
         if _is_truthy(request.GET.get("preview")):
+            stored_form = ProfileCustomizationForm(instance=customization)
             return render(
                 request,
                 PROFILE_CUSTOMIZATION_PREVIEW_TEMPLATE,
-                _preview_context(customization),
+                {
+                    **_preview_context(customization),
+                    "form": stored_form,
+                    "color_adjustments": [],
+                    "color_values": _saved_color_tokens(customization),
+                },
             )
         form = ProfileCustomizationForm(instance=customization)
 
@@ -432,6 +495,8 @@ def profile_customization(request: HttpRequest) -> HttpResponse:
         {
             "form": form,
             "saved": False,
+            "color_adjustments": getattr(form, "color_adjustments", []),
+            "color_values": getattr(form, "adjusted_colors", {}),
             **_preview_context(customization),
         },
     )

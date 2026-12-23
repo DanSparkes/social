@@ -11,23 +11,23 @@
   @open-modal.window="createTopicModalOpen = true"
   @close-modal.window="createTopicModalOpen = false"
   @threadCreated.window="createTopicModalOpen = false">
-  <section class="py-4">
+  <section>
     <div class="max-w-5xl mx-auto">
-      <div class="window-panel mb-4">
+      <div class="window-panel mb-5">
         <div class="window-titlebar">
           <span class="window-titlebar-icon" aria-hidden="true">{{ category.name|first|upper }}</span>
           <span class="window-titlebar-label">{{ category.name }}</span>
         </div>
         <div class="window-panel-body">
-          <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
-            <div class="flex items-start gap-3">
+          <div class="flex flex-col md:flex-row md:items-start justify-between gap-5">
+            <div class="flex items-start gap-4">
               <div class="avatar-frame w-14 h-14 flex items-center justify-center text-nex-primary font-bold text-2xl flex-shrink-0">
                 {{ category.name|first|upper }}
               </div>
               <div>
-                <p class="text-xs text-nex-muted mb-1"><a href="{% url 'forums' %}">Forums</a> / <span>{{ category.name }}</span></p>
+                <p class="text-xs text-nex-muted mb-2"><a href="{% url 'forums' %}">Forums</a> / <span>{{ category.name }}</span></p>
                 <h1 class="text-2xl font-bold">{{ category.name }}</h1>
-                <p class="text-sm text-nex-muted mt-1">{{ category.description }}</p>
+                <p class="text-sm text-nex-muted mt-1.5 leading-relaxed">{{ category.description }}</p>
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-4">
@@ -55,11 +55,11 @@
           <span class="window-titlebar-label">Topics</span>
         </div>
         <div class="window-panel-body">
-          <div id="thread-list" class="space-y-3">
+          <div id="thread-list" class="space-y-4">
             {% for thread in threads %}
               {% include "forum/partials/thread_card.html" with thread=thread %}
             {% empty %}
-              <div id="thread-empty-state" class="bevel-inset bg-nex-surface p-8 text-center">
+              <div id="thread-empty-state" class="bevel-inset bg-nex-surface px-6 py-10 text-center">
                 <p class="text-nex-muted">No topics yet. Be the first to start a conversation.</p>
               </div>
             {% endfor %}
@@ -73,19 +73,19 @@
     x-show="createTopicModalOpen"
     x-cloak
     @keydown.escape.window="createTopicModalOpen = false"
-    class="fixed inset-0 z-50 flex items-center justify-center p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
     role="dialog" aria-modal="true" aria-label="New topic">
     <div class="absolute inset-0 retro-backdrop-dark" @click="createTopicModalOpen = false" aria-hidden="true"></div>
     <div @click.away="createTopicModalOpen = false" class="window-panel relative w-full max-w-lg">
       <div class="window-titlebar">
         <span class="window-titlebar-icon" aria-hidden="true">+</span>
         <span class="window-titlebar-label">New Topic</span>
-        <button @click="createTopicModalOpen = false" class="ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
+        <button @click="createTopicModalOpen = false" class="ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border rounded text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
       </div>
       <div class="window-panel-body">
-        <h2 class="text-xl font-bold mb-4">New Topic</h2>
+        <h2 class="text-xl font-bold mb-5">New Topic</h2>
         <div id="form-container" hx-get="{% url 'create_thread' category.slug %}" hx-trigger="load" hx-swap="innerHTML">
-          <div class="flex items-center justify-center py-8"><div class="text-sm text-nex-muted">Loading form...</div></div>
+          <div class="flex items-center justify-center py-10"><div class="text-sm text-nex-muted">Loading form...</div></div>
         </div>
       </div>
     </div>

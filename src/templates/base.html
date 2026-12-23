@@ -46,19 +46,19 @@
   {% block layout %}
   {% include "partials/navbar.html" %}
 
-  <main id="main-content" class="max-w-6xl mx-auto px-4 py-6 flex-1 w-full">
+  <main id="main-content" class="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full">
     {% block content %}{% endblock content %}
   </main>
 
   <footer class="retro-footer mt-auto">
-    <div class="max-w-6xl mx-auto px-4 py-4 text-center">
-      <div class="badges-row mb-3" aria-hidden="true">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 text-center">
+      <div class="badges-row mb-4" aria-hidden="true">
         <span class="badge-88">BEST VIEWED<br>ANY BROWSER</span>
         <span class="badge-88 badge-88-alt">VALID HTML<br>ENERGY</span>
         <span class="badge-88 badge-88-hot">MADE WITH<br>♥ HUMANS</span>
         <span class="badge-88 badge-88-gray">NO<br>ALGORITHMS</span>
       </div>
-      <p class="mb-2">© {{ year|default:"2026" }} Nexopia · <span class="font-bold">best viewed in any browser</span></p>
+      <p class="mb-2.5">© {{ year|default:"2026" }} Nexopia · <span class="font-bold">best viewed in any browser</span></p>
       <p class="flex items-center justify-center gap-2 flex-wrap">
         <span class="hit-counter-label" aria-hidden="true">You are visitor #</span>
         <span class="hit-counter" aria-hidden="true">001337</span>

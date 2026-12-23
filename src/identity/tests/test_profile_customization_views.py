@@ -1,18 +1,30 @@
 from __future__ import annotations
 
+import json
 import logging
+import re
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.test import Client
 from django.urls import reverse
 from identity.models import ProfileCustomization
 from identity.services import (
+    ALLOWED_THEME_COLOR_KEYS,
+    COLOR_FIELD_NAMES,
+    COLOR_PALETTE,
+    COLOR_SLOT_LABELS,
+    COLOR_TOKEN_LABELS,
     PROFILE_THEME_PRESET_COUNTER_PREFIX,
     PROFILE_THEME_UPDATED_COUNTER,
+    auto_fit_theme_colors,
+    contrast_ratio,
     default_theme_config,
+    relative_luminance,
 )
 
 User = get_user_model()
@@ -74,6 +86,130 @@ INVALID_FIELD_CASES: list[tuple[str, str]] = [
     ("display_name", "x" * 61),
     ("tagline", "x" * 121),
     ("location_text", "x" * 81),
+]
+
+CONTRAST_COLOR_LABELS: dict[str, str] = {
+    "text": "Text color",
+    "muted": "Muted text color",
+    "accent": "Accent color",
+    "bg": "Background color",
+    "surface": "Surface color",
+}
+
+
+def _expected_contrast_message(foreground_key: str, background_key: str) -> str:
+    return (
+        f"{CONTRAST_COLOR_LABELS[foreground_key]} is too similar to "
+        f"{CONTRAST_COLOR_LABELS[background_key]}. Choose colors with more "
+        "contrast so profile text stays readable (at least 4.5:1 contrast)."
+    )
+
+
+def _assert_readable_colors(colors: dict[str, str]) -> None:
+    assert set(colors) == set(ALLOWED_THEME_COLOR_KEYS)
+    for token in colors.values():
+        assert token in COLOR_PALETTE
+    for foreground_key in ("text", "muted", "accent"):
+        for background_key in ("bg", "surface"):
+            assert (
+                contrast_ratio(
+                    COLOR_PALETTE[colors[foreground_key]],
+                    COLOR_PALETTE[colors[background_key]],
+                )
+                >= 4.5
+            )
+
+
+def _assert_adjustments_are_safe(adjustments: list[dict[str, str]]) -> None:
+    for adjustment in adjustments:
+        assert adjustment["field"] in COLOR_FIELD_NAMES.values()
+        slot = adjustment["field"].removeprefix("color_")
+        assert adjustment["label"] == COLOR_SLOT_LABELS[slot]
+        assert adjustment["from_label"] == COLOR_TOKEN_LABELS[adjustment["from_token"]]
+        assert adjustment["to_label"] == COLOR_TOKEN_LABELS[adjustment["to_token"]]
+        message = adjustment["message"]
+        assert "theme_config" not in message
+        assert "colors." not in message
+        assert "#" not in message
+        for hex_color in COLOR_PALETTE.values():
+            assert hex_color not in message
+
+
+def _submitted_tokens(color_overrides: dict[str, str]) -> dict[str, str]:
+    return {
+        field_name.removeprefix("color_"): color_overrides[field_name]
+        for field_name in COLOR_FIELD_NAMES.values()
+        if field_name in color_overrides
+    }
+
+
+UNREADABLE_COLOR_POST_CASES: list[tuple[dict[str, str], str, str]] = [
+    (
+        {
+            "color_bg": "retro-bg",
+            "color_surface": "retro-card",
+            "color_text": "slate-500",
+            "color_muted": "retro-text",
+            "color_accent": "retro-text",
+        },
+        "color_text",
+        _expected_contrast_message("text", "bg"),
+    ),
+    (
+        {
+            "color_bg": "retro-bg",
+            "color_surface": "retro-accent",
+            "color_text": "retro-text",
+            "color_muted": "slate-950",
+            "color_accent": "slate-950",
+        },
+        "color_text",
+        _expected_contrast_message("text", "surface"),
+    ),
+    (
+        {
+            "color_bg": "retro-bg",
+            "color_surface": "retro-card",
+            "color_text": "retro-text",
+            "color_muted": "slate-500",
+            "color_accent": "retro-text",
+        },
+        "color_muted",
+        _expected_contrast_message("muted", "bg"),
+    ),
+    (
+        {
+            "color_bg": "retro-bg",
+            "color_surface": "retro-accent",
+            "color_text": "slate-950",
+            "color_muted": "retro-text",
+            "color_accent": "slate-950",
+        },
+        "color_muted",
+        _expected_contrast_message("muted", "surface"),
+    ),
+    (
+        {
+            "color_bg": "retro-bg",
+            "color_surface": "retro-card",
+            "color_text": "retro-text",
+            "color_muted": "retro-text",
+            "color_accent": "slate-500",
+        },
+        "color_accent",
+        _expected_contrast_message("accent", "bg"),
+    ),
+    (
+        {
+            "color_bg": "retro-bg",
+            "color_surface": "retro-accent",
+            "color_text": "slate-950",
+            "color_muted": "slate-950",
+            "color_accent": "retro-text",
+        },
+        "color_accent",
+        _expected_contrast_message("accent", "surface"),
+    ),
 ]
 
 
@@ -229,6 +365,55 @@ class TestProfileCustomizationSettingsPage:
         ):
             assert f'name="{field_name}"' in content
 
+    def test_get_renders_color_autofit_controls_and_js_hooks(self, owner):
+        response = _client_for(owner).get(reverse("profile_customization"))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        changed_color_input = re.search(
+            r'<input[^>]*name="changed_color"[^>]*>', content
+        )
+        assert changed_color_input is not None
+        assert 'type="hidden"' in changed_color_input.group(0)
+        assert 'id="id_changed_color"' in changed_color_input.group(0)
+        assert (
+            'data-profile-color-fields="color_bg color_surface color_text '
+            'color_muted color_accent"' in content
+        )
+        for field_name in (
+            "color_bg",
+            "color_surface",
+            "color_text",
+            "color_muted",
+            "color_accent",
+        ):
+            select = re.search(
+                rf'<select[^>]*name="{field_name}"[^>]*>.*?</select>',
+                content,
+                re.DOTALL,
+            )
+            assert select is not None
+            select_html = select.group(0)
+            assert '<optgroup label="Recommended">' in select_html
+            assert '<optgroup label="All colors">' in select_html
+            if field_name == "color_accent":
+                assert "Use accent preset" in select_html
+        assert "data-profile-color-adjustments" in content
+        assert "data-profile-color-adjustments-list" in content
+        assert re.search(
+            r"addEventListener\(\s*'profileCustomizationPreviewed'", content
+        )
+        assert re.search(r"addEventListener\(\s*'change'", content)
+        for key, field_name in (
+            ("bg", "color_bg"),
+            ("surface", "color_surface"),
+            ("text", "color_text"),
+            ("muted", "color_muted"),
+            ("accent", "color_accent"),
+        ):
+            assert re.search(rf"{key}:\s*'{field_name}'", content)
+        assert "textContent" in content
+
     def test_get_creates_missing_settings_row(self, owner):
         ProfileCustomization.objects.filter(user=owner).delete()
 
@@ -252,6 +437,67 @@ class TestProfileCustomizationSettingsPage:
         assert 'hx-target="#profile-customization-panel"' in content
         assert 'hx-swap="innerHTML"' in content
         assert "status" not in content or "profile-customization-saved" not in content
+
+    def test_desktop_layout_places_preview_in_sticky_side_column(self, owner):
+        response = _client_for(owner).get(reverse("profile_customization"))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert (
+            'class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start"' in content
+        )
+        assert 'class="window-panel min-w-0 lg:col-span-8"' in content
+        assert (
+            'class="min-w-0 lg:col-span-4 lg:sticky lg:top-20 lg:self-start '
+            'lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"' in content
+        )
+        assert content.index("lg:col-span-8") < content.index("lg:col-span-4")
+
+    def test_preview_column_only_sticks_and_clamps_on_large_screens(self, owner):
+        response = _client_for(owner).get(reverse("profile_customization"))
+        content = response.content.decode()
+
+        match = re.search(r'<div class="([^"]*lg:col-span-4[^"]*)"', content)
+        assert match is not None
+        classes = match.group(1).split()
+        assert "min-w-0" in classes
+        for utility in (
+            "sticky",
+            "top-20",
+            "self-start",
+            "max-h-[calc(100vh-7rem)]",
+            "overflow-y-auto",
+        ):
+            assert f"lg:{utility}" in classes
+            assert utility not in classes
+
+    def test_preview_side_panel_preserves_htmx_hooks_and_reset_controls(self, owner):
+        response = _client_for(owner).get(reverse("profile_customization"))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert content.count('id="profile-customization-panel"') == 1
+        assert content.count('id="profile-customization-form"') == 1
+        assert content.count('id="profile-customization-preview"') == 1
+        assert content.count('hx-post="/settings/profile/"') == 3
+        assert content.count('hx-target="#profile-customization-panel"') == 2
+        assert content.count('hx-target="#profile-customization-preview"') == 1
+        assert content.count('hx-swap="innerHTML"') == 3
+        assert 'hx-include="#profile-customization-form"' in content
+        assert (
+            'hx-trigger="input changed delay:300ms '
+            "from:#profile-customization-form, "
+            "change from:#profile-customization-form, "
+            'profileCustomizationSaved from:body"'
+        ) in content
+        assert 'hx-vals=\'{"preview": "1"}\'' in content
+        assert 'id="profile-customization-reset-form"' in content
+        assert (
+            'hx-confirm="Reset your profile customization to the default?"' in content
+        )
+        assert "Reset to default" in content
+        assert "profile-theme-preview" in content
+        assert 'data-profile-layout="' in content
 
 
 @pytest.mark.django_db
@@ -345,13 +591,223 @@ class TestProfileCustomizationSave:
     def test_post_blank_color_accent_uses_preset_token(self, owner):
         response = _client_for(owner).post(
             reverse("profile_customization"),
-            {**VALID_CUSTOMIZATION_POST, "accent_preset": "forest", "color_accent": ""},
+            {
+                **VALID_CUSTOMIZATION_POST,
+                "accent_preset": "forest",
+                "color_bg": "retro-bg",
+                "color_surface": "retro-card",
+                "color_text": "retro-text",
+                "color_muted": "retro-muted",
+                "color_accent": "",
+            },
         )
 
         assert response.status_code == 302
         saved = _customization_values(owner)
         assert saved["theme_config"]["preset"] == "forest"
         assert saved["theme_config"]["colors"]["accent"] == "green-800"
+
+    @pytest.mark.parametrize(
+        ("color_overrides", "expected_field", "expected_message"),
+        UNREADABLE_COLOR_POST_CASES,
+    )
+    def test_post_unreadable_colors_auto_fits_and_saves(
+        self,
+        owner,
+        caplog,
+        color_overrides,
+        expected_field,
+        expected_message,
+    ):
+        submitted_tokens = _submitted_tokens(color_overrides)
+        expected_fit = auto_fit_theme_colors(
+            submitted_tokens,
+            changed_field=expected_field,
+            preset=VALID_CUSTOMIZATION_POST["accent_preset"],
+        )
+        assert expected_fit["error"] is None
+        fixed_key = expected_field.removeprefix("color_")
+        assert expected_fit["colors"][fixed_key] == color_overrides[expected_field]
+
+        with caplog.at_level(logging.INFO, logger="identity.views"):
+            response = _client_for(owner).post(
+                reverse("profile_customization"),
+                {
+                    **VALID_CUSTOMIZATION_POST,
+                    **color_overrides,
+                    "changed_color": expected_field,
+                },
+            )
+
+        assert response.status_code == 302
+        saved = _customization_values(owner)
+        saved_colors = saved["theme_config"]["colors"]
+        assert saved_colors == expected_fit["colors"]
+        _assert_readable_colors(saved_colors)
+        assert saved_colors[fixed_key] == color_overrides[expected_field]
+        assert saved["theme_config"]["preset"] == "ocean"
+        assert expected_fit["adjustments"]
+        _assert_adjustments_are_safe(expected_fit["adjustments"])
+
+        records = _updated_records(caplog)
+        assert len(records) == 1
+        assert vars(records[0]).get("user_id") == owner.pk
+        assert vars(records[0]).get("preset") == "ocean"
+        adjusted_fields = str(vars(records[0]).get("adjusted_fields"))
+        for adjustment in expected_fit["adjustments"]:
+            assert adjustment["field"] in adjusted_fields
+        rendered = records[0].getMessage() + " " + repr(vars(records[0]))
+        for token in color_overrides.values():
+            assert token not in rendered
+            assert COLOR_PALETTE[token] not in rendered
+        assert cache.get(PROFILE_THEME_UPDATED_COUNTER) == 1
+        assert cache.get(f"{PROFILE_THEME_PRESET_COUNTER_PREFIX}:ocean") == 1
+        assert expected_message not in rendered
+
+    def test_post_htmx_auto_fit_returns_adjusted_values_and_adjustments(self, owner):
+        color_overrides = UNREADABLE_COLOR_POST_CASES[0][0]
+        payload = {
+            **VALID_CUSTOMIZATION_POST,
+            **color_overrides,
+            "changed_color": "color_text",
+        }
+
+        response = _client_for(owner).post(
+            reverse("profile_customization"), payload, HTTP_HX_REQUEST="true"
+        )
+
+        assert response.status_code == 200
+        assert response["HX-Trigger"] == "profileCustomizationSaved"
+        form = response.context["form"]
+        saved_colors = _customization_values(owner)["theme_config"]["colors"]
+        assert form.color_adjustments
+        assert response.context["color_adjustments"] == form.color_adjustments
+        assert response.context["color_values"] == saved_colors
+        assert form["color_bg"].value() == saved_colors["bg"]
+        assert form.cleaned_data["color_text"] == "slate-500"
+        _assert_readable_colors(saved_colors)
+        _assert_adjustments_are_safe(form.color_adjustments)
+        content = response.content.decode()
+        assert "theme_config" not in content
+        assert "colors.bg" not in content
+        assert "colors.surface" not in content
+        assert "Colors adjusted so everything stays readable" in content
+        for adjustment in form.color_adjustments:
+            assert adjustment["message"] in content
+        assert 'id="id_changed_color"' in content
+        assert 'value="color_text"' in content
+
+    def test_post_without_changed_color_derives_changed_slot_and_auto_fits(self, owner):
+        payload = {
+            **VALID_CUSTOMIZATION_POST,
+            "accent_preset": "retro",
+            "color_bg": "retro-bg",
+            "color_surface": "retro-card",
+            "color_text": "slate-500",
+            "color_muted": "retro-muted",
+            "color_accent": "",
+        }
+
+        response = _client_for(owner).post(reverse("profile_customization"), payload)
+
+        assert response.status_code == 302
+        saved_colors = _customization_values(owner)["theme_config"]["colors"]
+        assert saved_colors["text"] == "slate-500"
+        assert saved_colors["bg"] != "retro-bg"
+        _assert_readable_colors(saved_colors)
+
+    def test_post_unknown_changed_color_is_sanitized_and_logged(self, owner, caplog):
+        color_overrides = UNREADABLE_COLOR_POST_CASES[0][0]
+        with caplog.at_level(logging.WARNING, logger="identity.forms"):
+            response = _client_for(owner).post(
+                reverse("profile_customization"),
+                {
+                    **VALID_CUSTOMIZATION_POST,
+                    **color_overrides,
+                    "changed_color": "color_evil",
+                },
+            )
+
+        assert response.status_code == 302
+        saved_colors = _customization_values(owner)["theme_config"]["colors"]
+        assert saved_colors["text"] == "slate-500"
+        _assert_readable_colors(saved_colors)
+        records = [
+            record
+            for record in caplog.records
+            if record.name == "identity.forms"
+            and record.getMessage()
+            == "identity.profile_customization.unknown_changed_color"
+        ]
+        assert len(records) == 1
+        rendered = records[0].getMessage() + " " + repr(vars(records[0]))
+        assert "color_evil" not in rendered
+
+    def test_post_opposite_polarity_flips_other_surface_and_keeps_changed_bg(
+        self, owner
+    ):
+        payload = {
+            **VALID_CUSTOMIZATION_POST,
+            "color_bg": "stone-100",
+            "color_surface": "slate-950",
+            "color_text": "retro-text",
+            "color_muted": "retro-muted",
+            "color_accent": "retro-accent",
+            "changed_color": "color_bg",
+        }
+
+        response = _client_for(owner).post(reverse("profile_customization"), payload)
+
+        assert response.status_code == 302
+        saved_colors = _customization_values(owner)["theme_config"]["colors"]
+        assert saved_colors["bg"] == "stone-100"
+        assert saved_colors["surface"] != "slate-950"
+        assert (relative_luminance(COLOR_PALETTE[saved_colors["surface"]]) >= 0.5) is (
+            relative_luminance(COLOR_PALETTE["stone-100"]) >= 0.5
+        )
+        _assert_readable_colors(saved_colors)
+
+    @pytest.mark.parametrize(
+        "raw_message",
+        [
+            (
+                "theme_config.colors.weird: must have at least "
+                "4.5:1 contrast with colors.bg."
+            ),
+            "theme_config.colors.text: contrast check failed.",
+        ],
+    )
+    def test_post_unmappable_contrast_error_renders_non_field_message(
+        self, owner, caplog, raw_message
+    ):
+        before = _customization_values(owner)
+        with (
+            patch(
+                "identity.forms.validate_theme_config",
+                side_effect=ValidationError({"theme_config": raw_message}),
+            ),
+            caplog.at_level(logging.INFO, logger="identity.views"),
+        ):
+            response = _client_for(owner).post(
+                reverse("profile_customization"), VALID_CUSTOMIZATION_POST
+            )
+
+        assert response.status_code == 200
+        form = response.context["form"]
+        assert list(form.errors) == [NON_FIELD_ERRORS]
+        message = " ".join(form.non_field_errors())
+        assert "Some colors are too similar to each other." in message
+        assert "4.5:1 contrast" in message
+        assert "theme_config" not in message
+        assert "colors." not in message
+        content = response.content.decode()
+        assert "Some colors are too similar to each other." in content
+        assert "theme_config.colors" not in content
+        assert "colors.bg" not in content
+        assert "colors.surface" not in content
+        assert _customization_values(owner) == before
+        assert _updated_records(caplog) == []
+        assert cache.get(PROFILE_THEME_UPDATED_COUNTER) is None
 
     def test_post_unchecked_visibility_booleans_save_false(self, owner):
         payload = {
@@ -542,6 +998,34 @@ class TestProfileCustomizationReset:
         )
         assert _customization_values(owner)["theme_config"] == default_theme_config()
 
+    def test_reset_htmx_clears_changed_color_and_adjustment_notice(self, owner):
+        color_overrides = UNREADABLE_COLOR_POST_CASES[0][0]
+        save_response = _client_for(owner).post(
+            reverse("profile_customization"),
+            {
+                **VALID_CUSTOMIZATION_POST,
+                **color_overrides,
+                "changed_color": "color_text",
+            },
+        )
+        assert save_response.status_code == 302
+
+        response = _client_for(owner).post(
+            reverse("profile_customization"),
+            {"action": "reset"},
+            HTTP_HX_REQUEST="true",
+        )
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert response["HX-Trigger"] == "profileCustomizationSaved"
+        assert "Your profile customization has been reset to the default." in content
+        changed_input = re.search(r'<input[^>]*name="changed_color"[^>]*>', content)
+        assert changed_input is not None
+        assert 'value="color_text"' not in changed_input.group(0)
+        assert "Colors adjusted so everything stays readable" not in content
+        assert _customization_values(owner)["theme_config"] == default_theme_config()
+
     def test_reset_requires_login(self, client, owner):
         before = _customization_values(owner)
 
@@ -642,6 +1126,200 @@ class TestProfileCustomizationPreview:
         assert _updated_records(caplog) == []
         assert cache.get(PROFILE_THEME_UPDATED_COUNTER) is None
 
+    @pytest.mark.parametrize(
+        ("color_overrides", "expected_field", "expected_message"),
+        UNREADABLE_COLOR_POST_CASES,
+    )
+    def test_preview_unreadable_colors_auto_fits_without_saving(
+        self,
+        owner,
+        caplog,
+        color_overrides,
+        expected_field,
+        expected_message,
+    ):
+        before = _customization_values(owner)
+        submitted_tokens = _submitted_tokens(color_overrides)
+        expected_fit = auto_fit_theme_colors(
+            submitted_tokens,
+            changed_field=expected_field,
+            preset=VALID_CUSTOMIZATION_POST["accent_preset"],
+        )
+        assert expected_fit["error"] is None
+
+        with caplog.at_level(logging.INFO, logger="identity.views"):
+            response = _client_for(owner).post(
+                reverse("profile_customization"),
+                {
+                    **VALID_CUSTOMIZATION_POST,
+                    **color_overrides,
+                    "changed_color": expected_field,
+                    "preview": "1",
+                },
+            )
+
+        assert response.status_code == 200
+        assert "identity/partials/profile_customization_preview.html" in [
+            template.name for template in response.templates
+        ]
+        content = response.content.decode()
+        assert (
+            "Showing your saved profile until the form errors are fixed." not in content
+        )
+        assert "Colors adjusted so everything stays readable" in content
+        for adjustment in expected_fit["adjustments"]:
+            assert adjustment["message"] in content
+        notice_match = re.search(
+            r"<div[^>]*data-profile-color-adjustments[^>]*>.*?</div>",
+            content,
+            re.DOTALL,
+        )
+        assert notice_match is not None
+        notice_html = notice_match.group(0)
+        assert " hidden" not in notice_html.split(">", 1)[0]
+        assert "theme_config" not in notice_html
+        assert "colors." not in notice_html
+        assert "#" not in notice_html
+        for raw_value in (*color_overrides.values(), *COLOR_PALETTE.values()):
+            assert raw_value not in notice_html
+        hex_colors = {
+            key: COLOR_PALETTE[token] for key, token in expected_fit["colors"].items()
+        }
+        assert response.context["preview_theme"]["colors"] == hex_colors
+        _assert_readable_colors(expected_fit["colors"])
+        assert response.context["color_adjustments"] == expected_fit["adjustments"]
+        assert response.context["color_values"] == expected_fit["colors"]
+        _assert_adjustments_are_safe(response.context["color_adjustments"])
+        assert expected_fit["adjustments"]
+        fixed_key = expected_field.removeprefix("color_")
+        assert expected_fit["colors"][fixed_key] == color_overrides[expected_field]
+        trigger = json.loads(response["HX-Trigger"])
+        payload = trigger["profileCustomizationPreviewed"]
+        assert payload["colors"] == expected_fit["colors"]
+        assert payload["adjustments"] == expected_fit["adjustments"]
+        for key, hex_color in hex_colors.items():
+            assert f"--profile-{key}: {hex_color}" in content
+        assert "theme_config" not in content
+        assert expected_message not in content
+        for token in color_overrides.values():
+            assert token not in content
+        assert _customization_values(owner) == before
+        assert _updated_records(caplog) == []
+        assert cache.get(PROFILE_THEME_UPDATED_COUNTER) is None
+
+    def test_preview_valid_includes_color_context_and_preview_trigger(self, owner):
+        response = _client_for(owner).post(
+            reverse("profile_customization"),
+            {**VALID_CUSTOMIZATION_POST, "preview": "1"},
+        )
+
+        assert response.status_code == 200
+        colors = {
+            "bg": VALID_CUSTOMIZATION_POST["color_bg"],
+            "surface": VALID_CUSTOMIZATION_POST["color_surface"],
+            "text": VALID_CUSTOMIZATION_POST["color_text"],
+            "muted": VALID_CUSTOMIZATION_POST["color_muted"],
+            "accent": VALID_CUSTOMIZATION_POST["color_accent"],
+        }
+        assert response.context["color_values"] == colors
+        assert response.context["color_adjustments"] == []
+        assert json.loads(response["HX-Trigger"]) == {
+            "profileCustomizationPreviewed": {
+                "colors": colors,
+                "adjustments": [],
+            }
+        }
+
+    def test_preview_invalid_token_reports_field_errors_without_saving(
+        self, owner, caplog
+    ):
+        before = _customization_values(owner)
+
+        with caplog.at_level(logging.INFO, logger="identity.views"):
+            response = _client_for(owner).post(
+                reverse("profile_customization"),
+                {
+                    **VALID_CUSTOMIZATION_POST,
+                    "color_bg": "#ff0000",
+                    "preview": "1",
+                },
+            )
+
+        assert response.status_code == 200
+        assert "identity/partials/profile_customization_preview.html" in [
+            template.name for template in response.templates
+        ]
+        content = response.content.decode()
+        assert "Showing your saved profile until the form errors are fixed." in content
+        assert "Select a valid choice from the available colors." in content
+        assert "Page background" in content
+        assert 'role="alert"' in content
+        form = response.context["form"]
+        assert "color_bg" in form.errors
+        message = " ".join(form.errors["color_bg"])
+        assert "Select a valid choice" in message
+        assert "#ff0000" not in message
+        assert "#ff0000" not in content
+        assert "theme_config" not in message
+        assert "HX-Trigger" not in response
+        assert response.context["color_adjustments"] == []
+        assert set(response.context["color_values"]) == set(ALLOWED_THEME_COLOR_KEYS)
+        assert _customization_values(owner) == before
+        assert _updated_records(caplog) == []
+        assert cache.get(PROFILE_THEME_UPDATED_COUNTER) is None
+
+    def test_preview_invalid_non_field_error_renders_friendly_message(self, owner):
+        with patch(
+            "identity.forms.validate_theme_config",
+            side_effect=ValidationError(
+                {"theme_config": "theme_config.colors.text: contrast check failed."}
+            ),
+        ):
+            response = _client_for(owner).post(
+                reverse("profile_customization"),
+                {**VALID_CUSTOMIZATION_POST, "preview": "1"},
+            )
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Showing your saved profile until the form errors are fixed." in content
+        assert "Some colors are too similar to each other." in content
+        assert 'role="alert"' in content
+        assert "theme_config.colors" not in content
+        assert "colors.bg" not in content
+        assert response.context["preview_invalid"] is True
+
+    def test_preview_opposite_polarity_flip_returns_adjusted_colors(self, owner):
+        payload = {
+            **VALID_CUSTOMIZATION_POST,
+            "color_bg": "stone-100",
+            "color_surface": "slate-950",
+            "color_text": "retro-text",
+            "color_muted": "retro-muted",
+            "color_accent": "retro-accent",
+            "changed_color": "color_bg",
+            "preview": "1",
+        }
+
+        response = _client_for(owner).post(reverse("profile_customization"), payload)
+
+        assert response.status_code == 200
+        color_values = response.context["color_values"]
+        assert color_values["bg"] == "stone-100"
+        assert color_values["surface"] != "slate-950"
+        assert (relative_luminance(COLOR_PALETTE[color_values["surface"]]) >= 0.5) is (
+            relative_luminance(COLOR_PALETTE["stone-100"]) >= 0.5
+        )
+        _assert_readable_colors(color_values)
+        assert "color_surface" in {
+            adjustment["field"] for adjustment in response.context["color_adjustments"]
+        }
+        assert "color_bg" not in {
+            adjustment["field"] for adjustment in response.context["color_adjustments"]
+        }
+        trigger = json.loads(response["HX-Trigger"])
+        assert trigger["profileCustomizationPreviewed"]["colors"] == color_values
+
     def test_preview_get_renders_saved_theme_and_sanitizes_stored_url(self, owner):
         ProfileCustomization.objects.filter(user=owner).update(
             display_name="Stored Ada",
@@ -724,15 +1402,13 @@ class TestProfileCustomizationTemplates:
         assert "url(" not in style_fragment
         assert "background-image" not in style_fragment
 
-    def test_authenticated_navbar_includes_customize_link_desktop_and_mobile(
-        self, owner
-    ):
+    def test_authenticated_navbar_omits_customize_link_desktop_and_mobile(self, owner):
         response = _client_for(owner).get(reverse("profile_customization"))
 
         assert response.status_code == 200
         content = response.content.decode()
-        assert content.count('href="/settings/profile/"') == 2
-        assert content.count(">Customize</a>") == 2
+        assert 'href="/settings/profile/"' not in content
+        assert ">Customize</a>" not in content
         assert content.count(">Relationships</a>") == 2
 
     def test_anonymous_navbar_hides_customize_link(self, client):

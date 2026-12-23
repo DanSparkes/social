@@ -30,6 +30,7 @@ module.exports = {
           card: 'rgb(var(--nex-card) / <alpha-value>)',
           muted: 'rgb(var(--nex-muted) / <alpha-value>)',
           surface: 'rgb(var(--nex-surface) / <alpha-value>)',
+          text: 'rgb(var(--nex-text) / <alpha-value>)',
           border: 'rgb(var(--nex-border) / <alpha-value>)',
         }
       },
@@ -38,8 +39,8 @@ module.exports = {
         display: ['"Trebuchet MS"', 'Verdana', 'Tahoma', 'sans-serif'],
       },
       boxShadow: {
-        hard: '2px 2px 0 rgb(var(--nex-shadow) / 0.35)',
-        'hard-sm': '1px 1px 0 rgb(var(--nex-shadow) / 0.35)',
+        hard: 'var(--shadow-hard)',
+        'hard-sm': 'var(--shadow-hard-sm)',
       },
     },
   },

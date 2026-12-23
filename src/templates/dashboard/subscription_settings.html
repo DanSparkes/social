@@ -5,11 +5,11 @@
 {% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
 
 {% block content %}
-<div class="max-w-3xl mx-auto space-y-4">
-  <div>
-    <a href="{% url 'home' %}" class="text-sm">← Back to Your Nexopia</a>
-    <h1 class="text-2xl font-bold mt-2 mb-1">Manage subscriptions</h1>
-    <p class="text-nex-muted text-sm">
+<div class="max-w-3xl mx-auto space-y-6">
+  <div class="space-y-1.5">
+    <a href="{% url 'home' %}" class="inline-block text-sm">← Back to Your Nexopia</a>
+    <h1 class="text-2xl font-bold">Manage subscriptions</h1>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-2xl">
       Subscriptions fill your personal feed. Mutes hide sources from your feed even if you subscribe to them.
     </p>
   </div>
@@ -20,21 +20,21 @@
       <span class="window-titlebar-label">Subscriptions</span>
     </div>
     <div class="window-panel-body">
-      <h2 id="subscriptions-heading" class="font-bold text-lg mb-4">Subscriptions</h2>
+      <h2 id="subscriptions-heading" class="font-bold text-lg mb-5">Subscriptions</h2>
       {% for entry in subscription_entries %}
-      <div class="flex items-center justify-between gap-3 bevel-inset bg-nex-surface p-3 mb-2">
+      <div class="flex items-center justify-between gap-4 bevel-inset bg-nex-surface px-4 py-3.5 mb-2.5">
         <div class="min-w-0">
           {% if entry.target_url %}
           <a href="{{ entry.target_url }}" class="font-bold text-nex-text break-words">{{ entry.label }}</a>
           {% else %}
           <span class="font-bold text-nex-text break-words">{{ entry.label }}</span>
           {% endif %}
-          <p class="text-xs text-nex-muted">Subscribed {{ entry.created_at|date:"M j, Y" }}</p>
+          <p class="mt-1 text-xs text-nex-muted">Subscribed {{ entry.created_at|date:"M j, Y" }}</p>
         </div>
         {% include "dashboard/partials/toggle_button.html" with action="subscription" is_active=True content_type_id=entry.content_type_id object_id=entry.object_id active_label="Unsubscribe" %}
       </div>
       {% empty %}
-      <div class="space-y-3">
+      <div class="space-y-4">
         <p class="text-nex-muted text-sm">You are not subscribed to anything yet.</p>
         <div class="flex flex-wrap gap-3">
           <a href="{% url 'forums' %}" class="btn-primary text-sm">Browse forums</a>
@@ -51,21 +51,21 @@
       <span class="window-titlebar-label">Mutes</span>
     </div>
     <div class="window-panel-body">
-      <h2 id="mutes-heading" class="font-bold text-lg mb-4">Mutes</h2>
+      <h2 id="mutes-heading" class="font-bold text-lg mb-5">Mutes</h2>
       {% for entry in mute_entries %}
-      <div class="flex items-center justify-between gap-3 bevel-inset bg-nex-surface p-3 mb-2">
+      <div class="flex items-center justify-between gap-4 bevel-inset bg-nex-surface px-4 py-3.5 mb-2.5">
         <div class="min-w-0">
           {% if entry.target_url %}
           <a href="{{ entry.target_url }}" class="font-bold text-nex-text break-words">{{ entry.label }}</a>
           {% else %}
           <span class="font-bold text-nex-text break-words">{{ entry.label }}</span>
           {% endif %}
-          <p class="text-xs text-nex-muted">Muted {{ entry.created_at|date:"M j, Y" }}</p>
+          <p class="mt-1 text-xs text-nex-muted">Muted {{ entry.created_at|date:"M j, Y" }}</p>
         </div>
         {% include "dashboard/partials/toggle_button.html" with action="mute" is_active=True content_type_id=entry.content_type_id object_id=entry.object_id active_label="Unmute" %}
       </div>
       {% empty %}
-      <div class="space-y-3">
+      <div class="space-y-4">
         <p class="text-nex-muted text-sm">You have not muted anything.</p>
         <div class="flex flex-wrap gap-3">
           <a href="{% url 'forums' %}" class="btn-primary text-sm">Browse forums</a>

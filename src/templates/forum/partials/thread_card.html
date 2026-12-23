@@ -1,12 +1,12 @@
 <a href="{% url 'thread_detail' category.slug thread.pk %}" class="block window-panel no-underline hover:brightness-[0.99] text-inherit">
-    <div class="window-panel-body flex items-center justify-between gap-4 !py-3">
-        <div class="flex items-center gap-3 min-w-0">
+    <div class="window-panel-body flex items-center justify-between gap-4">
+        <div class="flex items-center gap-4 min-w-0">
             <div class="avatar-frame w-9 h-9 flex items-center justify-center text-nex-primary font-bold text-sm flex-shrink-0">
                 {{ thread.author.username|first|upper }}
             </div>
             <div class="min-w-0">
-                <h3 class="font-bold text-nex-text truncate text-[15px]">{{ thread.title }}</h3>
-                <p class="text-xs text-nex-muted mt-0.5">
+                <h3 class="font-bold text-nex-text truncate text-[15px] leading-snug">{{ thread.title }}</h3>
+                <p class="text-xs text-nex-muted mt-1">
                     {{ thread.author.username }} · {{ thread.created_at|timesince }} ago
                 </p>
             </div>

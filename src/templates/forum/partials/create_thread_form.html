@@ -53,34 +53,34 @@
       hx-post="{% url 'create_thread' category.slug %}"
       hx-target="#form-container"
       hx-swap="innerHTML"
-      class="space-y-4">
+      class="space-y-5">
     {% csrf_token %}
 
     {% if hide_title %}
       <input type="hidden" name="title" value="{{ title|default:default_title|default:'' }}">
     {% else %}
       <div>
-        <label for="title" class="block text-sm font-bold text-nex-text mb-1">Title</label>
+        <label for="title" class="block text-sm font-bold text-nex-text mb-2">Title</label>
         <input type="text" id="title" name="title" data-form-type="other" autocomplete="off" value="{{ title|default:'' }}"
              required
              class="form-field"
              placeholder="e.g. What's your favorite album?">
         {% if errors.title %}
-          <p class="mt-1 text-sm text-[rgb(var(--nex-danger))] font-bold">{{ errors.title }}</p>
+          <p class="mt-1.5 text-sm text-[rgb(var(--nex-danger))] font-bold">{{ errors.title }}</p>
         {% endif %}
       </div>
     {% endif %}
 
     <div>
-        <label class="block text-sm font-bold text-nex-text mb-1">Content</label>
+        <label class="block text-sm font-bold text-nex-text mb-2">Content</label>
         <div id="editor" x-ref="editor"></div>
         <input type="hidden" id="content" name="content" x-ref="content" data-form-type="other" autocomplete="off" value="{{ content|default:'' }}">
         {% if errors.content %}
-            <p class="mt-1 text-sm text-[rgb(var(--nex-danger))] font-bold">{{ errors.content }}</p>
+            <p class="mt-1.5 text-sm text-[rgb(var(--nex-danger))] font-bold">{{ errors.content }}</p>
         {% endif %}
     </div>
 
-    <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
+    <div class="flex flex-col-reverse sm:flex-row justify-end gap-3 pt-3">
         <button type="button" @click="$dispatch('close-modal')" class="btn-secondary">Cancel</button>
         <button type="submit" class="btn-primary">Create Topic</button>
     </div>

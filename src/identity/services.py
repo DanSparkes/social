@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping, Sequence
+from colorsys import rgb_to_hls
 from typing import Any
 
 from django.core.cache import cache
@@ -122,6 +124,66 @@ ACCENT_PRESET_TOKENS: dict[str, str] = {
     "plum": "purple-800",
 }
 
+COLOR_FIELD_NAMES: dict[str, str] = {
+    key: f"color_{key}" for key in ALLOWED_THEME_COLOR_KEYS
+}
+COLOR_FIELD_TO_KEY: dict[str, str] = {
+    field_name: key for key, field_name in COLOR_FIELD_NAMES.items()
+}
+ALLOWED_CHANGED_COLOR_FIELDS: tuple[str, ...] = tuple(COLOR_FIELD_NAMES.values())
+COLOR_SLOT_LABELS: dict[str, str] = {
+    "bg": "Page background",
+    "surface": "Card surface",
+    "text": "Text color",
+    "muted": "Muted text color",
+    "accent": "Accent color",
+}
+COLOR_TOKEN_LABELS: dict[str, str] = {
+    token: token.replace("-", " ").title() for token in COLOR_PALETTE
+}
+# Neutrals and backgrounds harmonize with any accent hue.
+NEUTRAL_COLOR_TOKENS: frozenset[str] = frozenset(
+    {
+        "retro-bg",
+        "retro-card",
+        "retro-surface",
+        "retro-text",
+        "retro-muted",
+        "slate-950",
+        "slate-900",
+        "slate-800",
+        "slate-700",
+        "slate-500",
+        "slate-400",
+        "slate-300",
+        "slate-100",
+        "white",
+        "black",
+        "stone-900",
+        "stone-100",
+    }
+)
+ANALOGOUS_HUE_TOLERANCE = 60.0
+COMPLEMENTARY_HUE_TOLERANCE = 30.0
+_AUTOFIT_UNSOLVABLE_MESSAGE = (
+    "We couldn't find a readable color combination for that choice. "
+    "Try choosing a different color."
+)
+
+
+def _hex_to_hls(hex_color: str) -> tuple[float, float, float]:
+    value = hex_color[1:]
+    channels = [
+        int(value[start:end], 16) / 255.0 for start, end in ((0, 2), (2, 4), (4, 6))
+    ]
+    hue, lightness, saturation = rgb_to_hls(*channels)
+    return hue * 360.0, lightness, saturation
+
+
+_TOKEN_HLS: dict[str, tuple[float, float, float]] = {
+    token: _hex_to_hls(hex_color) for token, hex_color in COLOR_PALETTE.items()
+}
+
 DEFAULT_COLORS: dict[str, str] = {
     "bg": "retro-bg",
     "surface": "retro-card",
@@ -136,6 +198,8 @@ DEFAULT_VISIBILITY: dict[str, bool] = {
 
 MIN_CONTRAST_RATIO = 4.5
 _FALLBACK_TEXT_COLORS: tuple[str, ...] = ("#ffffff", "#000000")
+_CONTRAST_FOREGROUND_KEYS: tuple[str, ...] = ("text", "muted", "accent")
+_CONTRAST_BACKGROUND_KEYS: tuple[str, ...] = ("bg", "surface")
 
 PROFILE_THEME_UPDATED_COUNTER = "identity.profile_theme.updated"
 PROFILE_THEME_PRESET_COUNTER_PREFIX = "identity.profile_theme.preset"
@@ -271,12 +335,13 @@ def default_theme_config() -> dict[str, Any]:
     }
 
 
-def validate_theme_config(raw: object) -> dict[str, Any]:
-    """Validate and normalize a theme config, raising ``ValidationError``.
+def _normalize_theme_config(raw: object) -> dict[str, Any]:
+    """Validate theme config structure and fill safe defaults.
 
     Missing keys are filled from safe defaults. Unknown keys, disallowed values,
     non-JSON data, and oversized payloads are rejected. Error messages mention
-    only the field/key path, never user-supplied values.
+    only the field/key path, never user-supplied values. Contrast is checked
+    separately so the resolver can apply per-color fallbacks to stored configs.
     """
     if raw is None:
         raw = {}
@@ -329,6 +394,17 @@ def validate_theme_config(raw: object) -> dict[str, Any]:
     }
 
 
+def validate_theme_config(raw: object) -> dict[str, Any]:
+    """Validate, normalize, and contrast-check a theme config.
+
+    Rejects unreadable foreground/background color pairs with path-only
+    messages so callers can report which fields clash.
+    """
+    normalized = _normalize_theme_config(raw)
+    _validate_theme_contrast(normalized["colors"])
+    return normalized
+
+
 def relative_luminance(hex_color: str) -> float:
     """Return the WCAG relative luminance for a ``#RRGGBB`` color."""
     if not isinstance(hex_color, str) or not hex_color.startswith("#"):
@@ -358,6 +434,367 @@ def contrast_ratio(foreground_hex: str, background_hex: str) -> float:
     second = relative_luminance(background_hex)
     lighter, darker = max(first, second), min(first, second)
     return (lighter + 0.05) / (darker + 0.05)
+
+
+def _hex_to_rgb_channels(hex_color: str) -> str:
+    relative_luminance(hex_color)
+    value = hex_color[1:]
+    return " ".join(
+        str(int(value[start:end], 16)) for start, end in ((0, 2), (2, 4), (4, 6))
+    )
+
+
+def _validate_theme_contrast(colors: dict[str, str]) -> None:
+    """Require WCAG AA contrast for every foreground/background color pair."""
+    for foreground_key in _CONTRAST_FOREGROUND_KEYS:
+        foreground_hex = COLOR_PALETTE[colors[foreground_key]]
+        for background_key in _CONTRAST_BACKGROUND_KEYS:
+            background_hex = COLOR_PALETTE[colors[background_key]]
+            if contrast_ratio(foreground_hex, background_hex) < MIN_CONTRAST_RATIO:
+                raise _validation_error(
+                    f"theme_config.colors.{foreground_key}",
+                    (
+                        f"must have at least {MIN_CONTRAST_RATIO:g}:1 contrast "
+                        f"with colors.{background_key}."
+                    ),
+                )
+
+
+_TOKEN_LUMINANCE: dict[str, float] = {
+    token: relative_luminance(hex_color) for token, hex_color in COLOR_PALETTE.items()
+}
+
+
+def normalize_color_field_name(field: str | None) -> str | None:
+    """Return the allowlisted form field name for a color slot, or ``None``."""
+    if not field:
+        return None
+    candidate = str(field).strip()
+    if candidate in COLOR_FIELD_TO_KEY:
+        return candidate
+    if candidate in ALLOWED_THEME_COLOR_KEYS:
+        return COLOR_FIELD_NAMES[candidate]
+    return None
+
+
+def _token_polarity(token: str) -> str:
+    return "light" if _TOKEN_LUMINANCE[token] >= 0.5 else "dark"
+
+
+def _passes_contrast(first_token: str, second_token: str) -> bool:
+    return (
+        contrast_ratio(COLOR_PALETTE[first_token], COLOR_PALETTE[second_token])
+        >= MIN_CONTRAST_RATIO
+    )
+
+
+def _hue_distance(first_hue: float, second_hue: float) -> float:
+    difference = abs(first_hue - second_hue) % 360.0
+    return min(difference, 360.0 - difference)
+
+
+def color_token_harmonizes(token: str, accent_token: str) -> bool:
+    """Whether a palette token is neutral or analogous/complementary to accent."""
+    if token not in COLOR_PALETTE or accent_token not in COLOR_PALETTE:
+        return False
+    if token in NEUTRAL_COLOR_TOKENS:
+        return True
+    hue = _TOKEN_HLS[token][0]
+    accent_hue = _TOKEN_HLS[accent_token][0]
+    if _hue_distance(hue, accent_hue) <= ANALOGOUS_HUE_TOLERANCE:
+        return True
+    complementary_hue = (accent_hue + 180.0) % 360.0
+    return _hue_distance(hue, complementary_hue) <= COMPLEMENTARY_HUE_TOLERANCE
+
+
+def _slot_contrast_passes(slot: str, token: str, colors: Mapping[str, str]) -> bool:
+    if slot in _CONTRAST_BACKGROUND_KEYS:
+        return all(
+            _passes_contrast(colors[foreground_key], token)
+            for foreground_key in _CONTRAST_FOREGROUND_KEYS
+        )
+    return all(
+        _passes_contrast(token, colors[background_key])
+        for background_key in _CONTRAST_BACKGROUND_KEYS
+    )
+
+
+def _normalize_color_inputs(
+    colors: Mapping[str, str] | None, preset: str
+) -> dict[str, str]:
+    resolved_preset = (
+        preset if preset in ALLOWED_ACCENT_PRESETS else DEFAULT_ACCENT_PRESET
+    )
+    defaults = {**DEFAULT_COLORS, "accent": ACCENT_PRESET_TOKENS[resolved_preset]}
+    if colors is None:
+        return dict(defaults)
+    if not isinstance(colors, Mapping):
+        raise ValueError("Colors must be a mapping.")
+    normalized: dict[str, str] = {}
+    for key in ALLOWED_THEME_COLOR_KEYS:
+        raw_value = colors.get(key, defaults[key])
+        if key == "accent" and raw_value in (None, ""):
+            raw_value = defaults["accent"]
+        if not isinstance(raw_value, str) or raw_value not in COLOR_PALETTE:
+            raise ValueError("Unknown color token.")
+        normalized[key] = raw_value
+    return normalized
+
+
+def recommended_color_tokens(
+    field_name: str,
+    colors: Mapping[str, str],
+    *,
+    preset: str = DEFAULT_ACCENT_PRESET,
+) -> tuple[str, ...]:
+    """Return palette tokens recommended for a slot in the current scheme.
+
+    Recommended tokens pass WCAG contrast for the slot and are either neutral
+    or analogous/complementary to the current accent hue.
+    """
+    normalized_field = normalize_color_field_name(field_name)
+    if normalized_field is None:
+        raise ValueError("Unknown color field.")
+    slot = COLOR_FIELD_TO_KEY[normalized_field]
+    scheme = _normalize_color_inputs(colors, preset)
+    accent_token = scheme["accent"]
+    return tuple(
+        token
+        for token in COLOR_PALETTE
+        if _slot_contrast_passes(slot, token, scheme)
+        and color_token_harmonizes(token, accent_token)
+    )
+
+
+def _token_distance(
+    token: str, reference_token: str
+) -> tuple[float, float, float, str]:
+    hue, lightness, saturation = _TOKEN_HLS[token]
+    reference_hue, reference_lightness, reference_saturation = _TOKEN_HLS[
+        reference_token
+    ]
+    hue_delta = min(abs(hue - reference_hue), 360.0 - abs(hue - reference_hue)) / 180.0
+    lightness_delta = abs(lightness - reference_lightness)
+    saturation_delta = abs(saturation - reference_saturation)
+    score = round(lightness_delta + hue_delta + 0.5 * saturation_delta, 6)
+    return (score, round(lightness_delta, 6), round(hue_delta, 6), token)
+
+
+def _best_token(candidates: Sequence[str], reference_token: str) -> str:
+    return min(candidates, key=lambda token: _token_distance(token, reference_token))
+
+
+def _feasible_foreground_tokens(bg_token: str, surface_token: str) -> tuple[str, ...]:
+    return tuple(
+        token
+        for token in COLOR_PALETTE
+        if _passes_contrast(token, bg_token) and _passes_contrast(token, surface_token)
+    )
+
+
+def _pair_feasible_with_change(
+    fixed_background_key: str,
+    fixed_token: str,
+    other_key: str,
+    other_token: str,
+) -> bool:
+    if fixed_background_key == "bg":
+        return bool(_feasible_foreground_tokens(fixed_token, other_token))
+    return bool(_feasible_foreground_tokens(other_token, fixed_token))
+
+
+def _background_rank(
+    token: str,
+    current_background: str,
+    colors: Mapping[str, str],
+    other_foreground_keys: tuple[str, ...],
+) -> tuple[Any, ...]:
+    broken = sum(
+        1
+        for foreground_key in other_foreground_keys
+        if _passes_contrast(colors[foreground_key], current_background)
+        and not _passes_contrast(colors[foreground_key], token)
+    )
+    return (broken, *_token_distance(token, current_background))
+
+
+def _choose_background_for_fixed_foreground(
+    fixed_foreground_token: str,
+    current_background: str,
+    colors: Mapping[str, str],
+    other_foreground_keys: tuple[str, ...],
+) -> str | None:
+    candidates = tuple(
+        token
+        for token in COLOR_PALETTE
+        if _passes_contrast(fixed_foreground_token, token)
+    )
+    if not candidates:
+        return None
+    return min(
+        candidates,
+        key=lambda token: _background_rank(
+            token, current_background, colors, other_foreground_keys
+        ),
+    )
+
+
+def _adjustment_entry(field_key: str, from_token: str, to_token: str) -> dict[str, str]:
+    label = COLOR_SLOT_LABELS[field_key]
+    from_label = COLOR_TOKEN_LABELS[from_token]
+    to_label = COLOR_TOKEN_LABELS[to_token]
+    return {
+        "field": COLOR_FIELD_NAMES[field_key],
+        "label": label,
+        "from_token": from_token,
+        "to_token": to_token,
+        "from_label": from_label,
+        "to_label": to_label,
+        "message": (
+            f"{label} changed from {from_label} to {to_label} so your profile "
+            f"stays readable (at least {MIN_CONTRAST_RATIO:g}:1 contrast)."
+        ),
+    }
+
+
+def auto_fit_theme_colors(
+    colors: Mapping[str, str],
+    *,
+    changed_field: str | None = None,
+    previous_colors: Mapping[str, str] | None = None,
+    preset: str = DEFAULT_ACCENT_PRESET,
+) -> dict[str, Any]:
+    """Keep a picked color fixed and adjust only unreadable palette slots.
+
+    ``changed_field`` (allowlisted form field name such as ``color_bg``, or a
+    color key such as ``bg``) is never replaced. When omitted, the first color
+    differing from ``previous_colors`` is treated as changed. Returns adjusted
+    tokens, human-labeled adjustments, the resolved changed field, and an
+    optional friendly ``error``. The repair loop is bounded and deterministic.
+    """
+    resolved_preset = (
+        preset if preset in ALLOWED_ACCENT_PRESETS else DEFAULT_ACCENT_PRESET
+    )
+    working = _normalize_color_inputs(colors, resolved_preset)
+    normalized_field = normalize_color_field_name(changed_field)
+    previous = (
+        _normalize_color_inputs(previous_colors, resolved_preset)
+        if previous_colors is not None
+        else None
+    )
+    if normalized_field is None and previous is not None:
+        for key in ALLOWED_THEME_COLOR_KEYS:
+            if working[key] != previous.get(key):
+                normalized_field = COLOR_FIELD_NAMES[key]
+                break
+    fixed_key = (
+        COLOR_FIELD_TO_KEY[normalized_field] if normalized_field is not None else None
+    )
+    original = dict(working)
+    adjustments: list[dict[str, str]] = []
+
+    def apply_change(field_key: str, new_token: str) -> None:
+        old_token = working[field_key]
+        if old_token == new_token:
+            return
+        working[field_key] = new_token
+        adjustments.append(_adjustment_entry(field_key, old_token, new_token))
+
+    def fail() -> dict[str, Any]:
+        return {
+            "colors": original,
+            "adjustments": [],
+            "changed_field": normalized_field,
+            "error": _AUTOFIT_UNSOLVABLE_MESSAGE,
+        }
+
+    if fixed_key in _CONTRAST_FOREGROUND_KEYS:
+        fixed_foreground_token = working[fixed_key]
+        other_foreground_keys = tuple(
+            key for key in _CONTRAST_FOREGROUND_KEYS if key != fixed_key
+        )
+        for background_key in _CONTRAST_BACKGROUND_KEYS:
+            if _passes_contrast(fixed_foreground_token, working[background_key]):
+                continue
+            best_background = _choose_background_for_fixed_foreground(
+                fixed_foreground_token,
+                working[background_key],
+                working,
+                other_foreground_keys,
+            )
+            if best_background is None:
+                return fail()
+            apply_change(background_key, best_background)
+    elif not _feasible_foreground_tokens(working["bg"], working["surface"]):
+        if fixed_key in _CONTRAST_BACKGROUND_KEYS:
+            fixed_background_token = working[fixed_key]
+            other_background_key = "surface" if fixed_key == "bg" else "bg"
+            fixed_polarity = _token_polarity(fixed_background_token)
+            matching_polarity = tuple(
+                token
+                for token in COLOR_PALETTE
+                if _token_polarity(token) == fixed_polarity
+                and _pair_feasible_with_change(
+                    fixed_key, fixed_background_token, other_background_key, token
+                )
+            )
+            candidates = matching_polarity or tuple(
+                token
+                for token in COLOR_PALETTE
+                if _pair_feasible_with_change(
+                    fixed_key, fixed_background_token, other_background_key, token
+                )
+            )
+            if not candidates:
+                return fail()
+            apply_change(
+                other_background_key,
+                _best_token(candidates, working[other_background_key]),
+            )
+        else:
+            preserved_background = working["bg"]
+            matching_polarity = tuple(
+                token
+                for token in COLOR_PALETTE
+                if _token_polarity(token) == _token_polarity(preserved_background)
+                and _feasible_foreground_tokens(preserved_background, token)
+            )
+            candidates = matching_polarity or tuple(
+                token
+                for token in COLOR_PALETTE
+                if _feasible_foreground_tokens(preserved_background, token)
+            )
+            if not candidates:
+                return fail()
+            apply_change("surface", _best_token(candidates, working["surface"]))
+
+    for foreground_key in _CONTRAST_FOREGROUND_KEYS:
+        if foreground_key == fixed_key:
+            continue
+        current_token = working[foreground_key]
+        if _passes_contrast(current_token, working["bg"]) and _passes_contrast(
+            current_token, working["surface"]
+        ):
+            continue
+        candidates = _feasible_foreground_tokens(working["bg"], working["surface"])
+        if not candidates:
+            return fail()
+        apply_change(foreground_key, _best_token(candidates, current_token))
+
+    if fixed_key is not None and working[fixed_key] != original[fixed_key]:
+        return fail()
+    if not all(
+        _passes_contrast(working[foreground_key], working[background_key])
+        for foreground_key in _CONTRAST_FOREGROUND_KEYS
+        for background_key in _CONTRAST_BACKGROUND_KEYS
+    ):
+        return fail()
+    return {
+        "colors": working,
+        "adjustments": adjustments,
+        "changed_field": normalized_field,
+        "error": None,
+    }
 
 
 def _ensure_readable(
@@ -435,7 +872,9 @@ def resolve_profile_theme(subject: Any) -> dict[str, Any]:
 
     validation_failed = False
     try:
-        validated = validate_theme_config(raw_config)
+        # Structural validation only: already-stored themes that fail contrast
+        # fall back per color below instead of discarding the whole theme.
+        validated = _normalize_theme_config(raw_config)
     except ValidationError as error:
         validation_failed = True
         logger.warning(
@@ -510,6 +949,12 @@ def resolve_profile_theme(subject: Any) -> dict[str, Any]:
         "--profile-text": colors["text"],
         "--profile-muted": colors["muted"],
         "--profile-accent": colors["accent"],
+        "--nex-dark": _hex_to_rgb_channels(colors["bg"]),
+        "--nex-card": _hex_to_rgb_channels(colors["surface"]),
+        "--nex-surface": _hex_to_rgb_channels(colors["bg"]),
+        "--nex-text": _hex_to_rgb_channels(colors["text"]),
+        "--nex-muted": _hex_to_rgb_channels(colors["muted"]),
+        "--nex-primary": _hex_to_rgb_channels(colors["accent"]),
         "--profile-heading-font": FONT_STACKS[typography["heading"]],
         "--profile-body-font": FONT_STACKS[typography["body"]],
         "--profile-base-font-size": TYPOGRAPHY_SCALE_SIZES[typography["scale"]],

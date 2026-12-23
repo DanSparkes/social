@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import html
 import logging
+import re
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import pytest
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
@@ -149,7 +153,8 @@ class TestDefaultProfileRender:
 
         assert response.status_code == 200
         content = response.content.decode()
-        assert "profile-theme profile-theme-preview profile-layout-classic" in content
+        assert "profile-theme profile-layout-classic" in content
+        assert "profile-theme profile-theme-preview" not in content
         assert "profile-hero-classic" in content
         assert "profile-density-comfortable" in content
         assert 'data-profile-preset="retro"' in content
@@ -165,7 +170,7 @@ class TestDefaultProfileRender:
         assert "--profile-base-font-size: 1rem" in content
         assert "--profile-hero-style: classic" in content
         assert "--profile-density: comfortable" in content
-        assert '<h1 class="text-2xl font-bold">owner</h1>' in content
+        assert '<h1 class="text-2xl font-bold break-words">owner</h1>' in content
         assert "@owner" in content
         assert 'id="profile-bio"' in content
         assert "Default bio" in content
@@ -509,9 +514,11 @@ class TestOwnerCustomizeLink:
 
         assert response.status_code == 200
         content = response.content.decode()
-        assert reverse("profile_customization") in content
+        assert content.count(f'href="{reverse("profile_customization")}"') == 1
         assert "Customize profile" in content
-        assert "Privacy settings" in content
+        assert ">Customize</a>" not in content
+        assert content.count(f'href="{reverse("privacy_settings")}"') == 2
+        assert "Privacy settings" not in content
         assert "Edit Profile" in content
 
     def test_non_owner_does_not_see_customize_profile_action(self, owner, viewer):
@@ -520,6 +527,8 @@ class TestOwnerCustomizeLink:
         assert response.status_code == 200
         content = response.content.decode()
         assert "Customize profile" not in content
+        assert ">Customize</a>" not in content
+        assert content.count(f'href="{reverse("privacy_settings")}"') == 2
         assert "Privacy settings" not in content
         assert "Edit Profile" not in content
 
@@ -625,3 +634,339 @@ class TestExistingPrivacyGatingPreserved:
         assert "New Post" not in content
         assert "Active Forums" not in content
         assert "profile-theme" in content
+
+
+@pytest.mark.django_db
+class TestProfileTailwindTokenAlignment:
+    @pytest.mark.parametrize("theme_config", [None, CUSTOM_THEME_CONFIG])
+    def test_tailwind_color_tokens_follow_profile_palette(self, owner, theme_config):
+        if theme_config is not None:
+            _set_customization(owner, theme_config=theme_config)
+        _make_profile_thread(owner)
+
+        content = _client_for(owner).get(_profile_url(owner)).content.decode()
+        style = content.split('class="profile-theme ', 1)[1].split('style="', 1)[1]
+        css_vars = {
+            key.strip(): value.strip()
+            for key, value in (
+                item.split(":", 1)
+                for item in style.split('"', 1)[0].split(";")
+                if ":" in item
+            )
+        }
+        mapping = {
+            "--nex-dark": "--profile-bg",
+            "--nex-card": "--profile-surface",
+            "--nex-surface": "--profile-bg",
+            "--nex-text": "--profile-text",
+            "--nex-muted": "--profile-muted",
+            "--nex-primary": "--profile-accent",
+        }
+        for token, profile_var in mapping.items():
+            hex_color = css_vars[profile_var]
+            channels = " ".join(
+                str(int(hex_color[start:end], 16))
+                for start, end in ((1, 3), (3, 5), (5, 7))
+            )
+            assert css_vars[token] == channels
+
+
+GREEN_ORANGE_THEME_CONFIG: dict[str, Any] = {
+    "version": 1,
+    "preset": "forest",
+    "colors": {
+        "bg": "emerald-400",
+        "surface": "orange-400",
+        "text": "black",
+        "muted": "black",
+        "accent": "slate-950",
+    },
+    "typography": {"heading": "serif", "body": "mono", "scale": "lg"},
+    "layout": {
+        "hero_style": "banner",
+        "section_order": ["forums", "about", "posts"],
+        "density": "compact",
+    },
+    "visibility": {"show_forums": True, "show_about": True},
+}
+
+
+def _theme_root_tag(content: str, class_marker: str) -> str:
+    class_start = content.index(class_marker)
+    tag_start = content.rfind("<", 0, class_start)
+    tag_end = content.find(">", class_start)
+    end = tag_end + 1
+    return content[tag_start:end]
+
+
+def _style_declarations(tag: str) -> dict[str, str]:
+    match = re.search(r'style="([^"]*)"', tag)
+    assert match is not None
+    declarations: dict[str, str] = {}
+    for item in html.unescape(match.group(1)).split(";"):
+        item = item.strip()
+        if not item:
+            continue
+        key, value = item.split(":", 1)
+        declarations[key.strip()] = value.strip()
+    return declarations
+
+
+def _root_classes(tag: str) -> list[str]:
+    match = re.search(r'class="([^"]*)"', tag)
+    assert match is not None
+    return match.group(1).split()
+
+
+@pytest.mark.django_db
+class TestProfilePreviewMatchesProfile:
+    def _customize_green_orange(self, owner: Any) -> None:
+        owner.bio = "Green and orange bio"
+        owner.save(update_fields=["bio"])
+        _set_customization(
+            owner,
+            display_name="Ada",
+            tagline="Building calm corners",
+            location_text="Edmonton, AB",
+            website_url="https://example.com/ada",
+            accent_preset="forest",
+            profile_layout="compact",
+            theme_config=GREEN_ORANGE_THEME_CONFIG,
+        )
+
+    def test_preview_and_profile_share_theme_tokens_and_surfaces(self, owner):
+        self._customize_green_orange(owner)
+        client = _client_for(owner)
+        profile_content = client.get(_profile_url(owner)).content.decode()
+        preview_content = client.get(reverse("profile_customization")).content.decode()
+
+        profile_tag = _theme_root_tag(profile_content, 'class="profile-theme ')
+        preview_tag = _theme_root_tag(
+            preview_content, 'class="profile-theme profile-theme-preview '
+        )
+        profile_declarations = _style_declarations(profile_tag)
+        preview_declarations = _style_declarations(preview_tag)
+
+        assert preview_declarations == profile_declarations
+        assert all(key.startswith("--") for key in preview_declarations)
+        assert preview_declarations["--profile-bg"] == "#34d399"
+        assert preview_declarations["--profile-surface"] == "#fb923c"
+        assert preview_declarations["--nex-surface"] == "52 211 153"
+        assert preview_declarations["--nex-card"] == "251 146 60"
+
+        profile_classes = _root_classes(profile_tag)
+        preview_classes = _root_classes(preview_tag)
+        for shared_class in (
+            "profile-theme",
+            "profile-layout-compact",
+            "profile-hero-banner",
+            "profile-density-compact",
+        ):
+            assert shared_class in profile_classes
+            assert shared_class in preview_classes
+        assert "profile-theme-preview" in preview_classes
+        assert "profile-theme-preview" not in profile_classes
+        assert "window-panel" not in preview_classes
+        assert "background-color: var(--profile-bg)" not in preview_content
+        assert "color: var(--profile-accent)" not in preview_content
+
+        for marker in (
+            "window-panel profile-hero profile-hero-banner",
+            "window-titlebar",
+            "window-panel-body",
+            "btn-secondary",
+            "btn-primary",
+            "profile-link",
+            "profile-tagline",
+            "profile-location",
+            "bevel-inset bg-nex-surface",
+            "profile-section-about",
+            "profile-section-posts",
+            "profile-section-forums",
+        ):
+            assert marker in profile_content
+            assert marker in preview_content
+
+        for expected_text in (
+            "Ada",
+            "@owner",
+            "Building calm corners",
+            "Edmonton, AB",
+            "https://example.com/ada",
+            "Green and orange bio",
+            "Joined",
+        ):
+            assert expected_text in preview_content
+
+        assert 'data-section-order="forums,about,posts,activity"' in profile_content
+        assert 'data-section-order="forums,about,posts,activity"' in preview_content
+        assert "profile-section-posts profile-order-3" in preview_content
+        assert "profile-section-forums profile-order-1" in preview_content
+
+    def test_preview_respects_hidden_sections_and_layout_classes(self, owner):
+        _set_customization(
+            owner,
+            accent_preset="ocean",
+            profile_layout="focused",
+            theme_config={
+                "typography": {"heading": "mono", "body": "serif", "scale": "sm"},
+                "layout": {
+                    "hero_style": "minimal",
+                    "section_order": ["posts"],
+                    "density": "comfortable",
+                },
+                "visibility": {"show_about": False, "show_forums": False},
+            },
+        )
+        client = _client_for(owner)
+        profile_content = client.get(_profile_url(owner)).content.decode()
+        preview_content = client.get(reverse("profile_customization")).content.decode()
+
+        for content in (profile_content, preview_content):
+            assert "profile-layout-focused" in content
+            assert "profile-hero-minimal" in content
+            assert "profile-density-comfortable" in content
+            assert 'data-section-order="posts,about,activity,forums"' in content
+            assert "profile-section-posts profile-order-1" in content
+            assert "profile-section-about" not in content
+            assert "profile-section-forums" not in content
+
+        preview_tag = _theme_root_tag(
+            preview_content, 'class="profile-theme profile-theme-preview '
+        )
+        declarations = _style_declarations(preview_tag)
+        assert declarations["--profile-heading-font"] == (
+            "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        )
+        assert declarations["--profile-body-font"] == (
+            "Georgia, Cambria, 'Times New Roman', serif"
+        )
+
+    def test_preview_css_reuses_profile_rules_without_divergent_overrides(self):
+        css = (Path(settings.BASE_DIR) / "static" / "css" / "output.css").read_text(
+            encoding="utf-8"
+        )
+        assert ".profile-theme-preview.window-panel" not in css
+        assert ".profile-theme-preview .window-panel" not in css
+        assert ".profile-theme-preview .bevel-inset" not in css
+
+        window_panel_rule = css.split(".profile-theme .window-panel {", 1)[1].split(
+            "}", 1
+        )[0]
+        assert "background: var(--profile-surface);" in window_panel_rule
+        theme_rule = css.split(".profile-theme {", 1)[1].split("}", 1)[0]
+        assert "background-color: var(--profile-bg);" in theme_rule
+        assert "color: var(--profile-text);" in theme_rule
+        assert "font-family: var(--profile-body-font);" in theme_rule
+        assert "font-size: var(--profile-base-font-size);" in theme_rule
+        heading_rule = css.split(".profile-theme .window-panel h1,", 1)[1].split(
+            "}", 1
+        )[0]
+        assert "font-family: var(--profile-heading-font);" in heading_rule
+        bevel_rule = css.split(".profile-theme .bevel-inset {", 1)[1].split("}", 1)[0]
+        assert "background-color: var(--profile-surface);" in bevel_rule
+        secondary_rule = css.split(".btn-secondary {", 1)[1].split("}", 1)[0]
+        assert "background: rgb(var(--nex-surface));" in secondary_rule
+
+        preview_rule = css.split(".profile-theme-preview {", 1)[1].split("}", 1)[0]
+        assert "#" not in preview_rule
+        assert "background" not in preview_rule
+        assert "color" not in preview_rule
+        assert "font" not in preview_rule
+
+    def test_profile_and_preview_reserve_vertical_background_space(self, owner):
+        css = (Path(settings.BASE_DIR) / "static" / "css" / "output.css").read_text(
+            encoding="utf-8"
+        )
+        theme_rule = css.split(".profile-theme {", 1)[1].split("}", 1)[0]
+        assert "padding-block: 2rem;" in theme_rule
+        preview_rule = css.split(".profile-theme-preview {", 1)[1].split("}", 1)[0]
+        assert "padding: 1.5rem 0.75rem;" in preview_rule
+
+        client = _client_for(owner)
+        profile_content = client.get(_profile_url(owner)).content.decode()
+        preview_content = client.get(reverse("profile_customization")).content.decode()
+
+        profile_tag = _theme_root_tag(profile_content, 'class="profile-theme ')
+        preview_tag = _theme_root_tag(
+            preview_content, 'class="profile-theme profile-theme-preview '
+        )
+        assert "profile-theme" in _root_classes(profile_tag)
+        assert "profile-theme-preview" not in _root_classes(profile_tag)
+        preview_classes = _root_classes(preview_tag)
+        assert "profile-theme" in preview_classes
+        assert "profile-theme-preview" in preview_classes
+
+
+@pytest.mark.django_db
+class TestProfileHeaderLayout:
+    def test_profile_header_wraps_actions_and_gives_identity_room(self, owner):
+        response = _client_for(owner).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "flex flex-wrap items-start justify-between gap-5" in content
+        assert "flex min-w-0 flex-1 basis-64 items-start gap-4" in content
+        assert "min-w-[7rem] flex-1" in content
+        assert "flex max-w-full flex-wrap items-center gap-2 sm:gap-3" in content
+        assert '<h1 class="text-2xl font-bold break-words">' in content
+
+    def test_customization_preview_header_wraps_actions_and_gives_identity_room(
+        self, owner
+    ):
+        response = _client_for(owner).get(reverse("profile_customization"))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "flex flex-wrap items-start justify-between gap-3" in content
+        assert "flex min-w-0 flex-1 basis-60 items-start gap-3" in content
+        assert "min-w-[7rem] flex-1" in content
+        assert "flex max-w-full flex-wrap items-center gap-2" in content
+        assert '<h3 class="text-2xl font-bold break-words">' in content
+
+
+@pytest.mark.django_db
+class TestProfileSpaceWording:
+    def test_owner_sees_your_space_heading(self, owner):
+        response = _client_for(owner).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert '<span class="window-titlebar-label">Your Space</span>' in content
+        assert f"{owner.username}'s Space" not in content
+
+    def test_non_owner_sees_profile_user_space_heading(self, owner, viewer):
+        _relate(viewer, owner, Tier.MUTUAL)
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert response.context["can_post_on_profile"] is True
+        assert (
+            f'<span class="window-titlebar-label">{owner.username}\'s Space</span>'
+            in content
+        )
+        assert '<span class="window-titlebar-label">Your Space</span>' not in content
+        # Navbar link text still points at the viewer's own profile.
+        assert ">Your Space</a>" in content
+
+    def test_owner_sees_owner_empty_activity_copy(self, owner):
+        _set_privacy(owner, show_activity=True)
+
+        response = _client_for(owner).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "You haven’t posted in any public forums yet." in content
+
+    def test_non_owner_sees_profile_user_empty_activity_copy(self, owner, viewer):
+        _set_privacy(owner, show_activity=True)
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Active Forums" in content
+        assert f"{owner.username} hasn’t posted in any public forums yet." in content
+        assert "You haven’t posted in any public forums yet." not in content

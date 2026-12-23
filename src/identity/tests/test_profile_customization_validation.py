@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from colorsys import rgb_to_hls
 from importlib import import_module
 from typing import Any
 from unittest.mock import patch
@@ -9,21 +10,30 @@ import pytest
 from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
+from identity.forms import ProfileCustomizationForm
 from identity.models import ProfileCustomization
 from identity.services import (
     ACCENT_PRESET_TOKENS,
     ALLOWED_ACCENT_PRESETS,
     ALLOWED_PROFILE_LAYOUTS,
     ALLOWED_PROFILE_SECTIONS,
+    ALLOWED_THEME_COLOR_KEYS,
+    COLOR_FIELD_NAMES,
     COLOR_PALETTE,
+    COLOR_SLOT_LABELS,
+    COLOR_TOKEN_LABELS,
     FONT_STACKS,
     MAX_THEME_CONFIG_BYTES,
+    NEUTRAL_COLOR_TOKENS,
     PROFILE_THEME_PRESET_COUNTER_PREFIX,
     PROFILE_THEME_UPDATED_COUNTER,
+    auto_fit_theme_colors,
+    color_token_harmonizes,
     contrast_ratio,
     default_theme_config,
     increment_profile_theme_counter,
+    recommended_color_tokens,
     relative_luminance,
     resolve_profile_theme,
     validate_theme_config,
@@ -54,6 +64,197 @@ VALID_THEME_CONFIG: dict[str, Any] = {
     },
     "visibility": {"show_forums": False, "show_about": True},
 }
+
+UNREADABLE_COLOR_CASES: list[tuple[str, str, dict[str, str]]] = [
+    (
+        "text",
+        "bg",
+        {
+            "bg": "retro-bg",
+            "surface": "retro-card",
+            "text": "slate-500",
+            "muted": "retro-text",
+            "accent": "retro-text",
+        },
+    ),
+    (
+        "text",
+        "surface",
+        {
+            "bg": "retro-bg",
+            "surface": "retro-accent",
+            "text": "retro-text",
+            "muted": "slate-950",
+            "accent": "slate-950",
+        },
+    ),
+    (
+        "muted",
+        "bg",
+        {
+            "bg": "retro-bg",
+            "surface": "retro-card",
+            "text": "retro-text",
+            "muted": "slate-500",
+            "accent": "retro-text",
+        },
+    ),
+    (
+        "muted",
+        "surface",
+        {
+            "bg": "retro-bg",
+            "surface": "retro-accent",
+            "text": "slate-950",
+            "muted": "retro-text",
+            "accent": "slate-950",
+        },
+    ),
+    (
+        "accent",
+        "bg",
+        {
+            "bg": "retro-bg",
+            "surface": "retro-card",
+            "text": "retro-text",
+            "muted": "retro-text",
+            "accent": "slate-500",
+        },
+    ),
+    (
+        "accent",
+        "surface",
+        {
+            "bg": "retro-bg",
+            "surface": "retro-accent",
+            "text": "slate-950",
+            "muted": "slate-950",
+            "accent": "retro-text",
+        },
+    ),
+]
+CONTRAST_COLOR_LABELS: dict[str, str] = {
+    "text": "Text color",
+    "muted": "Muted text color",
+    "accent": "Accent color",
+    "bg": "Background color",
+    "surface": "Surface color",
+}
+
+
+def _expected_contrast_message(foreground_key: str, background_key: str) -> str:
+    return (
+        f"{CONTRAST_COLOR_LABELS[foreground_key]} is too similar to "
+        f"{CONTRAST_COLOR_LABELS[background_key]}. Choose colors with more "
+        "contrast so profile text stays readable (at least 4.5:1 contrast)."
+    )
+
+
+def _theme_form_data(
+    colors: dict[str, str], *, changed_color: str | None = None
+) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "display_name": "",
+        "tagline": "",
+        "location_text": "",
+        "website_url": "",
+        "accent_preset": "retro",
+        "profile_layout": "classic",
+        "color_bg": colors["bg"],
+        "color_surface": colors["surface"],
+        "color_text": colors["text"],
+        "color_muted": colors["muted"],
+        "color_accent": colors["accent"],
+        "heading_font": "retro-display",
+        "body_font": "retro-body",
+        "typography_scale": "md",
+        "hero_style": "classic",
+        "density": "comfortable",
+        "section_order": list(ALLOWED_PROFILE_SECTIONS),
+        "show_forums": "on",
+        "show_about": "on",
+    }
+    if changed_color is not None:
+        data["changed_color"] = changed_color
+    return data
+
+
+def _default_scheme() -> dict[str, str]:
+    return dict(default_theme_config()["colors"])
+
+
+def _assert_readable_scheme(colors: dict[str, str]) -> None:
+    for foreground_key in ("text", "muted", "accent"):
+        for background_key in ("bg", "surface"):
+            assert (
+                contrast_ratio(
+                    COLOR_PALETTE[colors[foreground_key]],
+                    COLOR_PALETTE[colors[background_key]],
+                )
+                >= 4.5
+            )
+
+
+def _token_hue(token: str) -> float:
+    value = COLOR_PALETTE[token][1:]
+    channels = [
+        int(value[start:end], 16) / 255.0 for start, end in ((0, 2), (2, 4), (4, 6))
+    ]
+    hue, _lightness, _saturation = rgb_to_hls(*channels)
+    return hue * 360.0
+
+
+def _hue_delta(first: float, second: float) -> float:
+    difference = abs(first - second) % 360.0
+    return min(difference, 360.0 - difference)
+
+
+def _scheme_harmonizes(token: str, accent_token: str) -> bool:
+    if token in NEUTRAL_COLOR_TOKENS:
+        return True
+    token_hue = _token_hue(token)
+    accent_hue = _token_hue(accent_token)
+    return (
+        _hue_delta(token_hue, accent_hue) <= 60.0
+        or _hue_delta(token_hue, (accent_hue + 180.0) % 360.0) <= 30.0
+    )
+
+
+def _assert_recommended_has_harmony(
+    recommended: tuple[str, ...], colors: dict[str, str]
+) -> None:
+    for token in recommended:
+        assert token in COLOR_PALETTE
+        assert color_token_harmonizes(token, colors["accent"])
+        assert _scheme_harmonizes(token, colors["accent"])
+
+
+def _assert_adjustments_are_human_friendly(adjustments: list[dict[str, str]]) -> None:
+    for adjustment in adjustments:
+        assert set(adjustment) == {
+            "field",
+            "label",
+            "from_token",
+            "to_token",
+            "from_label",
+            "to_label",
+            "message",
+        }
+        assert adjustment["field"] in COLOR_FIELD_NAMES.values()
+        slot = adjustment["field"].removeprefix("color_")
+        assert adjustment["label"] == COLOR_SLOT_LABELS[slot]
+        assert adjustment["from_token"] in COLOR_PALETTE
+        assert adjustment["to_token"] in COLOR_PALETTE
+        assert adjustment["from_label"] == COLOR_TOKEN_LABELS[adjustment["from_token"]]
+        assert adjustment["to_label"] == COLOR_TOKEN_LABELS[adjustment["to_token"]]
+        message = adjustment["message"]
+        assert adjustment["from_label"] in message
+        assert adjustment["to_label"] in message
+        assert "theme_config" not in message
+        assert "colors." not in message
+        assert "#" not in message
+        for hex_color in COLOR_PALETTE.values():
+            assert hex_color not in message
 
 
 @pytest.fixture(autouse=True)
@@ -261,7 +462,16 @@ class TestThemeConfigValidation:
 
     def test_explicit_accent_token_overrides_preset_default(self):
         normalized = validate_theme_config(
-            {"preset": "forest", "colors": {"accent": "sky-400"}}
+            {
+                "preset": "forest",
+                "colors": {
+                    "bg": "slate-900",
+                    "surface": "slate-800",
+                    "text": "slate-100",
+                    "muted": "slate-300",
+                    "accent": "sky-400",
+                },
+            }
         )
 
         assert normalized["colors"]["accent"] == "sky-400"
@@ -366,6 +576,633 @@ class TestThemeConfigValidation:
         assert f"at most {MAX_THEME_CONFIG_BYTES} bytes" in messages
 
 
+class TestThemeContrastValidation:
+    def test_accepts_readable_color_combination(self):
+        normalized = validate_theme_config(VALID_THEME_CONFIG)
+
+        resolved = {
+            key: COLOR_PALETTE[token] for key, token in normalized["colors"].items()
+        }
+        for foreground_key in ("text", "muted", "accent"):
+            for background_key in ("bg", "surface"):
+                assert (
+                    contrast_ratio(resolved[foreground_key], resolved[background_key])
+                    >= 4.5
+                )
+
+    @pytest.mark.parametrize(
+        ("foreground_key", "background_key", "colors"), UNREADABLE_COLOR_CASES
+    )
+    def test_rejects_unreadable_color_pair_with_path_only_message(
+        self, foreground_key, background_key, colors
+    ):
+        with pytest.raises(ValidationError) as exc_info:
+            validate_theme_config({"colors": colors})
+
+        messages = _error_messages(exc_info.value)
+        assert f"theme_config.colors.{foreground_key}" in messages
+        assert f"colors.{background_key}" in messages
+        assert "contrast" in messages
+        for token in colors.values():
+            assert token not in messages
+            assert COLOR_PALETTE[token] not in messages
+
+
+@pytest.mark.django_db
+class TestProfileCustomizationFormContrast:
+    @pytest.mark.parametrize(
+        ("foreground_key", "background_key", "colors"), UNREADABLE_COLOR_CASES
+    )
+    def test_form_auto_fits_unreadable_pair_keeping_changed_color(
+        self, user, foreground_key, background_key, colors
+    ):
+        customization = ProfileCustomization.objects.get(user=user)
+        changed_field = f"color_{foreground_key}"
+        form = ProfileCustomizationForm(
+            data=_theme_form_data(colors, changed_color=changed_field),
+            instance=customization,
+        )
+
+        assert form.is_valid(), form.errors
+        fixed_token = colors[foreground_key]
+        saved_colors = form.instance.theme_config["colors"]
+        assert saved_colors[foreground_key] == fixed_token
+        assert form.cleaned_data[changed_field] == fixed_token
+        assert form[changed_field].value() == fixed_token
+        _assert_readable_scheme(saved_colors)
+        assert form.color_adjustments
+        assert changed_field not in {
+            adjustment["field"] for adjustment in form.color_adjustments
+        }
+        _assert_adjustments_are_human_friendly(form.color_adjustments)
+        customization.refresh_from_db()
+        assert customization.theme_config == {}
+
+    def test_form_only_adjusts_failing_slots(self, user):
+        customization = ProfileCustomization.objects.get(user=user)
+        colors = {
+            "bg": "retro-bg",
+            "surface": "retro-card",
+            "text": "retro-text",
+            "muted": "retro-muted",
+            "accent": "slate-500",
+        }
+        form = ProfileCustomizationForm(
+            data=_theme_form_data(colors, changed_color="color_accent"),
+            instance=customization,
+        )
+
+        assert form.is_valid(), form.errors
+        saved_colors = form.instance.theme_config["colors"]
+        assert saved_colors["accent"] == "slate-500"
+        assert saved_colors["surface"] == "retro-card"
+        assert saved_colors["text"] == "retro-text"
+        assert saved_colors["muted"] == "retro-muted"
+        assert saved_colors["bg"] != "retro-bg"
+        assert [a["field"] for a in form.color_adjustments] == ["color_bg"]
+        assert form.cleaned_data["color_bg"] == saved_colors["bg"]
+        assert form["color_bg"].value() == saved_colors["bg"]
+        assert form.adjusted_colors == saved_colors
+        _assert_readable_scheme(saved_colors)
+
+    def test_form_without_changed_color_derives_stored_diff(self, user):
+        customization = ProfileCustomization.objects.get(user=user)
+        colors = {
+            "bg": "retro-bg",
+            "surface": "retro-card",
+            "text": "slate-500",
+            "muted": "retro-muted",
+            "accent": "retro-primary",
+        }
+        form = ProfileCustomizationForm(
+            data=_theme_form_data(colors), instance=customization
+        )
+
+        assert form.is_valid(), form.errors
+        assert form.resolved_changed_color == "color_text"
+        saved_colors = form.instance.theme_config["colors"]
+        assert saved_colors["text"] == "slate-500"
+        assert saved_colors["bg"] != "retro-bg"
+        assert "color_text" not in {
+            adjustment["field"] for adjustment in form.color_adjustments
+        }
+        _assert_readable_scheme(saved_colors)
+
+    def test_form_unknown_changed_color_is_ignored_without_logging_value(
+        self, user, caplog
+    ):
+        customization = ProfileCustomization.objects.get(user=user)
+        colors = {
+            "bg": "retro-bg",
+            "surface": "retro-card",
+            "text": "slate-500",
+            "muted": "retro-muted",
+            "accent": "retro-primary",
+        }
+        with caplog.at_level(logging.WARNING, logger="identity.forms"):
+            form = ProfileCustomizationForm(
+                data=_theme_form_data(colors, changed_color="color_evil"),
+                instance=customization,
+            )
+            assert form.is_valid(), form.errors
+
+        assert form.resolved_changed_color == "color_text"
+        records = [
+            record
+            for record in caplog.records
+            if record.name == "identity.forms"
+            and record.getMessage()
+            == "identity.profile_customization.unknown_changed_color"
+        ]
+        assert len(records) == 1
+        assert vars(records[0]).get("field") == "changed_color"
+        rendered = records[0].getMessage() + " " + repr(vars(records[0]))
+        assert "color_evil" not in rendered
+
+    def test_form_blank_accent_keeps_preset_display(self, user):
+        customization = ProfileCustomization.objects.get(user=user)
+        colors = {
+            "bg": "retro-bg",
+            "surface": "retro-card",
+            "text": "retro-text",
+            "muted": "retro-muted",
+            "accent": "",
+        }
+        data = {
+            **_theme_form_data(colors, changed_color="color_accent"),
+            "accent_preset": "forest",
+        }
+        form = ProfileCustomizationForm(data=data, instance=customization)
+
+        assert form.is_valid(), form.errors
+        assert form.instance.theme_config["colors"]["accent"] == "green-800"
+        assert form.adjusted_colors["accent"] == "green-800"
+        assert form.cleaned_data["color_accent"] == ""
+        assert form.color_adjustments == []
+
+    @pytest.mark.parametrize(
+        ("changed_field", "fixed_token", "other_field", "expected_other_polarity"),
+        [
+            ("color_bg", "stone-100", "color_surface", "light"),
+            ("color_surface", "slate-950", "color_bg", "dark"),
+        ],
+    )
+    def test_form_opposite_polarity_flips_other_surface(
+        self,
+        user,
+        changed_field,
+        fixed_token,
+        other_field,
+        expected_other_polarity,
+    ):
+        customization = ProfileCustomization.objects.get(user=user)
+        colors = {
+            "bg": "stone-100",
+            "surface": "slate-950",
+            "text": "retro-text",
+            "muted": "retro-muted",
+            "accent": "retro-accent",
+        }
+        form = ProfileCustomizationForm(
+            data=_theme_form_data(colors, changed_color=changed_field),
+            instance=customization,
+        )
+
+        assert form.is_valid(), form.errors
+        saved_colors = form.instance.theme_config["colors"]
+        assert saved_colors[changed_field.removeprefix("color_")] == fixed_token
+        other_key = other_field.removeprefix("color_")
+        assert saved_colors[other_key] != colors[other_key]
+        other_is_light = (
+            relative_luminance(COLOR_PALETTE[saved_colors[other_key]]) >= 0.5
+        )
+        assert other_is_light is (expected_other_polarity == "light")
+        _assert_readable_scheme(saved_colors)
+        adjustment_fields = [
+            adjustment["field"] for adjustment in form.color_adjustments
+        ]
+        assert other_field in adjustment_fields
+        assert changed_field not in adjustment_fields
+        _assert_adjustments_are_human_friendly(form.color_adjustments)
+
+    def test_form_reports_friendly_non_field_error_when_unsolvable(self, user):
+        customization = ProfileCustomization.objects.get(user=user)
+        colors = {
+            "bg": "stone-100",
+            "surface": "slate-950",
+            "text": "retro-text",
+            "muted": "retro-muted",
+            "accent": "retro-accent",
+        }
+        with patch("identity.services._feasible_foreground_tokens", return_value=()):
+            form = ProfileCustomizationForm(
+                data=_theme_form_data(colors, changed_color="color_bg"),
+                instance=customization,
+            )
+            assert not form.is_valid()
+
+        assert list(form.errors) == [NON_FIELD_ERRORS]
+        message = " ".join(form.non_field_errors())
+        assert "readable color combination" in message
+        assert "theme_config" not in message
+        assert "colors." not in message
+        assert "#" not in message
+        for token in colors.values():
+            assert token not in message
+        customization.refresh_from_db()
+        assert customization.theme_config == {}
+
+    @pytest.mark.parametrize(
+        "raw_message",
+        [
+            (
+                "theme_config.colors.weird: must have at least "
+                "4.5:1 contrast with colors.bg."
+            ),
+            "theme_config.colors.text: contrast check failed.",
+        ],
+    )
+    def test_unmappable_contrast_error_uses_safe_non_field_message(
+        self, user, raw_message
+    ):
+        customization = ProfileCustomization.objects.get(user=user)
+        colors = UNREADABLE_COLOR_CASES[0][2]
+        with patch(
+            "identity.forms.validate_theme_config",
+            side_effect=ValidationError({"theme_config": raw_message}),
+        ):
+            form = ProfileCustomizationForm(
+                data=_theme_form_data(colors), instance=customization
+            )
+            assert not form.is_valid()
+
+        assert list(form.errors) == [NON_FIELD_ERRORS]
+        message = " ".join(form.non_field_errors())
+        assert "Some colors are too similar to each other." in message
+        assert "4.5:1 contrast" in message
+        assert "theme_config" not in message
+        assert "colors." not in message
+        for token in colors.values():
+            assert token not in message
+            assert COLOR_PALETTE[token] not in message
+
+
+class TestAutoFitThemeColors:
+    def test_readable_scheme_is_unchanged(self):
+        colors = _default_scheme()
+
+        result = auto_fit_theme_colors(colors)
+
+        assert result == {
+            "colors": colors,
+            "adjustments": [],
+            "changed_field": None,
+            "error": None,
+        }
+
+    @pytest.mark.parametrize(
+        ("changed_field", "token"),
+        [
+            ("color_bg", "slate-950"),
+            ("color_surface", "emerald-400"),
+            ("color_text", "slate-500"),
+            ("color_muted", "slate-500"),
+            ("color_accent", "slate-500"),
+        ],
+    )
+    def test_each_changed_slot_is_kept_exact(self, changed_field, token):
+        colors = {**_default_scheme(), changed_field.removeprefix("color_"): token}
+
+        result = auto_fit_theme_colors(colors, changed_field=changed_field)
+
+        assert result["error"] is None
+        key = changed_field.removeprefix("color_")
+        assert result["colors"][key] == token
+        _assert_readable_scheme(result["colors"])
+        assert changed_field not in {
+            adjustment["field"] for adjustment in result["adjustments"]
+        }
+        _assert_adjustments_are_human_friendly(result["adjustments"])
+
+    def test_only_failing_slots_are_adjusted(self):
+        colors = {**_default_scheme(), "accent": "slate-500"}
+
+        result = auto_fit_theme_colors(colors, changed_field="color_accent")
+
+        assert result["error"] is None
+        assert result["colors"]["accent"] == "slate-500"
+        assert result["colors"]["surface"] == colors["surface"]
+        assert result["colors"]["text"] == colors["text"]
+        assert result["colors"]["muted"] == colors["muted"]
+        assert [a["field"] for a in result["adjustments"]] == ["color_bg"]
+
+    @pytest.mark.parametrize(
+        ("changed_field", "fixed_key", "fixed_token", "other_key", "polarity"),
+        [
+            ("color_bg", "bg", "stone-100", "surface", "light"),
+            ("color_surface", "surface", "slate-950", "bg", "dark"),
+        ],
+    )
+    def test_opposite_polarity_bg_surface_flip(
+        self, changed_field, fixed_key, fixed_token, other_key, polarity
+    ):
+        colors = {
+            "bg": "stone-100",
+            "surface": "slate-950",
+            "text": "retro-text",
+            "muted": "retro-muted",
+            "accent": "retro-accent",
+        }
+
+        result = auto_fit_theme_colors(colors, changed_field=changed_field)
+
+        assert result["error"] is None
+        assert result["colors"][fixed_key] == fixed_token
+        assert result["colors"][other_key] != colors[other_key]
+        other_is_light = (
+            relative_luminance(COLOR_PALETTE[result["colors"][other_key]]) >= 0.5
+        )
+        assert other_is_light is (polarity == "light")
+        _assert_readable_scheme(result["colors"])
+        fields = [a["field"] for a in result["adjustments"]]
+        assert f"color_{other_key}" in fields
+        assert changed_field not in fields
+
+    def test_changed_foreground_is_kept_while_backgrounds_adjust(self):
+        colors = {
+            "bg": "stone-100",
+            "surface": "slate-950",
+            "text": "slate-900",
+            "muted": "slate-700",
+            "accent": "slate-100",
+        }
+
+        result = auto_fit_theme_colors(colors, changed_field="color_text")
+
+        assert result["error"] is None
+        assert result["colors"]["text"] == "slate-900"
+        _assert_readable_scheme(result["colors"])
+        fields = [a["field"] for a in result["adjustments"]]
+        assert "color_text" not in fields
+        assert "color_surface" in fields
+
+    @pytest.mark.parametrize(
+        "changed_field", [f"color_{key}" for key in ALLOWED_THEME_COLOR_KEYS]
+    )
+    def test_auto_fit_is_deterministic_and_bounded(self, changed_field):
+        colors = {
+            "bg": "slate-400",
+            "surface": "slate-500",
+            "text": "slate-500",
+            "muted": "slate-700",
+            "accent": "white",
+        }
+
+        first = auto_fit_theme_colors(colors, changed_field=changed_field)
+        second = auto_fit_theme_colors(colors, changed_field=changed_field)
+
+        assert first == second
+        assert first["error"] is None
+        _assert_readable_scheme(first["colors"])
+        fixed_key = changed_field.removeprefix("color_")
+        assert first["colors"][fixed_key] == colors[fixed_key]
+        fields = [a["field"] for a in first["adjustments"]]
+        assert len(fields) <= len(ALLOWED_THEME_COLOR_KEYS)
+        assert len(fields) == len(set(fields))
+
+    def test_previous_colors_derive_changed_slot_deterministically(self):
+        previous = _default_scheme()
+        colors = {**previous, "text": "slate-500"}
+
+        result = auto_fit_theme_colors(colors, previous_colors=previous)
+        multiple = auto_fit_theme_colors(
+            {**previous, "bg": "stone-100", "muted": "white"},
+            previous_colors=previous,
+        )
+
+        assert result["changed_field"] == "color_text"
+        assert result["colors"]["text"] == "slate-500"
+        assert result["error"] is None
+        assert multiple["changed_field"] == "color_bg"
+        assert multiple["colors"]["bg"] == "stone-100"
+        assert multiple["error"] is None
+
+    def test_unknown_changed_field_falls_back_to_derivation(self):
+        previous = _default_scheme()
+        colors = {**previous, "text": "slate-500"}
+
+        result = auto_fit_theme_colors(
+            colors,
+            changed_field="color_evil",
+            previous_colors=previous,
+        )
+
+        assert result["changed_field"] == "color_text"
+        assert result["colors"]["text"] == "slate-500"
+
+    def test_unsolvable_reports_friendly_error_without_looping(self):
+        colors = {
+            "bg": "stone-100",
+            "surface": "slate-950",
+            "text": "retro-text",
+            "muted": "retro-muted",
+            "accent": "retro-primary",
+        }
+        with patch("identity.services._feasible_foreground_tokens", return_value=()):
+            result = auto_fit_theme_colors(colors, changed_field="color_bg")
+
+        assert result["error"]
+        assert result["colors"] == colors
+        assert result["adjustments"] == []
+        message = result["error"]
+        assert "readable color combination" in message
+        assert "theme_config" not in message
+        assert "colors." not in message
+        assert "#" not in message
+        for token in colors.values():
+            assert token not in message
+
+    def test_invalid_token_raises_value_error(self):
+        with pytest.raises(ValueError):
+            auto_fit_theme_colors({"bg": "#ff0000"})
+
+
+class TestRecommendedColorTokens:
+    @pytest.mark.parametrize(
+        "field_name", [f"color_{key}" for key in ALLOWED_THEME_COLOR_KEYS]
+    )
+    def test_recommended_tokens_pass_contrast_and_harmony(self, field_name):
+        colors = _default_scheme()
+
+        recommended = recommended_color_tokens(field_name, colors)
+
+        assert recommended
+        assert recommended == recommended_color_tokens(field_name, colors)
+        assert len(recommended) < len(COLOR_PALETTE)
+        _assert_recommended_has_harmony(recommended, colors)
+        slot = field_name.removeprefix("color_")
+        for token in recommended:
+            if slot in ("bg", "surface"):
+                for foreground_key in ("text", "muted", "accent"):
+                    assert (
+                        contrast_ratio(
+                            COLOR_PALETTE[colors[foreground_key]],
+                            COLOR_PALETTE[token],
+                        )
+                        >= 4.5
+                    )
+            else:
+                for background_key in ("bg", "surface"):
+                    assert (
+                        contrast_ratio(
+                            COLOR_PALETTE[token],
+                            COLOR_PALETTE[colors[background_key]],
+                        )
+                        >= 4.5
+                    )
+
+    def test_recommended_excludes_contrast_failures_and_unharmonious_hues(self):
+        colors = {
+            "bg": "slate-950",
+            "surface": "slate-900",
+            "text": "white",
+            "muted": "slate-300",
+            "accent": "blue-700",
+        }
+
+        recommended_text = recommended_color_tokens("color_text", colors)
+
+        assert "slate-950" not in recommended_text
+        assert "emerald-400" not in recommended_text
+        assert "emerald-400" not in NEUTRAL_COLOR_TOKENS
+        assert (
+            contrast_ratio(COLOR_PALETTE["emerald-400"], COLOR_PALETTE[colors["bg"]])
+            >= 4.5
+        )
+        assert (
+            contrast_ratio(
+                COLOR_PALETTE["emerald-400"], COLOR_PALETTE[colors["surface"]]
+            )
+            >= 4.5
+        )
+        assert "amber-400" in recommended_text
+
+
+@pytest.mark.django_db
+class TestProfileCustomizationColorChoices:
+    @pytest.mark.parametrize(
+        "field_name", [f"color_{key}" for key in ALLOWED_THEME_COLOR_KEYS]
+    )
+    def test_color_fields_have_recommended_and_all_groups(self, user, field_name):
+        customization = ProfileCustomization.objects.get(user=user)
+        form = ProfileCustomizationForm(instance=customization)
+
+        groups = form.fields[field_name].widget.optgroups(field_name, "")
+        group_names = [group[0] for group in groups]
+        assert "Recommended" in group_names
+        assert "All colors" in group_names
+        options_by_group = {
+            group[0]: [option["value"] for option in group[1]]
+            for group in groups
+            if group[0] in {"Recommended", "All colors"}
+        }
+        recommended = options_by_group["Recommended"]
+        all_colors = options_by_group["All colors"]
+        assert set(recommended) & set(all_colors) == set()
+        assert set(recommended) | set(all_colors) == set(COLOR_PALETTE)
+        scheme = _default_scheme()
+        assert recommended == list(recommended_color_tokens(field_name, scheme))
+        _assert_recommended_has_harmony(tuple(recommended), scheme)
+        slot = field_name.removeprefix("color_")
+        for token in recommended:
+            if slot in ("bg", "surface"):
+                assert all(
+                    contrast_ratio(
+                        COLOR_PALETTE[scheme[foreground_key]],
+                        COLOR_PALETTE[token],
+                    )
+                    >= 4.5
+                    for foreground_key in ("text", "muted", "accent")
+                )
+            else:
+                assert all(
+                    contrast_ratio(
+                        COLOR_PALETTE[token],
+                        COLOR_PALETTE[scheme[background_key]],
+                    )
+                    >= 4.5
+                    for background_key in ("bg", "surface")
+                )
+        if field_name == "color_accent":
+            all_option_values = [
+                option["value"] for group in groups for option in group[1]
+            ]
+            assert "" in all_option_values
+            assert "Use accent preset" in [
+                option["label"] for group in groups for option in group[1]
+            ]
+
+    def test_recommended_groups_follow_submitted_scheme(self, user):
+        customization = ProfileCustomization.objects.get(user=user)
+        colors = {
+            "bg": "slate-950",
+            "surface": "slate-900",
+            "text": "white",
+            "muted": "slate-300",
+            "accent": "sky-400",
+        }
+        data = {
+            **_theme_form_data(colors, changed_color="color_bg"),
+            "accent_preset": "ocean",
+        }
+        form = ProfileCustomizationForm(data=data, instance=customization)
+
+        assert form.is_valid(), form.errors
+        groups = form.fields["color_bg"].widget.optgroups("color_bg", "")
+        recommended = [
+            option["value"]
+            for group in groups
+            if group[0] == "Recommended"
+            for option in group[1]
+        ]
+        assert recommended == list(recommended_color_tokens("color_bg", colors))
+        assert "retro-bg" not in recommended
+        assert set(recommended) | {
+            option["value"]
+            for group in groups
+            if group[0] == "All colors"
+            for option in group[1]
+        } == set(COLOR_PALETTE)
+
+    def test_recommended_groups_fall_back_to_stored_for_invalid_token(self, user):
+        customization = ProfileCustomization.objects.get(user=user)
+        colors = {**_default_scheme(), "bg": "#ff0000"}
+        form = ProfileCustomizationForm(
+            data=_theme_form_data(colors), instance=customization
+        )
+
+        assert not form.is_valid()
+        assert "color_bg" in form.errors
+        groups = form.fields["color_bg"].widget.optgroups("color_bg", "")
+        recommended = [
+            option["value"]
+            for group in groups
+            if group[0] == "Recommended"
+            for option in group[1]
+        ]
+        all_colors = [
+            option["value"]
+            for group in groups
+            if group[0] == "All colors"
+            for option in group[1]
+        ]
+        assert recommended == list(
+            recommended_color_tokens("color_bg", _default_scheme())
+        )
+        assert set(recommended) | set(all_colors) == set(COLOR_PALETTE)
+        assert "#ff0000" not in all_colors
+
+
 @pytest.mark.django_db
 class TestContrastGuardrail:
     def test_relative_luminance_known_values(self):
@@ -415,6 +1252,41 @@ class TestContrastGuardrail:
             "colors.muted",
             "colors.accent",
         }
+
+    def test_resolver_falls_back_for_contrast_rejected_stored_config(
+        self, user, caplog
+    ):
+        colors = {
+            "bg": "retro-bg",
+            "surface": "retro-card",
+            "text": "slate-500",
+            "muted": "retro-text",
+            "accent": "retro-text",
+        }
+        with pytest.raises(ValidationError):
+            validate_theme_config({"colors": colors})
+
+        customization = ProfileCustomization.objects.get(user=user)
+        customization.theme_config = {"colors": colors}
+        customization.save(update_fields=["theme_config"])
+
+        with caplog.at_level(logging.INFO, logger="identity.services"):
+            resolved = resolve_profile_theme(customization)
+
+        bg = resolved["colors"]["bg"]
+        surface = resolved["colors"]["surface"]
+        assert bg == COLOR_PALETTE["retro-bg"]
+        assert surface == COLOR_PALETTE["retro-card"]
+        for key in ("text", "muted", "accent"):
+            assert contrast_ratio(resolved["colors"][key], bg) >= 4.5
+            assert contrast_ratio(resolved["colors"][key], surface) >= 4.5
+        fallback_records = [
+            record
+            for record in caplog.records
+            if record.name == "identity.services"
+            and record.getMessage() == "identity.profile_theme.contrast_fallback"
+        ]
+        assert {record.field for record in fallback_records} == {"colors.text"}
 
 
 @pytest.mark.django_db

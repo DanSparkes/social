@@ -2,7 +2,7 @@
 <div
   role="status"
   data-privacy-settings-saved
-  class="mb-6 bevel-inset bg-nex-surface text-nex-text px-4 py-3 text-sm font-bold"
+  class="mb-6 bevel-inset bg-nex-surface text-nex-text px-4 py-3.5 text-sm font-bold leading-relaxed"
 >
   Your privacy settings have been saved.
 </div>
@@ -20,7 +20,7 @@
   {% csrf_token %}
 
   {% if form.non_field_errors %}
-  <div class="bevel-inset bg-nex-surface text-[rgb(var(--nex-danger))] px-4 py-3 text-sm font-bold" role="alert">
+  <div class="bevel-inset bg-nex-surface text-[rgb(var(--nex-danger))] px-4 py-3.5 text-sm font-bold leading-relaxed" role="alert">
     {{ form.non_field_errors }}
   </div>
   {% endif %}
@@ -35,7 +35,7 @@
           {{ field.label }}
         </label>
         {% if field.help_text %}
-        <p class="mt-1 text-xs text-nex-muted">{{ field.help_text }}</p>
+        <p class="mt-1.5 text-sm text-nex-muted leading-relaxed">{{ field.help_text }}</p>
         {% endif %}
       </div>
     </div>
@@ -45,16 +45,16 @@
     </label>
     {{ field }}
     {% if field.help_text %}
-    <p class="mt-1 text-xs text-nex-muted">{{ field.help_text }}</p>
+    <p class="mt-1.5 text-sm text-nex-muted leading-relaxed">{{ field.help_text }}</p>
     {% endif %}
     {% endif %}
     {% for error in field.errors %}
-    <p class="mt-1 text-sm text-[rgb(var(--nex-danger))] font-bold" role="alert">{{ error }}</p>
+    <p class="mt-1.5 text-sm text-[rgb(var(--nex-danger))] font-bold" role="alert">{{ error }}</p>
     {% endfor %}
   </div>
   {% endfor %}
 
-  <div class="flex justify-end">
+  <div class="flex justify-end pt-1">
     <button type="submit" class="btn-primary">
       Save privacy settings
     </button>

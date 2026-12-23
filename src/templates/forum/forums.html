@@ -8,30 +8,30 @@
 
 <div x-data="{ createModalOpen: false }" @open-modal.window="createModalOpen = true" @close-modal.window="createModalOpen = false" @keydown.escape.window="createModalOpen = false">
 
-<div class="ticker mb-4" aria-hidden="true">
+<div class="ticker mb-5" aria-hidden="true">
   <div class="ticker-track">*** welcome to nexopia forums *** say hi, start a thread, be kind *** no algorithms, just people *** best viewed in any browser ***</div>
 </div>
 
-<section class="mb-4">
+<section class="mb-5">
   <div class="window-panel">
     <div class="window-titlebar">
       <span class="window-titlebar-icon" aria-hidden="true">★</span>
       <span class="window-titlebar-label">forums.exe — Community Forums</span>
     </div>
     <div class="window-panel-body">
-      <p class="text-xs font-bold uppercase tracking-wide text-nex-muted mb-1 font-pixel">Nexopia Community</p>
-      <h1 class="text-3xl sm:text-4xl font-bold mb-2">Forums</h1>
-      <p class="text-nex-muted mb-5 max-w-2xl leading-relaxed">
+      <p class="text-xs font-bold uppercase tracking-wide text-nex-muted mb-2.5 font-pixel">Nexopia Community</p>
+      <h1 class="text-3xl sm:text-4xl font-bold mb-3">Forums</h1>
+      <p class="text-nex-muted mb-6 max-w-2xl leading-relaxed">
         Thematic gathering spaces where ideas clash, conversations sprawl, and communities emerge organically.
       </p>
-      <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+      <div class="flex flex-col sm:flex-row gap-3 sm:items-center">
         <button
           @click="createModalOpen = true"
           class="btn-primary w-full sm:w-auto"
         >
           + Create Forum
         </button>
-        <div class="w-full sm:w-72">
+        <div class="w-full sm:w-80">
           <label class="sr-only" for="forum-search">Search forums</label>
           <input
             id="forum-search"
@@ -51,20 +51,20 @@
   </div>
 </section>
 
-<section class="pb-8">
+<section class="pb-6">
   <div class="window-panel">
     <div class="window-titlebar">
       <span class="window-titlebar-icon" aria-hidden="true">📁</span>
       <span class="window-titlebar-label">All Forums</span>
     </div>
     <div class="window-panel-body">
-      <div class="mb-4">
+      <div class="mb-5">
         <h2 class="text-xl font-bold">All Forums</h2>
-        <p class="text-sm text-nex-muted">Pick a category or start a new one.</p>
+        <p class="mt-1 text-sm text-nex-muted">Pick a category or start a new one.</p>
       </div>
       <div
         id="category-list"
-        class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+        class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
       >
         {% include "forum/partials/category_list.html" with categories=categories %}
       </div>
@@ -76,7 +76,7 @@
   x-show="createModalOpen"
   x-cloak
   @keydown.escape.window="createModalOpen = false"
-  class="fixed inset-0 z-50 flex items-center justify-center p-4"
+  class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
   role="dialog"
   aria-modal="true"
   aria-label="Create forum category"
@@ -92,15 +92,15 @@
       <span class="window-titlebar-label">New Forum Category</span>
       <button
         @click="createModalOpen = false"
-        class="ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border text-sm font-bold leading-none shadow-hard-sm"
+        class="ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border rounded text-sm font-bold leading-none shadow-hard-sm"
         aria-label="Close"
       >X</button>
     </div>
     <div class="window-panel-body">
-      <h2 class="text-xl font-bold mb-4">Create Forum Category</h2>
+      <h2 class="text-xl font-bold mb-5">Create Forum Category</h2>
 
       <div hx-get="{% url 'create_forum_category' %}" hx-trigger="load" hx-swap="innerHTML">
-        <div class="flex items-center justify-center py-8">
+        <div class="flex items-center justify-center py-10">
           <div class="text-sm text-nex-muted">Loading form...</div>
         </div>
       </div>
