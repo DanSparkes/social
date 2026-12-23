@@ -1,0 +1,123 @@
+{# djlint:off H021 #}
+{% comment %}
+Inline style is limited to server-validated CSS custom properties and fixed
+declarations that consume them; no request data is rendered into the style.
+The preview reuses the profile's theme classes and markup patterns so surfaces,
+buttons, links, fonts, layout, and section ordering match the real profile.
+{% endcomment %}
+<div
+  role="status"
+  aria-live="polite"
+  data-profile-color-adjustments
+  class="mb-3 bevel-inset bg-nex-surface text-nex-text px-3 py-2.5 text-sm leading-relaxed"
+  {% if not color_adjustments %}hidden{% endif %}
+>
+  <p class="font-bold">Colors adjusted so everything stays readable</p>
+  <ul class="mt-1 space-y-1" data-profile-color-adjustments-list>
+    {% for adjustment in color_adjustments %}
+    <li>{{ adjustment.message }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% if preview_invalid %}
+<div role="alert" class="mb-3 bevel-inset bg-nex-surface text-nex-text px-3 py-2.5 text-sm leading-relaxed">
+  <p class="font-bold">
+    Showing your saved profile until the form errors are fixed.
+  </p>
+  {% if form.errors %}
+  <ul class="mt-1.5 space-y-1">
+    {% for error in form.non_field_errors %}
+    <li>{{ error }}</li>
+    {% endfor %}
+    {% for field in form %}
+    {% for error in field.errors %}
+    <li>{{ field.label }}: {{ error }}</li>
+    {% endfor %}
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endif %}
+<div
+  class="profile-theme profile-theme-preview profile-layout-{{ preview_theme.profile_layout }} profile-hero-{{ preview_theme.layout.hero_style }} profile-density-{{ preview_theme.layout.density }}"
+  data-profile-preset="{{ preview_theme.preset }}"
+  data-profile-layout="{{ preview_theme.profile_layout }}"
+  data-profile-hero="{{ preview_theme.layout.hero_style }}"
+  data-profile-density="{{ preview_theme.layout.density }}"
+  data-section-order="{{ preview_theme.layout.section_order|join:',' }}"
+  style="{% for key, value in preview_theme.css_vars.items %}{{ key }}: {{ value }}; {% endfor %}"
+>
+  <div class="max-w-5xl mx-auto">
+    <div class="window-panel profile-hero profile-hero-{{ preview_theme.layout.hero_style }} mb-3">
+      <div class="window-titlebar">
+        <span class="window-titlebar-icon" aria-hidden="true">@</span>
+        <span class="window-titlebar-label">profile — {{ request.user.username }}</span>
+      </div>
+      <div class="window-panel-body">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="flex min-w-0 flex-1 basis-60 items-start gap-3">
+            <div class="avatar-frame w-12 h-12 flex items-center justify-center text-nex-primary font-bold text-xl flex-shrink-0">{{ request.user.username|first|upper }}</div>
+            <div class="min-w-[7rem] flex-1">
+              <h3 class="text-2xl font-bold break-words">
+                {% if preview_customization.display_name %}{{ preview_customization.display_name }}{% else %}{{ request.user.username }}{% endif %}
+              </h3>
+              <p class="text-sm text-nex-muted mt-0.5 break-words">@{{ request.user.username }}</p>
+              {% if preview_customization.tagline %}
+              <p class="profile-tagline text-sm text-nex-muted mt-2 leading-relaxed">{{ preview_customization.tagline }}</p>
+              {% endif %}
+              <div class="mt-2 space-y-1 text-sm text-nex-muted">
+                {% if preview_customization.location_text %}
+                <p class="profile-location">{{ preview_customization.location_text }}</p>
+                {% endif %}
+                {% if preview_website_url %}
+                <p class="break-words">
+                  <a href="{{ preview_website_url }}" rel="nofollow noopener" target="_blank" class="profile-link">{{ preview_website_url }}</a>
+                </p>
+                {% endif %}
+                <p>Joined {{ request.user.created_at|date:"F Y" }}</p>
+              </div>
+            </div>
+          </div>
+          <div class="flex max-w-full flex-wrap items-center gap-2">
+            <span class="btn-secondary text-sm">Customize profile</span>
+            <span class="btn-secondary text-sm">Edit Profile</span>
+            <span class="btn-primary text-sm">Share Space</span>
+          </div>
+        </div>
+        {% if preview_theme.visibility.show_about %}
+        <div class="mt-3 bevel-inset bg-nex-surface p-3 profile-section profile-section-about">
+          <p class="text-xs font-bold text-nex-muted mb-2 font-pixel tracking-wide">BIO</p>
+          <div class="text-nex-text max-w-2xl text-[15px] leading-relaxed">{{ request.user.bio|linebreaks }}</div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="max-w-5xl mx-auto">
+    <div class="grid grid-cols-1 gap-3 profile-sections-grid">
+      <div class="window-panel profile-section profile-section-posts profile-order-{{ preview_section_order.posts }}">
+        <div class="window-titlebar">
+          <span class="window-titlebar-icon" aria-hidden="true">≡</span>
+          <span class="window-titlebar-label">Posts</span>
+        </div>
+        <div class="window-panel-body">
+          <div class="bevel-inset bg-nex-surface px-4 py-6 text-center">
+            <p class="text-sm text-nex-muted">Your latest posts appear here.</p>
+          </div>
+        </div>
+      </div>
+      {% if preview_theme.visibility.show_forums %}
+      <div class="window-panel profile-section profile-section-forums profile-order-{{ preview_section_order.forums }}">
+        <div class="window-titlebar">
+          <span class="window-titlebar-icon" aria-hidden="true">*</span>
+          <span class="window-titlebar-label">Active Forums</span>
+        </div>
+        <div class="window-panel-body">
+          <p class="text-sm text-nex-muted">Your active forums appear here.</p>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{# djlint:on #}

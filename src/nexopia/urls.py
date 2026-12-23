@@ -36,16 +36,41 @@ from forum.views import (
     toggle_like,
 )
 from graph import urls as graph_urls
+from health_check.views import HealthCheckView
 from identity.views import (
     create_profile_thread,
     login_view,
     onboarding_flow,
     privacy_settings,
+    profile_customization,
     profile_edit_view,
     profile_view,
     register,
     request_access_view,
 )
+
+# View-based health checks replace the deprecated health_check.urls include and
+# sub-apps; keep the existing /health/ and /health/<subset>/ routes and checks.
+_health_check_view = HealthCheckView.as_view(
+    checks=[
+        "health_check.Database",
+        "health_check.Storage",
+        "nexopia.health.MigrationsHealthCheck",
+        ("health_check.Disk", {"path": "/", "max_disk_usage_percent": 90}),
+        (
+            "health_check.Memory",
+            {
+                "min_gibibytes_available": 100 / 1024,  # 100 MB
+                "max_memory_usage_percent": 90,
+            },
+        ),
+    ]
+)
+
+_health_check_urlpatterns: list[URLPattern | URLResolver] = [
+    path("", _health_check_view, name="health_check_home"),
+    path("<str:subset>/", _health_check_view, name="health_check_subset"),
+]
 
 # The graph app exposes /graph/... endpoints plus the root-level
 # /settings/relationships/ page under a single "graph" namespace.
@@ -67,11 +92,12 @@ urlpatterns = [
     path("login/", login_view, name="login"),
     path("htmx/hello/", htmx_hello, name="htmx_hello"),
     path("admin/", admin.site.urls),
-    path("health/", include("health_check.urls")),
+    path("health/", include((_health_check_urlpatterns, "health_check"))),
     path("onboarding", onboarding_flow, name="onboarding"),
     path("logout/", LogoutView.as_view(next_page="login"), name="logout"),
     path("request_access", request_access_view, name="request_access"),
     path("settings/privacy/", privacy_settings, name="privacy_settings"),
+    path("settings/profile/", profile_customization, name="profile_customization"),
     path("verify/<str:invite_code>/", register, name="register"),
     path("u/<str:username>/", profile_view, name="profile"),
     path("u/<str:username>/edit/", profile_edit_view, name="profile_edit"),

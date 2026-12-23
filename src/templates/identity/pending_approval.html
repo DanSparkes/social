@@ -2,39 +2,25 @@
 
 {% block title %}Request Access - Nexopia{% endblock title %}
 
-{% block body_class %}bg-nex-dark text-slate-100{% endblock body_class %}
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
 
 {% block layout %}
-<div class="min-h-screen flex items-center justify-center p-4 relative">
-
-  <div class="fixed inset-0 overflow-hidden pointer-events-none">
-    <div class="absolute top-1/4 left-1/4 w-96 h-96 bg-nex-primary/10 rounded-full blur-3xl"></div>
-    <div class="absolute bottom-1/4 right-1/4 w-96 h-96 bg-nex-secondary/10 rounded-full blur-3xl"></div>
-  </div>
-
-  <div class="glass rounded-2xl p-8 w-full max-w-md relative shadow-2xl border border-slate-700/50">
-    <div class="text-center mb-8">
-      <div class="w-16 h-16 mx-auto rounded-xl bg-gradient-to-br from-nex-primary to-nex-secondary flex items-center justify-center mb-4">
-        <span class="text-white font-bold text-2xl">N</span>
-      </div>
-      <h1 class="text-3xl font-bold gradient-text mb-2">Welcome to Nexopia</h1>
+<div class="min-h-screen flex items-center justify-center px-4 py-10">
+  <div class="window-panel w-full max-w-md">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">i</span>
+      <span class="window-titlebar-label">pending_approval.exe</span>
     </div>
-
-      <div class="mb-6">
-          <div class="bg-blue-500/10 border border-blue-500/30 text-blue-300 px-4 py-3 rounded-lg text-sm text-center">
-            Your account is pending approval. We'll be in touch soon!
-          </div>
+    <div class="window-panel-body p-6 sm:p-8 text-center">
+      <p class="text-xs font-bold uppercase tracking-wide text-nex-muted mb-2.5 font-pixel">Status</p>
+      <h1 class="text-2xl font-bold mb-5">You're on the list</h1>
+      <div class="bevel-inset bg-nex-surface text-nex-text px-5 py-5 text-sm leading-relaxed mb-5">
+        Your account is pending approval. We'll be in touch soon.
       </div>
-  </div>
-
-  <div class="absolute bottom-4 left-0 right-0 text-center">
-    <div class="flex justify-center space-x-6 text-xs text-slate-500">
-      <a href="#" class="hover:text-slate-300 transition">About</a>
-      <a href="#" class="hover:text-slate-300 transition">Privacy</a>
-      <a href="#" class="hover:text-slate-300 transition">Terms</a>
-      <a href="#" class="hover:text-slate-300 transition">Help</a>
+      <div class="pt-5 border-t border-nex-border/40 flex justify-center gap-5 text-xs text-nex-muted flex-wrap">
+        <a href="#">About</a><a href="#">Privacy</a><a href="#">Terms</a><a href="#">Help</a>
+      </div>
     </div>
   </div>
-
 </div>
 {% endblock layout %}

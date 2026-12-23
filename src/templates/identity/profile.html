@@ -1,99 +1,86 @@
 {% extends "base.html" %}
 
-{% block title %}{{ profile_user.get_full_name|default:profile_user.username }} — Nexopia{% endblock title %}
+{% block title %}{{ profile_display_name }} — Nexopia{% endblock title %}
 
-{% block body_class %}bg-nex-dark text-slate-100{% endblock body_class %}
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
 
 {% block content %}
+{# djlint:off H021 #}
 <div
+  class="profile-theme profile-layout-{{ profile_theme.profile_layout }} profile-hero-{{ profile_theme.layout.hero_style }} profile-density-{{ profile_theme.layout.density }}"
+  data-profile-preset="{{ profile_theme.preset }}"
+  data-profile-layout="{{ profile_theme.profile_layout }}"
+  data-section-order="{{ profile_theme.layout.section_order|join:',' }}"
+  style="{% for key, value in profile_theme.css_vars.items %}{{ key }}: {{ value }}; {% endfor %}"
   x-data="{ editModalOpen: false, createThreadModalOpen: false }"
   @threadCreated.window="createThreadModalOpen = false"
   @close-modal.window="createThreadModalOpen = false"
 >
-  <div class="max-w-4xl mx-auto p-6">
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between md:space-x-4">
-      <div class="flex items-center space-x-4">
-        <div class="w-20 h-20 rounded-full bg-gradient-to-r from-nex-primary to-nex-accent avatar-ring"></div>
-        <div>
-          <h1 class="text-2xl font-bold">@{{ profile_user.username }}</h1>
-          <span class="flex items-center space-x-1">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-            <span>Joined {{ profile_user.created_at|date:"F Y" }}</span>
-          </span>
+{# djlint:on #}
+  <div class="max-w-5xl mx-auto">
+    <div class="window-panel profile-hero profile-hero-{{ profile_theme.layout.hero_style }} mb-6">
+      <div class="window-titlebar">
+        <span class="window-titlebar-icon" aria-hidden="true">@</span>
+        <span class="window-titlebar-label">profile — {{ profile_user.username }}</span>
+      </div>
+      <div class="window-panel-body">
+        <div class="flex flex-wrap items-start justify-between gap-5">
+          <div class="flex min-w-0 flex-1 basis-64 items-start gap-4">
+            <div class="avatar-frame w-16 h-16 flex items-center justify-center text-nex-primary font-bold text-2xl flex-shrink-0">{{ profile_user.username|first|upper }}</div>
+            <div class="min-w-[7rem] flex-1">
+              <h1 class="text-2xl font-bold break-words">{{ profile_display_name }}</h1>
+              <p class="text-sm text-nex-muted mt-0.5 break-words">@{{ profile_user.username }}</p>
+              {% if profile_customization.tagline %}
+              <p class="profile-tagline text-sm text-nex-muted mt-2 leading-relaxed">{{ profile_customization.tagline }}</p>
+              {% endif %}
+              <div class="mt-2 space-y-1 text-sm text-nex-muted">
+                {% if profile_customization.location_text %}
+                <p class="profile-location">{{ profile_customization.location_text }}</p>
+                {% endif %}
+                {% if profile_website_url %}
+                <p class="break-words">
+                  <a href="{{ profile_website_url }}" rel="nofollow noopener" target="_blank" class="profile-link">{{ profile_website_url }}</a>
+                </p>
+                {% endif %}
+                <p>Joined {{ profile_user.created_at|date:"F Y" }}</p>
+              </div>
+            </div>
+          </div>
+          <div class="flex max-w-full flex-wrap items-center gap-2 sm:gap-3">
+            {% if request.user.is_authenticated and request.user != profile_user %}
+              {% include "graph/partials/relationship_actions.html" with target_user=profile_user %}
+              {% include "dashboard/partials/toggle_button.html" with action="subscription" is_active=is_subscribed content_type_id=content_type_id object_id=profile_user.pk %}
+              {% include "dashboard/partials/mute_menu.html" with content_type_id=content_type_id object_id=profile_user.pk is_muted=is_muted %}
+            {% endif %}
+            {% if is_own_profile %}
+            <a href="{% url 'profile_customization' %}" class="btn-secondary text-sm">Customize profile</a>
+            <button @click="editModalOpen = true" class="btn-secondary text-sm">Edit Profile</button>
+            {% endif %}
+            <button @click="shareProfile()" class="btn-primary text-sm">Share Space</button>
+          </div>
         </div>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2 mt-3 md:mt-0">
-        {% if request.user.is_authenticated and request.user != profile_user %}
-          {% include "graph/partials/relationship_actions.html" with target_user=profile_user %}
-          {% include "dashboard/partials/toggle_button.html" with action="subscription" is_active=is_subscribed content_type_id=content_type_id object_id=profile_user.pk %}
-          {% include "dashboard/partials/mute_menu.html" with content_type_id=content_type_id object_id=profile_user.pk is_muted=is_muted %}
+        {% if profile_theme.visibility.show_about %}
+        <div id="profile-about" class="mt-5 bevel-inset bg-nex-surface p-4 sm:p-5 profile-section profile-section-about">
+          <p class="text-xs font-bold text-nex-muted mb-2.5 font-pixel tracking-wide">BIO</p>
+          <div id="profile-bio" class="text-nex-text max-w-2xl text-[15px] leading-relaxed">{{ profile_user.bio|linebreaks }}</div>
+        </div>
         {% endif %}
-        {% if is_own_profile %}
-        <a
-          href="{% url 'privacy_settings' %}"
-          class="px-4 md:px-6 py-2 border border-slate-600 rounded-full text-slate-300 hover:bg-slate-800 transition text-sm"
-        >
-          Privacy settings
-        </a>
-        <button
-          @click="editModalOpen = true"
-          class="px-4 md:px-6 py-2 border border-slate-600 rounded-full text-slate-300 hover:bg-slate-800 transition text-sm"
-        >
-          Edit Profile
-        </button>
-        {% endif %}
-        <button
-          @click="shareProfile()"
-          class="px-4 md:px-6 py-2 btn-primary text-white rounded-full font-semibold hover:shadow-lg transition text-sm"
-        >
-          Share Space
-        </button>
       </div>
-    </div>
-
-    <div class="flex-1 text-center md:text-left mt-4">
-      <p id="profile-bio" class="text-slate-300 max-w-2xl">
-        {{ profile_user.bio|linebreaks }}
-      </p>
     </div>
 
     {% if is_own_profile %}
-    <div
-      x-show="editModalOpen"
-      x-cloak
-      @keydown.escape.window="editModalOpen = false"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
-    >
-      <div
-        @click.away="editModalOpen = false"
-        class="glass rounded-2xl p-8 w-full max-w-md mx-4 relative shadow-2xl border border-slate-700/50"
-      >
-        <button
-          @click="editModalOpen = false"
-          class="absolute top-4 right-4 text-slate-400 hover:text-white transition"
-        >
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-          </svg>
-        </button>
-
-        <div class="text-center mb-6">
-          <div class="w-16 h-16 mx-auto rounded-xl bg-gradient-to-br from-nex-primary to-nex-secondary flex items-center justify-center mb-4">
-            <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
-            </svg>
-          </div>
-          <h2 class="text-2xl font-bold gradient-text">Edit Profile</h2>
+    <div x-show="editModalOpen" x-cloak @keydown.escape.window="editModalOpen = false" class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-label="Edit profile">
+      <div class="absolute inset-0 retro-backdrop" @click="editModalOpen = false" aria-hidden="true"></div>
+      <div @click.away="editModalOpen = false" class="window-panel relative w-full max-w-md">
+        <div class="window-titlebar">
+          <span class="window-titlebar-icon" aria-hidden="true">✎</span>
+          <span class="window-titlebar-label">Edit Profile</span>
+          <button @click="editModalOpen = false" class="ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border rounded text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
         </div>
-
-        <div
-          hx-get="{% url 'profile_edit' profile_user.username %}"
-          hx-trigger="load"
-          hx-swap="innerHTML"
-        >
-          <div class="flex items-center justify-center py-8">
-            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-nex-primary"></div>
+        <div class="window-panel-body">
+          <p class="text-nex-muted text-sm mb-5 leading-relaxed">Update your bio and profile details.</p>
+          <div hx-get="{% url 'profile_edit' profile_user.username %}" hx-trigger="load" hx-swap="innerHTML">
+            <div class="flex items-center justify-center py-10"><div class="text-sm text-nex-muted">Loading...</div></div>
           </div>
         </div>
       </div>
@@ -101,76 +88,65 @@
     {% endif %}
   </div>
 
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-      <div class="lg:col-span-3 space-y-6">
+  <div class="max-w-5xl mx-auto">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 profile-sections-grid">
+      <div class="lg:col-span-3 space-y-5">
         {% if can_post_on_profile or is_own_profile %}
-        <div class="glass rounded-2xl p-6">
-          <h3 class="font-bold text-lg mb-4">Your Space</h3>
-          <div class="space-y-2">
+        <div class="window-panel">
+          <div class="window-titlebar"><span class="window-titlebar-icon" aria-hidden="true">+</span><span class="window-titlebar-label">{% if is_own_profile %}Your Space{% else %}{{ profile_user.username }}'s Space{% endif %}</span></div>
+          <div class="window-panel-body space-y-3">
             {% if can_post_on_profile %}
-            <button
-              type="button"
-              @click="createThreadModalOpen = true"
-              class="w-full py-2 px-4 rounded-lg bg-nex-primary/20 text-nex-primary hover:bg-nex-primary/30 transition text-left flex items-center space-x-2"
-            >
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-              <span>New Post</span>
-            </button>
-            {% endif %}
-            {% if is_own_profile %}
-            <a
-              href="{% url 'privacy_settings' %}"
-              class="w-full py-2 px-4 rounded-lg bg-slate-800/40 text-slate-300 hover:bg-slate-800/70 transition text-left flex items-center space-x-2"
-            >
-              <span>Privacy settings</span>
-            </a>
+            <button type="button" @click="createThreadModalOpen = true" class="btn-primary w-full">New Post</button>
             {% endif %}
           </div>
         </div>
         {% endif %}
       </div>
       {% if can_view_profile_posts %}
-      <div class="lg:col-span-6 space-y-6" id="thread-feed">
-        <div id="thread-list" class="space-y-3">
-          {% for thread in threads %}
-            {% with post=thread.forum_posts.first %}
-              {% if post %}
-                {% include "forum/partials/post_card.html" with post=post is_op=True %}
-              {% endif %}
-            {% endwith %}
-          {% empty %}
-            <div id="thread-empty-state" class="bg-slate-800/20 rounded-2xl p-6">
-              <p class="text-slate-400 text-center">No posts yet. Start a conversation!</p>
+      <div class="lg:col-span-6 space-y-5 profile-section profile-section-posts profile-order-{{ profile_section_order.posts }}" id="thread-feed">
+        <div class="window-panel">
+          <div class="window-titlebar"><span class="window-titlebar-icon" aria-hidden="true">≡</span><span class="window-titlebar-label">Posts</span></div>
+          <div class="window-panel-body">
+            <div id="thread-list" class="space-y-4">
+              {% for thread in threads %}
+                {% with post=thread.forum_posts.first %}
+                  {% if post %}
+                    {% include "forum/partials/post_card.html" with post=post is_op=True %}
+                  {% endif %}
+                {% endwith %}
+              {% empty %}
+                <div id="thread-empty-state" class="bevel-inset bg-nex-surface px-6 py-10 text-center"><p class="text-nex-muted">No posts yet. Start a conversation!</p></div>
+              {% endfor %}
             </div>
-          {% endfor %}
+          </div>
         </div>
       </div>
       {% endif %}
-      {% if can_view_activity %}
-      <div class="lg:col-span-3 space-y-6">
-        <div class="glass rounded-2xl p-6 space-y-4">
-          <h3 class="font-bold text-lg mb-4">Active Forums</h3>
-          {% if active_forums %}
-            <div class="space-y-3">
-              {% for active in active_forums %}
-                <a
-                  href="{% url 'forum_detail' active.category.slug %}"
-                  class="flex items-center space-x-3 rounded-2xl p-3 bg-slate-900/40 hover:bg-slate-800/70 transition"
-                >
-                  <div class="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white font-semibold">
-                    {{ active.category.name|first|upper }}
-                  </div>
-                  <div>
-                    <p class="text-sm font-semibold text-slate-100">{{ active.category.name }}</p>
-                    <p class="text-xs text-slate-400">{{ active.last_post|timesince }} ago</p>
-                  </div>
-                </a>
-              {% endfor %}
-            </div>
-          {% else %}
-            <p class="text-sm text-slate-500">You haven’t posted in any public forums yet.</p>
-          {% endif %}
+      {% if can_view_activity and profile_theme.visibility.show_forums %}
+      <div class="lg:col-span-3 space-y-5 profile-section profile-section-forums profile-order-{{ profile_section_order.forums }}">
+        <div class="window-panel">
+          <div class="window-titlebar"><span class="window-titlebar-icon" aria-hidden="true">*</span><span class="window-titlebar-label">Active Forums</span></div>
+          <div class="window-panel-body">
+            {% if active_forums %}
+              <div class="space-y-1.5">
+                {% for active in active_forums %}
+                  <a href="{% url 'forum_detail' active.category.slug %}" class="flex items-center gap-3 p-2.5 rounded hover:bg-nex-surface min-h-[44px] no-underline text-inherit">
+                    <div class="avatar-frame w-8 h-8 flex items-center justify-center text-nex-primary font-bold text-xs flex-shrink-0">{{ active.category.name|first|upper }}</div>
+                    <div>
+                      <p class="text-sm font-bold text-nex-text">{{ active.category.name }}</p>
+                      <p class="text-xs text-nex-muted">{{ active.last_post|timesince }} ago</p>
+                    </div>
+                  </a>
+                {% endfor %}
+              </div>
+            {% else %}
+              {% if is_own_profile %}
+              <p class="text-sm text-nex-muted">You haven’t posted in any public forums yet.</p>
+              {% else %}
+              <p class="text-sm text-nex-muted">{{ profile_user.username }} hasn’t posted in any public forums yet.</p>
+              {% endif %}
+            {% endif %}
+          </div>
         </div>
       </div>
       {% endif %}
@@ -178,38 +154,17 @@
   </div>
 
   {% if can_post_on_profile %}
-  <div
-    x-show="createThreadModalOpen"
-    x-cloak
-    @keydown.escape.window="createThreadModalOpen = false"
-    class="fixed inset-0 z-50 flex items-center justify-center"
-  >
-    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="createThreadModalOpen = false"></div>
-
-    <div
-      @click.away="createThreadModalOpen = false"
-      class="relative w-full max-w-lg mx-4 glass rounded-2xl p-8 shadow-2xl"
-    >
-      <button
-        @click="createThreadModalOpen = false"
-        class="absolute top-4 right-4 text-slate-400 hover:text-white transition"
-      >
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-        </svg>
-      </button>
-
-      <h2 class="text-2xl font-bold mb-6">New Post</h2>
-
-      <div
-        id="form-container"
-        hx-get="{% url 'create_profile_thread' profile_user.id %}"
-        hx-trigger="load"
-        hx-target="#form-container"
-        hx-swap="innerHTML"
-      >
-        <div class="flex items-center justify-center py-8">
-          <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-nex-primary"></div>
+  <div x-show="createThreadModalOpen" x-cloak @keydown.escape.window="createThreadModalOpen = false" class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-label="New post">
+    <div class="absolute inset-0 retro-backdrop" @click="createThreadModalOpen = false" aria-hidden="true"></div>
+    <div @click.away="createThreadModalOpen = false" class="window-panel relative w-full max-w-lg">
+      <div class="window-titlebar">
+        <span class="window-titlebar-icon" aria-hidden="true">+</span>
+        <span class="window-titlebar-label">New Post</span>
+        <button @click="createThreadModalOpen = false" class="ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border rounded text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
+      </div>
+      <div class="window-panel-body">
+        <div id="form-container" hx-get="{% url 'create_profile_thread' profile_user.id %}" hx-trigger="load" hx-target="#form-container" hx-swap="innerHTML">
+          <div class="flex items-center justify-center py-10"><div class="text-sm text-nex-muted">Loading form...</div></div>
         </div>
       </div>
     </div>
@@ -219,7 +174,6 @@
 {% endblock content %}
 
 {% block extra_head %}
-
 <script>
 function shareProfile() {
   const url = window.location.href;
@@ -230,7 +184,7 @@ function shareProfile() {
 
 function showToast(message) {
   const toast = document.createElement('div');
-  toast.className = 'fixed bottom-4 right-4 glass px-6 py-3 rounded-xl shadow-2xl z-50';
+  toast.className = 'fixed bottom-4 right-4 bg-nex-card border border-nex-border rounded text-nex-text text-sm px-4 py-3 shadow-hard z-50';
   toast.textContent = message;
   document.body.appendChild(toast);
   setTimeout(() => toast.remove(), 3000);

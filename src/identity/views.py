@@ -10,6 +10,8 @@ from django.contrib.auth.views import redirect_to_login
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import URLValidator
 from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
@@ -29,15 +31,25 @@ from graph.permissions import (
 )
 from identity.forms import (
     PrivacySettingsForm,
+    ProfileCustomizationForm,
     ProfileEditForm,
     ProfileSetupForm,
     SignUpForm,
 )
 from identity.models import (
     Invitation,
+    ProfileCustomization,
     User,
     UserPrivacySettings,
     generate_invite_code,
+)
+from identity.services import (
+    ACCENT_PRESET_TOKENS,
+    DEFAULT_ACCENT_PRESET,
+    DEFAULT_PROFILE_LAYOUT,
+    default_theme_config,
+    increment_profile_theme_counter,
+    resolve_profile_theme,
 )
 from identity.tasks import track_signup
 
@@ -48,6 +60,23 @@ PRIVACY_SETTINGS_PARTIAL_TEMPLATE = "identity/partials/privacy_settings_form.htm
 PRIVACY_SETTINGS_UPDATED_EVENT = "identity.privacy_settings.updated"
 PRIVACY_SETTINGS_UPDATED_COUNTER = "identity.privacy_settings.updated"
 PRIVACY_SETTINGS_SAVED_MESSAGE = "Your privacy settings have been saved."
+
+PROFILE_CUSTOMIZATION_TEMPLATE = "identity/profile_customization.html"
+PROFILE_CUSTOMIZATION_PARTIAL_TEMPLATE = (
+    "identity/partials/profile_customization_form.html"
+)
+PROFILE_CUSTOMIZATION_PREVIEW_TEMPLATE = (
+    "identity/partials/profile_customization_preview.html"
+)
+PROFILE_CUSTOMIZATION_UPDATED_EVENT = "identity.profile_customization.updated"
+PROFILE_CUSTOMIZATION_RESET_EVENT = "identity.profile_customization.reset"
+PROFILE_CUSTOMIZATION_INVALID_EVENT = "identity.profile_customization.invalid"
+PROFILE_CUSTOMIZATION_SAVED_MESSAGE = "Your profile customization has been saved."
+PROFILE_CUSTOMIZATION_RESET_MESSAGE = (
+    "Your profile customization has been reset to the default."
+)
+PROFILE_CUSTOMIZATION_SAVED_TRIGGER = "profileCustomizationSaved"
+_HTTP_URL_VALIDATOR = URLValidator(schemes=["http", "https"])
 
 
 def register(request, invite_code):
@@ -245,6 +274,234 @@ def privacy_settings(request: HttpRequest) -> HttpResponse:
     )
 
 
+def _is_truthy(value: object) -> bool:
+    return isinstance(value, str) and value.strip().lower() in {
+        "1",
+        "true",
+        "on",
+        "yes",
+    }
+
+
+def _is_reset_request(request: HttpRequest) -> bool:
+    return request.POST.get("action") == "reset" or _is_truthy(
+        request.POST.get("reset")
+    )
+
+
+def _is_preview_request(request: HttpRequest) -> bool:
+    return _is_truthy(request.POST.get("preview"))
+
+
+def _safe_website_url(value: str) -> str:
+    candidate = (value or "").strip()
+    if not candidate:
+        return ""
+    try:
+        _HTTP_URL_VALIDATOR(candidate)
+    except DjangoValidationError:
+        return ""
+    return candidate
+
+
+def _preview_context(customization: ProfileCustomization) -> dict[str, Any]:
+    theme = resolve_profile_theme(customization)
+    return {
+        "preview_theme": theme,
+        "preview_customization": customization,
+        "preview_website_url": _safe_website_url(customization.website_url),
+        "preview_section_order": {
+            section: index
+            for index, section in enumerate(theme["layout"]["section_order"], start=1)
+        },
+    }
+
+
+def _saved_color_tokens(customization: ProfileCustomization) -> dict[str, str]:
+    initial = ProfileCustomizationForm(instance=customization).initial
+    preset = initial.get("accent_preset")
+    if not isinstance(preset, str) or preset not in ACCENT_PRESET_TOKENS:
+        preset = DEFAULT_ACCENT_PRESET
+    accent = initial.get("color_accent")
+    if not isinstance(accent, str) or not accent:
+        accent = ACCENT_PRESET_TOKENS[preset]
+    return {
+        "bg": str(initial.get("color_bg", "")),
+        "surface": str(initial.get("color_surface", "")),
+        "text": str(initial.get("color_text", "")),
+        "muted": str(initial.get("color_muted", "")),
+        "accent": accent,
+    }
+
+
+def _preview_trigger_payload(form: ProfileCustomizationForm) -> str:
+    return json.dumps(
+        {
+            "profileCustomizationPreviewed": {
+                "colors": dict(form.adjusted_colors),
+                "adjustments": list(form.color_adjustments),
+            }
+        }
+    )
+
+
+def _log_invalid_profile_customization(
+    request: HttpRequest, form: ProfileCustomizationForm
+) -> None:
+    logger.info(
+        PROFILE_CUSTOMIZATION_INVALID_EVENT,
+        extra={
+            "user_id": request.user.pk,
+            "fields": ", ".join(sorted(form.errors.keys())),
+        },
+    )
+
+
+def _render_profile_customization_form(
+    request: HttpRequest,
+    form: ProfileCustomizationForm,
+    *,
+    saved: bool,
+    reset: bool = False,
+) -> HttpResponse:
+    response = render(
+        request,
+        PROFILE_CUSTOMIZATION_PARTIAL_TEMPLATE,
+        {
+            "form": form,
+            "saved": saved,
+            "reset": reset,
+            "color_adjustments": getattr(form, "color_adjustments", []),
+            "color_values": getattr(form, "adjusted_colors", {}),
+        },
+    )
+    if saved:
+        response["HX-Trigger"] = PROFILE_CUSTOMIZATION_SAVED_TRIGGER
+    return response
+
+
+def _profile_customization_preview(
+    request: HttpRequest, customization: ProfileCustomization
+) -> HttpResponse:
+    form = ProfileCustomizationForm(request.POST, instance=customization)
+    if form.is_valid():
+        context = {
+            **_preview_context(form.instance),
+            "preview_invalid": False,
+            "form": form,
+            "color_adjustments": form.color_adjustments,
+            "color_values": form.adjusted_colors,
+        }
+        response = render(request, PROFILE_CUSTOMIZATION_PREVIEW_TEMPLATE, context)
+        response["HX-Trigger"] = _preview_trigger_payload(form)
+        return response
+    customization.refresh_from_db()
+    context = {
+        **_preview_context(customization),
+        "preview_invalid": True,
+        "form": form,
+        "color_adjustments": [],
+        "color_values": _saved_color_tokens(customization),
+    }
+    return render(request, PROFILE_CUSTOMIZATION_PREVIEW_TEMPLATE, context)
+
+
+def _reset_profile_customization(
+    request: HttpRequest, customization: ProfileCustomization
+) -> HttpResponse:
+    with transaction.atomic():
+        customization.display_name = ""
+        customization.tagline = ""
+        customization.location_text = ""
+        customization.website_url = ""
+        customization.accent_preset = DEFAULT_ACCENT_PRESET
+        customization.profile_layout = DEFAULT_PROFILE_LAYOUT
+        customization.theme_config = default_theme_config()
+        customization.save()
+    logger.info(
+        PROFILE_CUSTOMIZATION_RESET_EVENT,
+        extra={"user_id": request.user.pk},
+    )
+    increment_profile_theme_counter()
+    if _is_htmx_request(request):
+        return _render_profile_customization_form(
+            request,
+            ProfileCustomizationForm(instance=customization),
+            saved=True,
+            reset=True,
+        )
+    messages.success(request, PROFILE_CUSTOMIZATION_RESET_MESSAGE)
+    return redirect("profile_customization")
+
+
+@login_required
+def profile_customization(request: HttpRequest) -> HttpResponse:
+    """Let a signed-in user edit their own profile customization settings."""
+    customization, _ = ProfileCustomization.objects.get_or_create(user=request.user)
+
+    if request.method == "POST":
+        if _is_preview_request(request):
+            return _profile_customization_preview(request, customization)
+        if _is_reset_request(request):
+            return _reset_profile_customization(request, customization)
+
+        form = ProfileCustomizationForm(request.POST, instance=customization)
+        if form.is_valid():
+            preset = str(form.cleaned_data["accent_preset"])
+            adjustments = list(form.color_adjustments)
+            with transaction.atomic():
+                form.save()
+            logger.info(
+                PROFILE_CUSTOMIZATION_UPDATED_EVENT,
+                extra={
+                    "user_id": request.user.pk,
+                    "preset": preset,
+                    "adjusted_fields": ", ".join(
+                        str(adjustment["field"]) for adjustment in adjustments
+                    ),
+                },
+            )
+            increment_profile_theme_counter(preset)
+            if _is_htmx_request(request):
+                return _render_profile_customization_form(request, form, saved=True)
+            messages.success(request, PROFILE_CUSTOMIZATION_SAVED_MESSAGE)
+            return redirect("profile_customization")
+
+        _log_invalid_profile_customization(request, form)
+        if _is_htmx_request(request):
+            return _render_profile_customization_form(request, form, saved=False)
+        customization.refresh_from_db()
+    else:
+        if _is_truthy(request.GET.get("preview")):
+            stored_form = ProfileCustomizationForm(instance=customization)
+            return render(
+                request,
+                PROFILE_CUSTOMIZATION_PREVIEW_TEMPLATE,
+                {
+                    **_preview_context(customization),
+                    "form": stored_form,
+                    "color_adjustments": [],
+                    "color_values": _saved_color_tokens(customization),
+                },
+            )
+        form = ProfileCustomizationForm(instance=customization)
+
+    if _is_htmx_request(request):
+        return _render_profile_customization_form(request, form, saved=False)
+
+    return render(
+        request,
+        PROFILE_CUSTOMIZATION_TEMPLATE,
+        {
+            "form": form,
+            "saved": False,
+            "color_adjustments": getattr(form, "color_adjustments", []),
+            "color_values": getattr(form, "adjusted_colors", {}),
+            **_preview_context(customization),
+        },
+    )
+
+
 def profile_view(request, username):
     """User profile page, gated by the owner's privacy settings."""
     profile_user = get_object_or_404(User, username=username)
@@ -282,14 +539,40 @@ def profile_view(request, username):
         threads = []
 
     can_view_activity_flag = can_view_activity(request.user, profile_user, audit=False)
+    profile_customization = getattr(profile_user, "profile_customization", None)
+    profile_theme = resolve_profile_theme(profile_user)
+    display_name = (
+        (profile_customization.display_name or "").strip()
+        if profile_customization is not None
+        else ""
+    )
+    profile_display_name = display_name or profile_user.username
+    profile_website_url = (
+        _safe_website_url(profile_customization.website_url)
+        if profile_customization is not None
+        else ""
+    )
+    profile_section_order = {
+        section: index
+        for index, section in enumerate(
+            profile_theme["layout"]["section_order"], start=1
+        )
+    }
     active_forums = (
-        get_recent_forums_for_user(profile_user) if can_view_activity_flag else []
+        get_recent_forums_for_user(profile_user)
+        if can_view_activity_flag and profile_theme["visibility"]["show_forums"]
+        else []
     )
     return render(
         request,
         "identity/profile.html",
         {
             "profile_user": profile_user,
+            "profile_theme": profile_theme,
+            "profile_customization": profile_customization,
+            "profile_display_name": profile_display_name,
+            "profile_website_url": profile_website_url,
+            "profile_section_order": profile_section_order,
             "threads": threads,
             "active_forums": active_forums,
             "can_view_profile": can_view,

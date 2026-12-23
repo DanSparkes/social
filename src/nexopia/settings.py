@@ -52,10 +52,6 @@ INSTALLED_APPS = [
     "django_extensions",
     "django_htmx",
     "health_check",
-    "health_check.db",
-    "health_check.storage",
-    "health_check.contrib.migrations",
-    "health_check.contrib.psutil",
     "axes",
     "identity",
     "graph",
@@ -169,15 +165,6 @@ STATIC_ROOT = os.path.join(BASE_DIR, "staticfiles")
 STATICFILES_DIRS = [
     BASE_DIR / "static",
 ]
-
-HEALTH_CHECK = {
-    "DISK_USAGE_MAX": 90,  # percent
-    "MEMORY_MIN": 100,  # in MB
-    "DISK_PATHS": ["/"],
-    "CHECKS": [
-        "django_healthchecks.contrib.checks.storage.DefaultFileStorageHealthCheck"
-    ],
-}
 
 AUTH_USER_MODEL = "identity.User"
 

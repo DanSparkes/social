@@ -1,7 +1,9 @@
 {% for category in categories %}
   {% include "forum/partials/category_card.html" with category=category %}
 {% empty %}
-  <p id="no-categories" class="text-slate-500 col-span-full text-center py-12">
-    No forums yet. Be the first to create one!
-  </p>
+  <div id="no-categories" class="window-panel col-span-full">
+    <div class="window-panel-body text-center px-6 py-12">
+      <p class="text-nex-muted">No forums yet. Be the first to create one!</p>
+    </div>
+  </div>
 {% endfor %}

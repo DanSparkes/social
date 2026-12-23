@@ -1,0 +1,107 @@
+{% if saved %}
+<div
+  role="status"
+  data-profile-customization-saved
+  class="mb-6 bevel-inset bg-nex-surface text-nex-text px-4 py-3.5 text-sm font-bold leading-relaxed"
+>
+  {% if reset %}Your profile customization has been reset to the default.{% else %}Your profile customization has been saved.{% endif %}
+</div>
+{% endif %}
+
+{% if color_adjustments %}
+<div
+  role="status"
+  data-profile-color-adjustments-ssr
+  class="mb-6 bevel-inset bg-nex-surface text-nex-text px-4 py-3.5 text-sm leading-relaxed"
+>
+  <p class="font-bold">Colors adjusted so everything stays readable</p>
+  <ul class="mt-1.5 space-y-1">
+    {% for adjustment in color_adjustments %}
+    <li>{{ adjustment.message }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<form
+  id="profile-customization-form"
+  method="post"
+  action="{% url 'profile_customization' %}"
+  hx-post="{% url 'profile_customization' %}"
+  hx-target="#profile-customization-panel"
+  hx-swap="innerHTML"
+  data-profile-color-fields="color_bg color_surface color_text color_muted color_accent"
+  class="space-y-7"
+>
+  {% csrf_token %}
+  {{ form.changed_color }}
+
+  {% if form.non_field_errors %}
+  <div class="bevel-inset bg-nex-surface text-[rgb(var(--nex-danger))] px-4 py-3.5 text-sm font-bold leading-relaxed" role="alert">
+    {{ form.non_field_errors }}
+  </div>
+  {% endif %}
+
+  {% for group in form.field_groups %}
+  <fieldset class="space-y-4">
+    <legend class="font-bold text-base">{{ group.legend }}</legend>
+    {% if group.help %}
+    <p class="text-sm text-nex-muted leading-relaxed">{{ group.help }}</p>
+    {% endif %}
+    {% if group.key == "sections" %}
+    <p class="text-sm text-nex-muted leading-relaxed">
+      Activity visibility is controlled on the
+      <a href="{% url 'privacy_settings' %}" class="underline">Privacy settings</a>
+      page.
+    </p>
+    {% endif %}
+    {% for field in group.fields %}
+    <div>
+      {% if field.field.widget.input_type == "checkbox" %}
+      <div class="flex items-start gap-3">
+        {{ field }}
+        <div>
+          <label for="{{ field.id_for_label }}" class="block text-sm font-bold text-nex-text">
+            {{ field.label }}
+          </label>
+          {% if field.help_text %}
+          <p class="mt-1.5 text-sm text-nex-muted leading-relaxed">{{ field.help_text }}</p>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+      <label for="{{ field.id_for_label }}" class="block text-sm font-bold text-nex-text mb-2">
+        {{ field.label }}
+      </label>
+      {{ field }}
+      {% if field.help_text %}
+      <p class="mt-1.5 text-sm text-nex-muted leading-relaxed">{{ field.help_text }}</p>
+      {% endif %}
+      {% endif %}
+      {% for error in field.errors %}
+      <p class="mt-1.5 text-sm text-[rgb(var(--nex-danger))] font-bold" role="alert">{{ error }}</p>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+
+  <div class="flex justify-end pt-1">
+    <button type="submit" class="btn-primary">Save customization</button>
+  </div>
+</form>
+
+<form
+  id="profile-customization-reset-form"
+  method="post"
+  action="{% url 'profile_customization' %}"
+  hx-post="{% url 'profile_customization' %}"
+  hx-target="#profile-customization-panel"
+  hx-swap="innerHTML"
+  hx-confirm="Reset your profile customization to the default?"
+  class="mt-4 flex justify-end"
+>
+  {% csrf_token %}
+  <input type="hidden" name="action" value="reset">
+  <button type="submit" class="btn-secondary">Reset to default</button>
+</form>

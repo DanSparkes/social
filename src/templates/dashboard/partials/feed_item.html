@@ -1,27 +1,29 @@
-<article class="glass rounded-xl p-4 space-y-2">
-  <div class="flex items-center justify-between gap-3 text-xs text-slate-400">
-    <span>
-      {% if item.type == "forum_thread" %}
-        New thread in a subscribed forum
-      {% elif item.type == "thread_post" %}
-        New reply
-      {% elif item.type == "profile_thread" %}
-        New thread on a profile you subscribe to
-      {% elif item.type == "profile_post" %}
-        New reply on a profile you subscribe to
-      {% else %}
-        New activity
-      {% endif %}
-    </span>
-    <time datetime="{{ item.timestamp|date:'c' }}">{{ item.timestamp|timesince }} ago</time>
+<article class="window-panel">
+  <div class="window-panel-body space-y-3">
+    <div class="flex items-center justify-between gap-4 text-xs text-nex-muted">
+      <span>
+        {% if item.type == "forum_thread" %}
+          New thread in a subscribed forum
+        {% elif item.type == "thread_post" %}
+          New reply
+        {% elif item.type == "profile_thread" %}
+          New thread on a profile you subscribe to
+        {% elif item.type == "profile_post" %}
+          New reply on a profile you subscribe to
+        {% else %}
+          New activity
+        {% endif %}
+      </span>
+      <time datetime="{{ item.timestamp|date:'c' }}">{{ item.timestamp|timesince }} ago</time>
+    </div>
+    <h3 class="font-bold text-nex-text break-words leading-snug">
+      <a href="{{ item.url }}">{{ item.target.title }}</a>
+    </h3>
+    {% if item.snippet %}
+    <p class="text-sm text-nex-text break-words leading-relaxed">{{ item.snippet }}</p>
+    {% endif %}
+    <p class="text-xs text-nex-muted">
+      by <a href="{% url 'profile' item.actor.username %}">@{{ item.actor.username }}</a>
+    </p>
   </div>
-  <h3 class="font-semibold text-slate-100 break-words">
-    <a href="{{ item.url }}" class="hover:text-nex-primary transition">{{ item.target.title }}</a>
-  </h3>
-  {% if item.snippet %}
-  <p class="text-sm text-slate-300 break-words">{{ item.snippet }}</p>
-  {% endif %}
-  <p class="text-xs text-slate-400">
-    by <a href="{% url 'profile' item.actor.username %}" class="hover:text-nex-primary transition">@{{ item.actor.username }}</a>
-  </p>
 </article>

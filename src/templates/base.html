@@ -9,7 +9,7 @@
   <meta name="description" content="Nexopia — a friendly community for creators, developers and hobbyists. Share ideas, join forums, and build connections.">
   <meta name="keywords" content="community, forums, social, developers, creators, Nexopia">
 
-  <!-- Quill CSS (loaded BEFORE Tailwind so app overrides work) -->
+  <!-- Quill CSS (loaded BEFORE app CSS so app overrides win) -->
   <link id="quill-cdn-css" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet">
 
   <!-- Tailwind compiled CSS -->
@@ -40,18 +40,31 @@
 
   {% block extra_head %}{% endblock extra_head %}
 </head>
-<body class="{% block body_class %}bg-gray-50 text-gray-900{% endblock body_class %} min-h-screen flex flex-col">
+<body class="{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %} min-h-screen flex flex-col">
   {% csrf_token %}
 
   {% block layout %}
   {% include "partials/navbar.html" %}
 
-  <main id="main-content" class="max-w-7xl mx-auto px-4 py-8 flex-1 w-full">
+  <main id="main-content" class="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full">
     {% block content %}{% endblock content %}
   </main>
 
-  <footer class="border-t border-gray-200 text-center text-xs text-gray-400 py-4">
-    © {{ year|default:"2026" }} Nexopia
+  <footer class="retro-footer mt-auto">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 text-center">
+      <div class="badges-row mb-4" aria-hidden="true">
+        <span class="badge-88">BEST VIEWED<br>ANY BROWSER</span>
+        <span class="badge-88 badge-88-alt">VALID HTML<br>ENERGY</span>
+        <span class="badge-88 badge-88-hot">MADE WITH<br>♥ HUMANS</span>
+        <span class="badge-88 badge-88-gray">NO<br>ALGORITHMS</span>
+      </div>
+      <p class="mb-2.5">© {{ year|default:"2026" }} Nexopia · <span class="font-bold">best viewed in any browser</span></p>
+      <p class="flex items-center justify-center gap-2 flex-wrap">
+        <span class="hit-counter-label" aria-hidden="true">You are visitor #</span>
+        <span class="hit-counter" aria-hidden="true">001337</span>
+        <span class="sr-only">Visitor counter is decorative.</span>
+      </p>
+    </div>
   </footer>
   {% endblock layout %}
 

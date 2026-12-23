@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import logging
+import re
+from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import pytest
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
@@ -15,6 +19,7 @@ from forum.models import Post, Thread
 from forum.tests.test_forum import FakeRedis
 from graph.models import Block, Relationship, Status, Tier
 from identity.models import UserPrivacySettings
+from identity.services import contrast_ratio
 
 User = get_user_model()
 
@@ -29,6 +34,20 @@ VALID_PRIVACY_POST = {
     "who_can_mention_me": "no_one",
     "show_activity": "on",
 }
+
+MIN_CONTRAST_RATIO = 4.5
+
+
+class _FormControlCollector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.controls: list[tuple[str, dict[str, str | None]]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"select", "input", "textarea"}:
+            attributes = dict(attrs)
+            if attributes.get("type") != "hidden":
+                self.controls.append((tag, attributes))
 
 
 @pytest.fixture(autouse=True)
@@ -506,6 +525,66 @@ class TestPrivacySettingsPage:
         assert response.status_code == 200
         assert UserPrivacySettings.objects.filter(user=owner).exists()
 
+    def test_form_controls_use_readable_retro_field_classes_and_tokens(self, owner):
+        response = _client_for(owner).get(reverse("privacy_settings"))
+        assert response.status_code == 200
+
+        collector = _FormControlCollector()
+        collector.feed(response.content.decode())
+        controls = [
+            (tag, attrs)
+            for tag, attrs in collector.controls
+            if attrs.get("name") in VALID_PRIVACY_POST
+        ]
+        selects = [attrs for tag, attrs in controls if tag == "select"]
+        checkboxes = [
+            attrs
+            for tag, attrs in controls
+            if tag == "input" and attrs.get("type") == "checkbox"
+        ]
+        assert {attrs["name"] for attrs in selects} == {
+            "profile_visibility",
+            "profile_posts_visibility",
+            "who_can_post_on_profile",
+            "who_can_reply_to_my_threads",
+            "who_can_mention_me",
+        }
+        assert len(selects) == 5
+        assert len(checkboxes) == 1
+        for attrs in selects:
+            assert (attrs.get("class") or "").split() == ["form-field"]
+        assert (checkboxes[0].get("class") or "").split() == ["h-4", "w-4"]
+        for _, attrs in controls:
+            assert "slate" not in (attrs.get("class") or "")
+
+        css_path = Path(settings.BASE_DIR) / "static" / "css" / "output.css"
+        css = css_path.read_text(encoding="utf-8")
+        assert "color-scheme: light dark;" in css
+        form_field_rule = css.split(".form-field {", 1)[1].split("}", 1)[0]
+        assert "color: rgb(var(--nex-text));" in form_field_rule
+        assert "background: rgb(var(--nex-card));" in form_field_rule
+        option_rule = css.split(".form-field option {", 1)[1].split("}", 1)[0]
+        assert "background: rgb(var(--nex-card));" in option_rule
+        assert "color: rgb(var(--nex-text));" in option_rule
+
+        light_css, dark_css = css.split("@media (prefers-color-scheme: dark)", 1)
+
+        def _tokens(block: str) -> dict[str, str]:
+            return {
+                name: f"#{int(r):02x}{int(g):02x}{int(b):02x}"
+                for name, r, g, b in re.findall(
+                    r"--(nex-[a-z]+):\s*(\d+)\s+(\d+)\s+(\d+)", block
+                )
+            }
+
+        for tokens in (_tokens(light_css), _tokens(dark_css)):
+            for foreground in ("nex-text", "nex-muted", "nex-danger"):
+                for background in ("nex-card", "nex-surface"):
+                    assert (
+                        contrast_ratio(tokens[foreground], tokens[background])
+                        >= MIN_CONTRAST_RATIO
+                    ), f"{foreground} on {background} failed WCAG AA"
+
     def test_post_updates_all_fields_and_only_request_user(self, owner, viewer, caplog):
         viewer_before = _privacy_values(viewer)
         client = _client_for(owner)
@@ -668,27 +747,29 @@ class TestProfileTemplateGating:
         assert owner_response.context["can_view_activity"] is True
         assert "Active Forums" in owner_response.content.decode()
 
-    def test_owner_sees_privacy_settings_link_on_profile(self, owner):
+    def test_owner_sees_only_navbar_privacy_link_on_profile(self, owner):
         response = _client_for(owner).get(_profile_url(owner))
 
         assert response.status_code == 200
         content = response.content.decode()
-        assert reverse("privacy_settings") in content
-        assert "Privacy settings" in content
+        assert content.count(f'href="{reverse("privacy_settings")}"') == 2
+        assert content.count(">Privacy</a>") == 2
+        assert "Privacy settings" not in content
 
     def test_non_owner_profile_has_no_owner_settings_link_text(self, owner, viewer):
         response = _client_for(viewer).get(_profile_url(owner))
 
         assert response.status_code == 200
         content = response.content.decode()
-        assert reverse("privacy_settings") in content
+        assert content.count(f'href="{reverse("privacy_settings")}"') == 2
         assert "Privacy settings" not in content
 
     def test_authenticated_nav_contains_privacy_link_and_anonymous_does_not(
         self, client, owner
     ):
         authenticated_response = _client_for(owner).get(_profile_url(owner))
-        assert reverse("privacy_settings") in authenticated_response.content.decode()
+        authenticated_content = authenticated_response.content.decode()
+        assert authenticated_content.count(f'href="{reverse("privacy_settings")}"') == 2
 
         anonymous_response = client.get(reverse("login"))
         assert anonymous_response.status_code == 200

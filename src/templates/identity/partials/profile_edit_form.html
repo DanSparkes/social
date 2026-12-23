@@ -4,39 +4,26 @@
   hx-on::after-request="if(event.detail.successful) {
     window.location.reload();
   }"
-  class="space-y-6"
+  class="space-y-5"
 >
   {% csrf_token %}
 
   {% if form.non_field_errors %}
-    <div class="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm">
+    <div class="bevel-inset px-4 py-3.5 text-sm font-bold leading-relaxed alert-retro-error">
       {{ form.non_field_errors }}
     </div>
   {% endif %}
 
   <div>
-    <label for="id_bio" class="block text-sm font-medium text-slate-300 mb-2">
-      Bio
-    </label>
-    {{ form.bio }}
+    <label for="id_bio" class="block text-sm font-bold text-nex-text mb-2">Bio</label>
+    <div class="[&_textarea]:form-field [&_input]:form-field">{{ form.bio }}</div>
     {% if form.bio.errors %}
-      <p class="mt-1 text-sm text-red-400">{{ form.bio.errors.0 }}</p>
+      <p class="mt-1.5 text-sm text-[rgb(var(--nex-danger))] font-bold">{{ form.bio.errors.0 }}</p>
     {% endif %}
   </div>
 
-  <div class="flex space-x-3">
-    <button
-      type="submit"
-      class="flex-1 py-3 btn-primary text-white rounded-lg font-semibold hover:shadow-lg transition"
-    >
-      Save Changes
-    </button>
-    <button
-      type="button"
-      @click="editModalOpen = false"
-      class="px-6 py-3 border border-slate-600 rounded-lg text-slate-300 hover:bg-slate-800 transition"
-    >
-      Cancel
-    </button>
+  <div class="flex flex-col-reverse sm:flex-row gap-3 pt-2">
+    <button type="button" @click="editModalOpen = false" class="btn-secondary">Cancel</button>
+    <button type="submit" class="btn-primary flex-1">Save Changes</button>
   </div>
 </form>

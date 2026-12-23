@@ -383,7 +383,7 @@ class TestCreateThreadView:
         assert response.status_code == 200
         content = response.content.decode()
         # Check for key elements from category_card.html
-        assert 'class="glass' in content
+        assert "window-panel" in content
         assert "hx-get=" in content
         assert "Gaming" in content
 
@@ -772,8 +772,9 @@ class TestToggleLikeView:
         with patch("forum.views._redis", fake_redis):
             response = authenticated_client.post(url)
         content = response.content.decode()
-        # After liking: filled heart (fill="currentColor") and pink class
-        assert "text-pink-500" in content
+        # After liking: filled heart (fill="currentColor") and liked class
+        assert 'fill="currentColor"' in content
+        assert "text-[#b03060]" in content
 
     def test_unlike_state_in_response(
         self, authenticated_client, post_with_ct, fake_redis, test_user
@@ -786,7 +787,8 @@ class TestToggleLikeView:
         with patch("forum.views._redis", fake_redis):
             response = authenticated_client.post(url)
         content = response.content.decode()
-        assert "text-slate-400" in content
+        assert 'fill="none"' in content
+        assert "text-nex-primary" in content
 
     def test_invalid_content_type_returns_404(self, authenticated_client, fake_redis):
         url = self._url(99999, 1)

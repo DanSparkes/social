@@ -483,7 +483,8 @@ class TestLikePermissions:
         assert response.status_code == 200
         like_key = f"likes:{content_type.pk}:{post.pk}"
         assert fake_redis.sismember(like_key, str(viewer.pk))
-        assert "text-pink-500" in response.content.decode()
+        assert 'fill="currentColor"' in response.content.decode()
+        assert "text-[#b03060]" in response.content.decode()
 
     def test_self_like_succeeds(self, category, fake_redis):
         author = _make_user("author")

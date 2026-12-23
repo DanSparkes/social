@@ -10,14 +10,14 @@
     :aria-expanded="open ? 'true' : 'false'"
     aria-haspopup="true"
     aria-label="More actions"
-    class="px-2.5 py-1.5 rounded-full border border-slate-700/60 text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition shrink-0"
+    class="inline-flex items-center justify-center min-h-[36px] px-3 py-1.5 border border-nex-border bg-nex-surface text-xs font-bold text-nex-text cursor-pointer shrink-0 rounded hover:bg-nex-card"
   >
     <span aria-hidden="true">More</span>
   </button>
   <div
     x-show="open"
     x-cloak
-    class="absolute right-0 top-full z-20 mt-2 flex items-center rounded-xl border border-slate-700/60 bg-slate-900/95 px-2 py-2 shadow-xl"
+    class="absolute right-0 top-full z-20 mt-2 flex items-center bg-nex-card border border-nex-border rounded px-3 py-2.5 shadow-hard"
   >
     {% include "dashboard/partials/toggle_button.html" with action="mute" is_active=is_muted content_type_id=content_type_id object_id=object_id %}
   </div>

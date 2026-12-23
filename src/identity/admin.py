@@ -3,7 +3,7 @@ from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from .models import Invitation, User
+from .models import Invitation, ProfileCustomization, User
 
 
 @admin.register(User)
@@ -71,3 +71,11 @@ class InvitationAdmin(admin.ModelAdmin):
             if not invite.used_at:
                 invite.used_at = timezone.now()
                 invite.save()
+
+
+@admin.register(ProfileCustomization)
+class ProfileCustomizationAdmin(admin.ModelAdmin):
+    list_display = ("user", "accent_preset", "profile_layout", "updated_at")
+    list_filter = ("accent_preset", "profile_layout")
+    search_fields = ("user__username",)
+    readonly_fields = ("created_at", "updated_at")

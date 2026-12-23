@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from dashboard.models import Mute, Subscription
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
@@ -95,6 +98,31 @@ class TestProfileSubscriptionControls:
         assert 'id="relationship-actions"' in content
         assert Subscription.objects.count() == 0
         assert Mute.objects.count() == 0
+
+    def test_profile_action_buttons_have_compiled_readable_text_color(
+        self, owner, viewer
+    ):
+        response = _client_for(viewer).get(_profile_url(owner))
+        assert response.status_code == 200
+        content = response.content.decode()
+        action_buttons = [
+            tag
+            for tag in re.findall(r"<button\b[^>]*>", content)
+            if f'hx-post="{reverse("toggle_subscription")}"' in tag
+            or 'aria-label="More actions"' in tag
+            or f'hx-post="{reverse("toggle_mute")}"' in tag
+        ]
+        assert len(action_buttons) == 3
+        for tag in action_buttons:
+            assert "bg-nex-surface" in tag
+            assert "text-nex-text" in tag
+
+        css = (Path(settings.BASE_DIR) / "static" / "css" / "output.css").read_text(
+            encoding="utf-8"
+        )
+        assert ".text-nex-text {" in css
+        text_rule = css.split(".text-nex-text {", 1)[1].split("}", 1)[0]
+        assert "color: rgb(var(--nex-text) / var(--tw-text-opacity, 1));" in text_rule
 
     def test_subscribe_toggle_updates_label_and_row(self, owner, viewer):
         client = _client_for(viewer)
