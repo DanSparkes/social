@@ -1288,6 +1288,54 @@ class TestContrastGuardrail:
         ]
         assert {record.field for record in fallback_records} == {"colors.text"}
 
+    def test_unattainable_contrast_returns_deterministic_fallback_and_logs(
+        self, user, caplog
+    ):
+        colors = {"bg": "slate-300", "surface": "slate-700"}
+        with pytest.raises(ValidationError):
+            validate_theme_config({"colors": colors})
+
+        customization = ProfileCustomization.objects.get(user=user)
+        customization.theme_config = {"colors": colors}
+        customization.save(update_fields=["theme_config"])
+
+        with caplog.at_level(logging.INFO, logger="identity.services"):
+            resolved = resolve_profile_theme(customization)
+
+        bg = COLOR_PALETTE[colors["bg"]]
+        surface = COLOR_PALETTE[colors["surface"]]
+        assert resolved["colors"]["bg"] == bg
+        assert resolved["colors"]["surface"] == surface
+        expected = max(
+            ("#ffffff", "#000000"),
+            key=lambda color: min(
+                contrast_ratio(color, bg), contrast_ratio(color, surface)
+            ),
+        )
+        for key in ("text", "muted", "accent"):
+            assert resolved["colors"][key] == expected
+
+        fallback_records = [
+            record
+            for record in caplog.records
+            if record.name == "identity.services"
+            and record.getMessage() == "identity.profile_theme.contrast_fallback"
+        ]
+        assert {record.field for record in fallback_records} == {
+            "colors.text",
+            "colors.muted",
+            "colors.accent",
+        }
+        for record in fallback_records:
+            assert record.user_id == user.pk
+            assert set(vars(record)) - _STANDARD_LOG_RECORD_KEYS == {
+                "user_id",
+                "field",
+            }
+            rendered = record.getMessage() + " " + repr(vars(record))
+            for leaked in (bg, surface, "slate-300", "slate-700"):
+                assert leaked not in rendered
+
 
 @pytest.mark.django_db
 class TestResolveProfileTheme:

@@ -797,29 +797,26 @@ def auto_fit_theme_colors(
     }
 
 
+def _lowest_contrast(color: str, backgrounds: tuple[str, ...]) -> float:
+    return min(contrast_ratio(color, background) for background in backgrounds)
+
+
 def _ensure_readable(
     preferred_hex: str,
     backgrounds: tuple[str, ...],
     minimum: float = MIN_CONTRAST_RATIO,
 ) -> str:
-    if all(
-        contrast_ratio(preferred_hex, background) >= minimum
-        for background in backgrounds
-    ):
+    if _lowest_contrast(preferred_hex, backgrounds) >= minimum:
         return preferred_hex
 
-    fallback = max(
+    # Always return the more-readable white/black fallback, even when neither
+    # clears the threshold against every background (for example a light page
+    # background with a dark card surface). Profile rendering must not fail on
+    # legacy or admin-stored configs; the resolver logs the unattainable case.
+    return max(
         _FALLBACK_TEXT_COLORS,
-        key=lambda color: min(
-            contrast_ratio(color, background) for background in backgrounds
-        ),
+        key=lambda color: _lowest_contrast(color, backgrounds),
     )
-    if (
-        min(contrast_ratio(fallback, background) for background in backgrounds)
-        < minimum
-    ):
-        raise ValueError("No safe fallback color meets the contrast threshold.")
-    return fallback
 
 
 def _complete_section_order(section_order: list[str]) -> list[str]:
@@ -931,7 +928,10 @@ def resolve_profile_theme(subject: Any) -> dict[str, Any]:
         colors[key] = raw_colors[key]
     for key in ("text", "muted", "accent"):
         resolved_color = _ensure_readable(raw_colors[key], backgrounds)
-        if resolved_color != raw_colors[key]:
+        if (
+            resolved_color != raw_colors[key]
+            or _lowest_contrast(resolved_color, backgrounds) < MIN_CONTRAST_RATIO
+        ):
             logger.info(
                 "identity.profile_theme.contrast_fallback",
                 extra={"user_id": user_id, "field": f"colors.{key}"},

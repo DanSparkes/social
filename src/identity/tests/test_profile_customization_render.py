@@ -19,7 +19,7 @@ from forum.models import Post, Thread
 from forum.tests.test_forum import FakeRedis
 from graph.models import Relationship, Status, Tier
 from identity.models import ProfileCustomization, UserPrivacySettings
-from identity.services import contrast_ratio
+from identity.services import COLOR_PALETTE, contrast_ratio
 
 User = get_user_model()
 
@@ -373,6 +373,47 @@ class TestInvalidStoredThemeFallback:
             "colors.muted",
             "colors.accent",
         }
+
+    def test_unattainable_contrast_stored_config_renders_safely(self, owner, caplog):
+        _set_customization(
+            owner,
+            theme_config={"colors": {"bg": "slate-300", "surface": "slate-700"}},
+        )
+
+        with caplog.at_level(logging.INFO, logger="identity.services"):
+            response = _client_for(owner).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        bg = COLOR_PALETTE["slate-300"]
+        surface = COLOR_PALETTE["slate-700"]
+        assert f"--profile-bg: {bg}" in content
+        assert f"--profile-surface: {surface}" in content
+        expected = max(
+            ("#ffffff", "#000000"),
+            key=lambda color: min(
+                contrast_ratio(color, bg), contrast_ratio(color, surface)
+            ),
+        )
+        resolved_colors = response.context["profile_theme"]["colors"]
+        for key in ("text", "muted", "accent"):
+            assert resolved_colors[key] == expected
+            assert f"--profile-{key}: {expected}" in content
+        assert "theme_config" not in content
+
+        fallback_records = _theme_records(
+            caplog, "identity.profile_theme.contrast_fallback"
+        )
+        assert {record.field for record in fallback_records} == {
+            "colors.text",
+            "colors.muted",
+            "colors.accent",
+        }
+        for record in fallback_records:
+            assert record.user_id == owner.pk
+            rendered = record.getMessage() + " " + repr(vars(record))
+            for leaked in (bg, surface, "slate-300", "slate-700"):
+                assert leaked not in rendered
 
     def test_invalid_model_choices_fall_back_and_log_field_names(self, owner, caplog):
         _set_customization(
