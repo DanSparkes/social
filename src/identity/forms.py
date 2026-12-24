@@ -5,12 +5,11 @@ import re
 from typing import Any, cast
 
 from django import forms
-from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import URLValidator
-from identity.models import ProfileCustomization, UserPrivacySettings
+from identity.models import ProfileCustomization, User, UserPrivacySettings
 from identity.services import (
     ACCENT_PRESET_TOKENS,
     ALLOWED_CHANGED_COLOR_FIELDS,
@@ -40,7 +39,6 @@ from identity.services import (
     validate_theme_config,
 )
 
-User = get_user_model()
 logger = logging.getLogger(__name__)
 
 _FORM_FIELD_CLASS = "form-field"
@@ -256,76 +254,84 @@ def _color_field_choices(
     return choices
 
 
-class SignUpForm(forms.Form):
+class ProfileSetupForm(UserCreationForm):
     email = forms.EmailField(
         required=True,
+        label="Email",
+        max_length=254,
         widget=forms.EmailInput(
             attrs={
-                "class": "w-full px-4 py-3 rounded-lg bg-gray-50 border border-gray-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-200 transition duration-200 outline-none",
+                "class": _FORM_FIELD_CLASS,
                 "placeholder": "you@example.com",
                 "autocomplete": "email",
             }
         ),
     )
 
-    invite_code = forms.CharField(widget=forms.HiddenInput(), required=False)
-
     class Meta:
         model = User
-        fields = ("email", "invite_code")
-
-    def clean_email(self):
-        email = self.cleaned_data.get("email")
-        if not email:
-            raise forms.ValidationError("Email is required.")
-        email = email.lower()
-        if User.objects.filter(email=email).exists():
-            raise forms.ValidationError("This email is already registered.")
-        return email
-
-
-class ProfileSetupForm(UserCreationForm):
-    class Meta:
-        model = User
-        fields = ["username", "bio", "password1", "password2"]
+        fields = ["username", "email", "bio", "password1", "password2"]
+        labels = {
+            "username": "Username",
+            "email": "Email",
+            "bio": "Bio",
+            "password1": "Password",
+            "password2": "Confirm password",
+        }
 
         widgets = {
             "username": forms.TextInput(
                 attrs={
-                    "class": "w-full px-4 py-3 rounded-lg bg-gray-50 border border-gray-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-200 transition duration-200 outline-none",
+                    "class": _FORM_FIELD_CLASS,
                     "placeholder": "Choose a username...",
                 }
             ),
             "password1": forms.PasswordInput(
                 attrs={
-                    "class": "w-full px-4 py-3 rounded-lg bg-gray-50 border border-gray-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-200 transition duration-200 outline-none",
+                    "class": _FORM_FIELD_CLASS,
                     "placeholder": "Create a password...",
                 }
             ),
             "password2": forms.PasswordInput(
                 attrs={
-                    "class": "w-full px-4 py-3 rounded-lg bg-gray-50 border border-gray-300 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-200 transition duration-200 outline-none",
+                    "class": _FORM_FIELD_CLASS,
                     "placeholder": "Re-enter password...",
                 }
             ),
             "bio": forms.Textarea(
                 attrs={
                     "rows": 4,
-                    "class": "w-full px-4 py-3 rounded-lg bg-gray-50 border border-gray-300 focus:border-blue-500 focus:bg-white transition outline-none resize-none",
+                    "class": _FORM_FIELD_CLASS,
                     "placeholder": "Tell the network who you are...",
                 }
             ),
         }
 
-    def save(self, commit=True):
-        user = super().save(commit=False)
-        password = self.cleaned_data.get("password1")
-        if password:
-            user.set_password(password)
+    def clean_email(self) -> str:
+        email = str(self.cleaned_data.get("email") or "").strip().lower()
+        if not email:
+            raise forms.ValidationError("Email is required.")
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("An account with this email already exists.")
+        return email
 
-        if commit:
-            user.save()
-        return user
+
+class ProfileActivationForm(forms.ModelForm):
+    """Profile fields a verified member completes during onboarding."""
+
+    class Meta:
+        model = User
+        fields = ["bio"]
+        labels = {"bio": "Bio"}
+        widgets = {
+            "bio": forms.Textarea(
+                attrs={
+                    "rows": 4,
+                    "class": _FORM_FIELD_CLASS,
+                    "placeholder": "Tell the network who you are...",
+                }
+            )
+        }
 
 
 class ProfileEditForm(forms.ModelForm):

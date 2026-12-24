@@ -10,10 +10,12 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+import copy
 import os
 from pathlib import Path
 
 import environ
+from django.utils.log import DEFAULT_LOGGING
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -128,20 +130,40 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "formatters": {
-        "verbose": {"format": "%(asctime)s %(levelname)s [%(name)s] %(message)s"},
-    },
-    "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "verbose"},
-    },
-    "root": {"handlers": ["console"], "level": "INFO"},
-    "loggers": {
-        "django": {"handlers": ["console"], "level": "INFO", "propagate": False},
-    },
+# Start from Django's default logging config (console/mail_admins/django.server)
+# and keep the existing verbose app console; redact auth-token task args from
+# Celery log records on every emitting logger and handler.
+LOGGING = copy.deepcopy(DEFAULT_LOGGING)
+LOGGING["filters"]["redact_celery_task_args"] = {
+    "()": "nexopia.logging_filters.RedactCeleryTaskArgsFilter",
 }
+LOGGING["formatters"]["verbose"] = {
+    "format": "%(asctime)s %(levelname)s [%(name)s] %(message)s",
+}
+LOGGING["handlers"]["console"] = {
+    "level": "INFO",
+    "filters": ["redact_celery_task_args"],
+    "class": "logging.StreamHandler",
+    "formatter": "verbose",
+}
+LOGGING["handlers"]["django.server"].setdefault("filters", []).append(
+    "redact_celery_task_args"
+)
+LOGGING["handlers"]["mail_admins"].setdefault("filters", []).append(
+    "redact_celery_task_args"
+)
+LOGGING["root"] = {"handlers": ["console"], "level": "INFO"}
+LOGGING["loggers"]["django"]["propagate"] = False
+for logger_name in (
+    "celery.app.trace",
+    "celery.worker.strategy",
+    "celery.worker.request",
+    "celery.worker.control",
+):
+    LOGGING["loggers"][logger_name] = {
+        "filters": ["redact_celery_task_args"],
+        "propagate": True,
+    }
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.0/topics/i18n/
@@ -207,3 +229,24 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 NEXOPIA_EMAIL = env("NEXOPIA_EMAIL")
+
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default=env("NEXOPIA_EMAIL"))
+SERVER_EMAIL = env("SERVER_EMAIL", default=DEFAULT_FROM_EMAIL)
+SITE_URL = env("SITE_URL", default="http://localhost:8000").rstrip("/")
+
+EMAIL_VERIFICATION_TOKEN_TIMEOUT = env.int(
+    "EMAIL_VERIFICATION_TOKEN_TIMEOUT", default=172800  # gitleaks:allow
+)
+PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=10800)
+
+REQUEST_ACCESS_RATE_LIMIT = env.int("REQUEST_ACCESS_RATE_LIMIT", default=5)
+REQUEST_ACCESS_RATE_WINDOW = env.int("REQUEST_ACCESS_RATE_WINDOW", default=3600)
+VERIFY_EMAIL_RESEND_RATE_LIMIT = env.int("VERIFY_EMAIL_RESEND_RATE_LIMIT", default=3)
+VERIFY_EMAIL_RESEND_RATE_WINDOW = env.int(
+    "VERIFY_EMAIL_RESEND_RATE_WINDOW", default=3600
+)
+PASSWORD_RESET_RATE_LIMIT = env.int("PASSWORD_RESET_RATE_LIMIT", default=5)
+PASSWORD_RESET_RATE_WINDOW = env.int("PASSWORD_RESET_RATE_WINDOW", default=3600)

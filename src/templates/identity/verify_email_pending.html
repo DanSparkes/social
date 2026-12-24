@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Verify your email - Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+
+{% block layout %}
+<div class="min-h-screen flex items-center justify-center px-4 py-10">
+  <div class="window-panel w-full max-w-md">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">N</span>
+      <span class="window-titlebar-label">verify_email.exe</span>
+    </div>
+    <div class="window-panel-body p-6 sm:p-8">
+      <div class="text-center mb-7">
+        <p class="text-xs font-bold uppercase tracking-wide text-nex-muted mb-2.5 font-pixel">Almost there</p>
+        <h1 class="text-2xl font-bold mb-2.5">Check your inbox</h1>
+        <p class="text-nex-muted text-sm leading-relaxed">We’ve sent a verification link to your email address. Open the link to verify your email and continue setting up your profile.</p>
+      </div>
+
+      {% if messages %}
+      <div class="mb-7 space-y-3">
+        {% for message in messages %}
+          <div class="bevel-inset px-4 py-3.5 text-sm font-bold leading-relaxed bg-nex-surface text-nex-text">{{ message }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="bevel-inset bg-nex-surface text-nex-text px-5 py-4 text-sm leading-relaxed mb-6">
+        Didn’t get the email? Check your spam folder, or send a new verification email below. Earlier links will stop working.
+      </div>
+
+      <form method="post" action="{% url 'verify_email_resend' %}" class="space-y-4">
+        {% csrf_token %}
+        <button type="submit" class="btn-primary w-full">Resend verification email</button>
+      </form>
+
+      <form method="post" action="{% url 'logout' %}" class="mt-4 text-center">
+        {% csrf_token %}
+        <button type="submit" class="text-sm text-nex-muted underline font-bold bg-transparent border-0 cursor-pointer">Sign out</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock layout %}

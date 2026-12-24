@@ -1,0 +1,7 @@
+A new access request was submitted on Nexopia.
+
+Invitation ID: {{ invitation_id }}
+Requested email: {{ recipient_email }}
+{% if notes %}Notes: {{ notes }}
+{% endif %}
+Review it in the admin: {{ site_url }}/admin/

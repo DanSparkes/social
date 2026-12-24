@@ -21,6 +21,9 @@ MIN_WORLD_COMPARISON_SAMPLE_SIZE = 0
 EMAIL_BACKEND = (
     "django.core.mail.backends.locmem.EmailBackend"  # Use in-memory email backend
 )
+DEFAULT_FROM_EMAIL = "test@nexopia.test"
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+SITE_URL = "http://testserver"
 
 # CI has no Redis — use local-memory cache so DRF throttling doesn't fail
 CACHES = {

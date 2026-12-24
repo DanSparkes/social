@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Verification link invalid - Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+
+{% block layout %}
+<div class="min-h-screen flex items-center justify-center px-4 py-10">
+  <div class="window-panel w-full max-w-md">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">!</span>
+      <span class="window-titlebar-label">verify_email_invalid.exe</span>
+    </div>
+    <div class="window-panel-body p-6 sm:p-8">
+      <div class="text-center mb-7">
+        <p class="text-xs font-bold uppercase tracking-wide text-nex-muted mb-2.5 font-pixel">Email verification</p>
+        <h1 class="text-2xl font-bold mb-2.5">This verification link isn’t valid</h1>
+        <p class="text-nex-muted text-sm leading-relaxed">The link may have expired or already been used. Request a new verification email to continue.</p>
+      </div>
+
+      {% if is_authenticated %}
+        {% if is_verified %}
+          <div class="bevel-inset bg-nex-surface text-nex-text px-5 py-4 text-sm leading-relaxed mb-6">
+            Your email address is already verified.
+          </div>
+          <a href="{% url 'home' %}" class="btn-primary w-full inline-block text-center">Go to home</a>
+        {% else %}
+          <div class="space-y-3">
+            <form method="post" action="{% url 'verify_email_resend' %}" class="space-y-4">
+              {% csrf_token %}
+              <button type="submit" class="btn-primary w-full">Send a new verification email</button>
+            </form>
+            <a href="{% url 'verify_email' %}" class="block text-center text-sm text-nex-muted underline font-bold">Go to email verification</a>
+          </div>
+        {% endif %}
+      {% else %}
+        <div class="space-y-3">
+          <a href="{% url 'login' %}" class="btn-primary w-full inline-block text-center">Sign in</a>
+          <a href="{% url 'request_access' %}" class="block text-center text-sm text-nex-muted underline font-bold">Request access</a>
+        </div>
+      {% endif %}
+
+      <div class="mt-6 pt-5 border-t border-nex-border/40 flex justify-center gap-5 text-xs text-nex-muted flex-wrap">
+        <a href="#">About</a><a href="#">Privacy</a><a href="#">Terms</a><a href="#">Help</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock layout %}

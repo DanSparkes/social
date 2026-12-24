@@ -24,6 +24,9 @@ class User(AbstractUser):
         choices=OnboardingStep.choices,
         default=OnboardingStep.VERIFY_EMAIL,
     )
+    email_verified_at: models.DateTimeField = models.DateTimeField(
+        null=True, blank=True
+    )
 
     USERNAME_FIELD = "username"
     REQUIRED_FIELDS = ["email"]
@@ -34,8 +37,16 @@ class User(AbstractUser):
         return self.username
 
 
-def generate_invite_code(email: str) -> str:
+def generate_invite_code(email: str = "") -> str:
     return secrets.token_urlsafe(8)
+
+
+class InvitationStatus(models.TextChoices):
+    PENDING = "pending", "Pending"
+    SENT = "sent", "Sent"
+    ACCEPTED = "accepted", "Accepted"
+    EXPIRED = "expired", "Expired"
+    REVOKED = "revoked", "Revoked"
 
 
 class Invitation(models.Model):
@@ -53,12 +64,52 @@ class Invitation(models.Model):
         blank=True,
         on_delete=models.SET_NULL,
     )
+    status: models.CharField = models.CharField(
+        max_length=16,
+        choices=InvitationStatus,
+        default=InvitationStatus.PENDING,
+        db_index=True,
+    )
+    invited_by: models.ForeignKey[User | None, User | None] = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="sent_invitations",
+    )
+    last_sent_at: models.DateTimeField = models.DateTimeField(null=True, blank=True)
+    notes: models.TextField = models.TextField(blank=True, default="")
 
     expires_at: models.DateTimeField = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         # PK only: code is a bearer secret and recipient_email is PII.
         return f"Invitation {self.pk}"
+
+
+class EmailVerificationToken(models.Model):
+    user: models.ForeignKey[User, User] = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="email_verification_tokens",
+    )
+    token_hash: models.CharField = models.CharField(
+        max_length=64, unique=True, db_index=True
+    )
+    expires_at: models.DateTimeField = models.DateTimeField()
+    consumed_at: models.DateTimeField = models.DateTimeField(null=True, blank=True)
+    created_at: models.DateTimeField = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "consumed_at"]),
+            models.Index(fields=["expires_at"]),
+        ]
+
+    def __str__(self) -> str:
+        # PK only: token_hash is a credential digest and must not leak via logs.
+        return f"Email verification token {self.pk}"
 
 
 class UserPrivacySettings(models.Model):

@@ -1,0 +1,11 @@
+Hi,
+
+You have been invited to join Nexopia. Create your account using the link below:
+
+{{ registration_url }}
+{% if expires_at %}
+This invitation expires on {{ expires_at }}.
+{% endif %}
+If you were not expecting this invitation, you can ignore this email.
+
+- The Nexopia team
