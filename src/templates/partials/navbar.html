@@ -37,5 +37,13 @@
         {% endif %}
       </div>
     </div>
+    {% if request.user.is_authenticated %}
+      {% if not request.user.email_verified_at %}
+        <div class="border-t border-nex-card/30 py-2.5 flex flex-wrap items-center justify-center gap-2 text-sm text-nex-card">
+          <span class="font-bold">Your email isn’t verified yet.</span>
+          <a href="{% url 'verify_email' %}" class="underline font-bold">Verify your email</a>
+        </div>
+      {% endif %}
+    {% endif %}
   </div>
 </nav>

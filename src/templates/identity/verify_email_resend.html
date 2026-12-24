@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}Resend verification email - Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+
+{% block layout %}
+<div class="min-h-screen flex items-center justify-center px-4 py-10">
+  <div class="window-panel w-full max-w-md">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">N</span>
+      <span class="window-titlebar-label">verify_email_resend.exe</span>
+    </div>
+    <div class="window-panel-body p-6 sm:p-8">
+      <div class="text-center mb-7">
+        <p class="text-xs font-bold uppercase tracking-wide text-nex-muted mb-2.5 font-pixel">Email verification</p>
+        <h1 class="text-2xl font-bold mb-2.5">Resend verification email</h1>
+        <p class="text-nex-muted text-sm leading-relaxed">We’ll send a fresh verification link to the email address on your account. Earlier links will stop working.</p>
+      </div>
+
+      {% if messages %}
+      <div class="mb-7 space-y-3">
+        {% for message in messages %}
+          <div class="bevel-inset px-4 py-3.5 text-sm font-bold leading-relaxed bg-nex-surface text-nex-text">{{ message }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'verify_email_resend' %}" class="space-y-4">
+        {% csrf_token %}
+        <button type="submit" class="btn-primary w-full">Send verification email</button>
+      </form>
+
+      <div class="mt-7 text-center text-sm text-nex-muted">
+        <a href="{% url 'verify_email' %}" class="font-bold">Back to verification</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock layout %}

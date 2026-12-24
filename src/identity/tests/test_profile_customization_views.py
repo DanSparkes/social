@@ -1127,6 +1127,55 @@ class TestProfileCustomizationPreview:
         assert cache.get(PROFILE_THEME_UPDATED_COUNTER) is None
 
     @pytest.mark.parametrize(
+        "payload",
+        [
+            {"preview": "1"},
+            {"preview": "1", "csrfmiddlewaretoken": "test"},
+        ],
+    )
+    def test_preview_refresh_without_form_fields_renders_saved_state(
+        self, owner: Any, payload: dict[str, str]
+    ) -> None:
+        _save_customization(owner)
+        before = _customization_values(owner)
+
+        response = _client_for(owner).post(reverse("profile_customization"), payload)
+
+        assert response.status_code == 200
+        assert "identity/partials/profile_customization_preview.html" in [
+            template.name for template in response.templates
+        ]
+        content = response.content.decode()
+        assert (
+            "Showing your saved profile until the form errors are fixed." not in content
+        )
+        assert 'role="alert"' not in content
+        assert "This field is required." not in content
+        assert "Ada" in content
+        assert 'data-profile-preset="ocean"' in content
+        assert "HX-Trigger" not in response
+        assert response.context["preview_invalid"] is False
+        assert not response.context["form"].errors
+        assert _customization_values(owner) == before
+
+    def test_preview_with_empty_submitted_field_still_validates(
+        self, owner: Any
+    ) -> None:
+        _save_customization(owner)
+
+        response = _client_for(owner).post(
+            reverse("profile_customization"),
+            {"preview": "1", "accent_preset": ""},
+        )
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Showing your saved profile until the form errors are fixed." in content
+        assert "This field is required." in content
+        assert response.context["preview_invalid"] is True
+        assert "accent_preset" in response.context["form"].errors
+
+    @pytest.mark.parametrize(
         ("color_overrides", "expected_field", "expected_message"),
         UNREADABLE_COLOR_POST_CASES,
     )

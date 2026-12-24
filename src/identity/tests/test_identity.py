@@ -140,9 +140,9 @@ class TestProfileView:
         url = f"/u/{incomplete_user.username}/"
         response = client.get(url)
 
-        # Should redirect to onboarding
+        # Should redirect to onboarding with a safe next destination
         assert response.status_code == 302
-        assert response.url == "/onboarding"
+        assert response.url == "/onboarding?next=%2Fu%2Fincomplete%2F"
 
 
 @pytest.mark.django_db

@@ -37,6 +37,13 @@ from forum.views import (
 )
 from graph import urls as graph_urls
 from health_check.views import HealthCheckView
+from identity.password_reset import (
+    password_reset_complete,
+    password_reset_confirm,
+    password_reset_done,
+    password_reset_request,
+)
+from identity.request_access import request_access_view
 from identity.views import (
     create_profile_thread,
     login_view,
@@ -46,7 +53,9 @@ from identity.views import (
     profile_edit_view,
     profile_view,
     register,
-    request_access_view,
+    verify_email_pending,
+    verify_email_resend,
+    verify_email_token,
 )
 
 # View-based health checks replace the deprecated health_check.urls include and
@@ -95,9 +104,42 @@ urlpatterns = [
     path("health/", include((_health_check_urlpatterns, "health_check"))),
     path("onboarding", onboarding_flow, name="onboarding"),
     path("logout/", LogoutView.as_view(next_page="login"), name="logout"),
-    path("request_access", request_access_view, name="request_access"),
+    path("request-access/", request_access_view, name="request_access"),
+    path(
+        "request_access",
+        request_access_view,
+        name="request_access_legacy",
+    ),
     path("settings/privacy/", privacy_settings, name="privacy_settings"),
     path("settings/profile/", profile_customization, name="profile_customization"),
+    path("password-reset/", password_reset_request, name="password_reset"),
+    path("password-reset/done/", password_reset_done, name="password_reset_done"),
+    path(
+        "reset/<str:uidb64>/<str:token>/",
+        password_reset_confirm,
+        name="password_reset_confirm",
+    ),
+    path(
+        "password-reset/complete/",
+        password_reset_complete,
+        name="password_reset_complete",
+    ),
+    path(
+        "reset/done/",
+        password_reset_complete,
+        name="password_reset_complete_reset",
+    ),
+    path("verify-email/", verify_email_pending, name="verify_email"),
+    path(
+        "verify-email/resend/",
+        verify_email_resend,
+        name="verify_email_resend",
+    ),
+    path(
+        "verify-email/<str:token>/",
+        verify_email_token,
+        name="verify_email_token",
+    ),
     path("verify/<str:invite_code>/", register, name="register"),
     path("u/<str:username>/", profile_view, name="profile"),
     path("u/<str:username>/edit/", profile_edit_view, name="profile_edit"),

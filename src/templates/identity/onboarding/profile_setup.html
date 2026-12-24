@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Set up your profile - Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+
+{% block layout %}
+<div class="min-h-screen flex items-center justify-center px-4 py-10">
+  <div class="window-panel w-full max-w-md">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">N</span>
+      <span class="window-titlebar-label">profile_setup.exe</span>
+    </div>
+    <div class="window-panel-body p-6 sm:p-8">
+      <div class="text-center mb-7">
+        <p class="text-xs font-bold uppercase tracking-wide text-nex-muted mb-2.5 font-pixel">Final step</p>
+        <h1 class="text-2xl font-bold mb-2.5">Set up your profile</h1>
+        <p class="text-nex-muted text-sm leading-relaxed">Your email is verified. Add a little about yourself to finish setting up your account.</p>
+      </div>
+
+      {% if messages %}
+      <div class="mb-7 space-y-3">
+        {% for message in messages %}
+          <div class="bevel-inset px-4 py-3.5 text-sm font-bold leading-relaxed alert-retro-error">{{ message }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'onboarding' %}" class="space-y-5">
+        {% csrf_token %}
+        {% if next %}
+          <input type="hidden" name="next" value="{{ next }}">
+        {% endif %}
+
+        {% if form.non_field_errors %}
+          <div class="bevel-inset px-4 py-3.5 text-sm font-bold leading-relaxed alert-retro-error space-y-1">
+            {% for error in form.non_field_errors %}
+              <p>{{ error }}</p>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        <div>
+          <label for="id_bio" class="block text-sm font-bold text-nex-text mb-2">Bio</label>
+          <textarea id="id_bio" name="bio" rows="4" maxlength="500" class="form-field resize-none" placeholder="Tell the network who you are...">{{ form.bio.value|default:'' }}</textarea>
+          {% if form.bio.errors %}
+            <div class="mt-1.5 space-y-1">
+              {% for error in form.bio.errors %}
+                <p class="text-sm text-[rgb(var(--nex-danger))] font-bold">{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <button type="submit" class="btn-primary w-full">Finish setup</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock layout %}

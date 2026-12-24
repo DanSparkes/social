@@ -1,8 +1,9 @@
 import json
 import logging
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
@@ -15,7 +16,9 @@ from django.core.validators import URLValidator
 from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
+from django.views.decorators.http import require_http_methods
 from forum.utils import (
     create_thread_for_parent,
     get_recent_forums_for_user,
@@ -29,19 +32,26 @@ from graph.permissions import (
     can_view_profile,
     can_view_profile_posts,
 )
+from identity.access import (
+    ACCOUNT_STATE_ACTIVE,
+    accept_invitation,
+    consume_email_verification_token,
+    get_account_state,
+    issue_email_verification_token,
+    transition_onboarding_step,
+    validate_pending_invitation,
+)
 from identity.forms import (
     PrivacySettingsForm,
+    ProfileActivationForm,
     ProfileCustomizationForm,
     ProfileEditForm,
     ProfileSetupForm,
-    SignUpForm,
 )
 from identity.models import (
-    Invitation,
     ProfileCustomization,
     User,
     UserPrivacySettings,
-    generate_invite_code,
 )
 from identity.services import (
     ACCENT_PRESET_TOKENS,
@@ -51,7 +61,8 @@ from identity.services import (
     increment_profile_theme_counter,
     resolve_profile_theme,
 )
-from identity.tasks import track_signup
+from identity.tasks import send_email_verification, track_signup
+from identity.throttling import check_rate_limit, rate_limit_key
 
 logger = logging.getLogger(__name__)
 
@@ -79,58 +90,124 @@ PROFILE_CUSTOMIZATION_SAVED_TRIGGER = "profileCustomizationSaved"
 _HTTP_URL_VALIDATOR = URLValidator(schemes=["http", "https"])
 
 
-def register(request, invite_code):
+_REGISTRATION_SUCCESS_MESSAGE = (
+    "Your account has been created. Please check your email to verify your address."
+)
+_INVALID_INVITATION_MESSAGE = (
+    "This invitation link is no longer available. You can request access to join."
+)
+_ONBOARDING_PROFILE_SAVED_MESSAGE = "Your profile is ready. Welcome to Nexopia!"
+_ONBOARDING_INVALID_FORM_MESSAGE = "Please correct the errors below."
+_VERIFY_EMAIL_RESEND_SCOPE = "verify_email_resend"
+_VERIFY_EMAIL_RESEND_SUCCESS_MESSAGE = (
+    "We've sent a new verification email. Please check your inbox."
+)
+_VERIFY_EMAIL_ALREADY_VERIFIED_MESSAGE = "Your email address is already verified."
+_VERIFY_EMAIL_RESEND_RATE_LIMITED_MESSAGE = (
+    "Too many verification email requests. Please try again later."
+)
+
+
+def _safe_next_url(request: HttpRequest) -> str | None:
+    candidate = request.POST.get("next") or request.GET.get("next")
+    if not candidate:
+        return None
+    if not url_has_allowed_host_and_scheme(
+        candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return None
+    return candidate
+
+
+def _redirect_with_next(url_name: str, next_url: str | None) -> HttpResponse:
+    target = reverse(url_name)
+    if next_url:
+        target = f"{target}?{urlencode({'next': next_url})}"
+    return redirect(target)
+
+
+def _schedule_email_verification(user_id: int, raw_token: str) -> None:
     try:
-        invite = Invitation.objects.get(code=invite_code, used_at__isnull=True)
-    except Invitation.DoesNotExist:
+        send_email_verification.delay(user_id, raw_token)
+    except Exception as error:
+        logger.error(
+            "identity.email_verification.enqueue_failed",
+            extra={"user_id": user_id, "error_type": type(error).__name__},
+        )
+
+
+def _schedule_track_signup(user_id: int) -> None:
+    try:
+        track_signup.delay(user_id, source="invite")
+    except Exception as error:
+        logger.error(
+            "identity.registration.track_signup_enqueue_failed",
+            extra={"user_id": user_id, "error_type": type(error).__name__},
+        )
+
+
+def _after_registration_commit(user_id: int, raw_token: str) -> None:
+    _schedule_email_verification(user_id, raw_token)
+    _schedule_track_signup(user_id)
+
+
+def register(request: HttpRequest, invite_code: str) -> HttpResponse:
+    try:
+        invitation = validate_pending_invitation(invite_code)
+    except ValueError:
+        logger.info("identity.registration.invalid_invitation")
+        messages.info(request, _INVALID_INVITATION_MESSAGE)
         return redirect("request_access")
+
     if request.method == "POST":
         form = ProfileSetupForm(request.POST)
-        logger.info("Registration attempt", extra={"invite_code": invite_code})
-        if form.is_valid():
-            logger.info("Registration form valid", extra={"invite_code": invite_code})
+        if not form.is_valid():
+            logger.info(
+                "identity.registration.invalid_form",
+                extra={
+                    "invitation_id": invitation.pk,
+                    "fields": ", ".join(sorted(form.errors.keys())),
+                },
+            )
+        else:
+            accept_failed = False
+            user = None
             with transaction.atomic():
                 user = form.save(commit=False)
-                user.onboarding_step = User.OnboardingStep.PROFILE_SETUP
-                user.email = invite.recipient_email
+                user.email = form.cleaned_data["email"]
+                user.onboarding_step = User.OnboardingStep.VERIFY_EMAIL
+                user.email_verified_at = None
                 user.save()
-                raw_password = form.cleaned_data["password1"]
-                authenticated_user = authenticate(
-                    request, username=user.username, password=raw_password
-                )
-                if authenticated_user is None:
-                    logger.error(
-                        "Authentication failed after registration",
-                        extra={"invite_code": invite_code},
+                try:
+                    accept_invitation(invitation.pk, user)
+                except ValueError:
+                    logger.info(
+                        "identity.registration.invitation_accept_failed",
+                        extra={"invitation_id": invitation.pk},
                     )
                     transaction.set_rollback(True)
-                    messages.error(
-                        request,
-                        "Registration could not be completed. Please try signing in.",
+                    accept_failed = True
+                else:
+                    _, raw_token = issue_email_verification_token(user)
+                    transaction.on_commit(
+                        lambda: _after_registration_commit(user.pk, raw_token)
                     )
-                    return redirect("login")
-
-                invite.used_by = authenticated_user
-                invite.used_at = timezone.now()
-                invite.save()
-
-                logger.info(
-                    "User registered",
-                    extra={
-                        "user_id": authenticated_user.pk,
-                        "invite_code": invite_code,
-                    },
-                )
-
-                track_signup.delay(authenticated_user.id, source="invite")
-
-            login(request, authenticated_user)
-            return redirect("home")
-        else:
-            messages.error(request, form.errors.as_text())
-
+            if accept_failed or user is None:
+                messages.error(request, _INVALID_INVITATION_MESSAGE)
+                return redirect("request_access")
+            logger.info(
+                "identity.registration.completed",
+                extra={
+                    "user_id": user.pk,
+                    "invitation_id": invitation.pk,
+                },
+            )
+            messages.success(request, _REGISTRATION_SUCCESS_MESSAGE)
+            return redirect("verify_email")
     else:
-        form = ProfileSetupForm(initial={"username": invite.recipient_email})
+        form = ProfileSetupForm(initial={"email": invitation.recipient_email or ""})
 
     return render(
         request, "identity/register.html", {"form": form, "invite_code": invite_code}
@@ -138,82 +215,153 @@ def register(request, invite_code):
 
 
 @login_required
-def onboarding_flow(request):
-    user = request.user
-
-    if user.onboarding_step == user.OnboardingStep.COMPLETED:
+def verify_email_pending(request: HttpRequest) -> HttpResponse:
+    user = cast(User, request.user)
+    if user.email_verified_at is not None:
         return redirect("home")
-
-    if user.onboarding_step == user.OnboardingStep.VERIFY_EMAIL:
-        # return render(request, 'identity/onboarding/verify_email_wait.html')
-        return redirect("login")
-
-    if user.onboarding_step == user.OnboardingStep.PROFILE_SETUP:
-        if request.method == "POST":
-            form = ProfileSetupForm(request.POST, request.FILES, instance=user)
-            if form.is_valid():
-                form.save()
-                user.onboarding_step = user.OnboardingStep.COMPLETED
-                user.save()
-                return redirect("onboarding_flow")
-        else:
-            form = ProfileSetupForm(instance=user)
-
-        return render(request, "identity/pending_approval.html", {"form": form})
+    return render(request, "identity/verify_email_pending.html")
 
 
-def login_view(request):
+def _verify_email_resend_rate_limited_response(
+    retry_after: int,
+) -> HttpResponse:
+    response = HttpResponse(_VERIFY_EMAIL_RESEND_RATE_LIMITED_MESSAGE, status=429)
+    response["Retry-After"] = str(max(1, int(retry_after)))
+    return response
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def verify_email_resend(request: HttpRequest) -> HttpResponse:
+    user = cast(User, request.user)
+    if request.method == "POST":
+        limit = int(settings.VERIFY_EMAIL_RESEND_RATE_LIMIT)
+        window = max(1, int(settings.VERIFY_EMAIL_RESEND_RATE_WINDOW))
+        try:
+            allowed, retry_after = check_rate_limit(
+                rate_limit_key(
+                    request, _VERIFY_EMAIL_RESEND_SCOPE, identifier=str(user.pk)
+                ),
+                limit=limit,
+                window=window,
+            )
+        except Exception as error:
+            logger.error(
+                "identity.email_verification.resend_rate_limit_unavailable",
+                extra={
+                    "user_id": user.pk,
+                    "error_type": type(error).__name__,
+                },
+            )
+            return _verify_email_resend_rate_limited_response(window)
+        if not allowed:
+            logger.warning(
+                "identity.email_verification.resend_rate_limited",
+                extra={"user_id": user.pk, "retry_after": retry_after},
+            )
+            return _verify_email_resend_rate_limited_response(retry_after)
+
+        if user.email_verified_at is not None:
+            logger.info(
+                "identity.email_verification.resend_skipped_verified",
+                extra={"user_id": user.pk},
+            )
+            messages.info(request, _VERIFY_EMAIL_ALREADY_VERIFIED_MESSAGE)
+            return redirect("home")
+
+        _, raw_token = issue_email_verification_token(user)
+        transaction.on_commit(lambda: _schedule_email_verification(user.pk, raw_token))
+        logger.info("identity.email_verification.resent", extra={"user_id": user.pk})
+        messages.success(request, _VERIFY_EMAIL_RESEND_SUCCESS_MESSAGE)
+        return redirect("verify_email")
+
+    if user.email_verified_at is not None:
+        messages.info(request, _VERIFY_EMAIL_ALREADY_VERIFIED_MESSAGE)
+        return redirect("home")
+    return render(request, "identity/verify_email_resend.html")
+
+
+@require_http_methods(["GET"])
+def verify_email_token(request: HttpRequest, token: str) -> HttpResponse:
+    user = consume_email_verification_token(token)
+    if user is None:
+        logger.info("identity.email_verification.invalid_token")
+        is_authenticated = bool(request.user.is_authenticated)
+        return render(
+            request,
+            "identity/verify_email_invalid.html",
+            {
+                "is_authenticated": is_authenticated,
+                "is_verified": is_authenticated
+                and cast(User, request.user).email_verified_at is not None,
+            },
+        )
+    logger.info("identity.email_verification.verified", extra={"user_id": user.pk})
+    if request.user.is_authenticated and request.user.pk == user.pk:
+        return redirect("onboarding")
+    login_url = reverse("login")
+    next_url = reverse("onboarding")
+    return redirect(f"{login_url}?{urlencode({'next': next_url})}")
+
+
+@login_required
+def onboarding_flow(request: HttpRequest) -> HttpResponse:
+    user = cast(User, request.user)
+    next_url = _safe_next_url(request)
+    state = get_account_state(user)
+
+    if state == ACCOUNT_STATE_ACTIVE:
+        return redirect(next_url or "home")
+
+    if user.email_verified_at is None:
+        return _redirect_with_next("verify_email", next_url)
+
+    if user.onboarding_step == User.OnboardingStep.VERIFY_EMAIL:
+        transition_onboarding_step(user, User.OnboardingStep.PROFILE_SETUP)
+
+    if user.onboarding_step != User.OnboardingStep.PROFILE_SETUP:
+        return _redirect_with_next("verify_email", next_url)
+
+    if request.method == "POST":
+        form = ProfileActivationForm(request.POST, instance=user)
+        if form.is_valid():
+            with transaction.atomic():
+                user = form.save()
+                transition_onboarding_step(user, User.OnboardingStep.COMPLETED)
+            messages.success(request, _ONBOARDING_PROFILE_SAVED_MESSAGE)
+            return redirect(next_url or "home")
+        messages.error(request, _ONBOARDING_INVALID_FORM_MESSAGE)
+    else:
+        form = ProfileActivationForm(instance=user)
+
+    return render(
+        request,
+        "identity/onboarding/profile_setup.html",
+        {"form": form, "next": next_url or ""},
+    )
+
+
+def login_view(request: HttpRequest) -> HttpResponse:
     """Handle user login"""
     logger.info("Login view accessed", extra={"method": request.method})
+    next_url = _safe_next_url(request)
     if request.user.is_authenticated:
-        return redirect("home")
+        return redirect(next_url or "home")
 
-    # Resolve 'next' from POST (preferred) or GET and pass to template
-    next_param = None
     if request.method == "POST":
-        next_param = request.POST.get("next") or request.GET.get("next")
         username = request.POST.get("username")
         password = request.POST.get("password")
         logger.info("Login attempt received", extra={"method": request.method})
 
         user = authenticate(request, username=username, password=password)
-        authenticated = user is not None
-
-        logger.info("Authentication result", extra={"success": authenticated})
-
         if user is not None:
             login(request, user)
-            next_url = next_param or "home"
-            return redirect(next_url)
-        else:
-            messages.error(request, "Invalid username or password")
-    else:
-        next_param = request.GET.get("next")
+            logger.info("identity.login.succeeded", extra={"user_id": user.pk})
+            return redirect(next_url or "home")
+        logger.warning("identity.login.failed")
+        messages.error(request, "Invalid username or password")
 
-    return render(request, "dashboard/login.html", {"next": next_param})
-
-
-def request_access_view(request):
-    if request.method == "POST":
-        form = SignUpForm(request.POST)
-        if form.is_valid():
-            email = form.cleaned_data["email"]
-            invitation = Invitation.objects.create(
-                recipient_email=email, code=generate_invite_code(email)
-            )
-            logger.info(
-                "Access request recorded", extra={"invitation_id": invitation.pk}
-            )
-            messages.success(
-                request, "Thank you for your interest! We will get back to you soon."
-            )
-            return redirect("login")
-        else:
-            messages.error(request, form.errors.as_text())
-    else:
-        form = SignUpForm()
-
-    return render(request, "identity/request_access.html", {"form": form})
+    return render(request, "dashboard/login.html", {"next": next_url or ""})
 
 
 def _is_htmx_request(request: HttpRequest) -> bool:
@@ -383,6 +531,23 @@ def _render_profile_customization_form(
 def _profile_customization_preview(
     request: HttpRequest, customization: ProfileCustomization
 ) -> HttpResponse:
+    # Post-save preview refreshes post only {"preview": "1"}; render the saved
+    # state instead of validating a form with no submitted customization fields.
+    has_form_fields = any(
+        name in request.POST for name in ProfileCustomizationForm.base_fields
+    )
+    if not has_form_fields:
+        return render(
+            request,
+            PROFILE_CUSTOMIZATION_PREVIEW_TEMPLATE,
+            {
+                **_preview_context(customization),
+                "preview_invalid": False,
+                "form": ProfileCustomizationForm(instance=customization),
+                "color_adjustments": [],
+                "color_values": _saved_color_tokens(customization),
+            },
+        )
     form = ProfileCustomizationForm(request.POST, instance=customization)
     if form.is_valid():
         context = {

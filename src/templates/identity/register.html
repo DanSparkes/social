@@ -17,43 +17,95 @@
         <h1 class="text-2xl font-bold">Create your account</h1>
       </div>
 
-    {% if messages %}
-      <div class="mb-7 space-y-3">
-        {% for message in messages %}
-          <div class="bevel-inset px-4 py-3.5 text-sm font-bold leading-relaxed alert-retro-error">{{ message }}</div>
-        {% endfor %}
-      </div>
-    {% endif %}
-
-    <form method="post" action="{% url 'register' invite_code=invite_code %}" class="space-y-5">
-      {% csrf_token %}
-      {% if next %}
-        <input type="hidden" name="next" value="{{ next }}">
+      {% if messages %}
+        <div class="mb-7 space-y-3">
+          {% for message in messages %}
+            <div class="bevel-inset px-4 py-3.5 text-sm font-bold leading-relaxed alert-retro-error">{{ message }}</div>
+          {% endfor %}
+        </div>
       {% endif %}
 
-      <div>
-        <label for="username" class="block text-sm font-bold text-nex-text mb-2">Username</label>
-        <input type="text" id="username" name="username" required class="form-field" placeholder="Enter your username">
-      </div>
+      <form method="post" action="{% url 'register' invite_code=invite_code %}" class="space-y-5">
+        {% csrf_token %}
 
-      <div>
-        <label for="password1" class="block text-sm font-bold text-nex-text mb-2">Password</label>
-        <input type="password" id="password1" name="password1" required class="form-field" placeholder="Enter your password">
-      </div>
-      <div>
-        <label for="password2" class="block text-sm font-bold text-nex-text mb-2">Confirm Password</label>
-        <input type="password" id="password2" name="password2" required class="form-field" placeholder="Re-enter your password">
-      </div>
-      <div>
-        <label for="bio" class="block text-sm font-bold text-nex-text mb-2">Bio</label>
-        <textarea id="bio" name="bio" required class="form-field" rows="3" placeholder="Enter your bio"></textarea>
-      </div>
+        {% if form.non_field_errors %}
+          <div class="bevel-inset px-4 py-3.5 text-sm font-bold leading-relaxed alert-retro-error space-y-1">
+            {% for error in form.non_field_errors %}
+              <p>{{ error }}</p>
+            {% endfor %}
+          </div>
+        {% endif %}
 
-      <button type="submit" class="btn-primary w-full">Complete Registration</button>
-    </form>
-    <div class="mt-6 pt-5 border-t border-nex-border/40 flex justify-center gap-5 text-xs text-nex-muted flex-wrap">
-      <a href="#">About</a><a href="#">Privacy</a><a href="#">Terms</a><a href="#">Help</a>
-    </div>
+        <div>
+          <label for="username" class="block text-sm font-bold text-nex-text mb-2">Username</label>
+          <input type="text" id="username" name="username" value="{{ form.username.value|default:'' }}" required maxlength="150" autocomplete="username" class="form-field" placeholder="Choose a username...">
+          {% if form.username.errors %}
+            <div class="mt-1.5 space-y-1">
+              {% for error in form.username.errors %}
+                <p class="text-sm text-[rgb(var(--nex-danger))] font-bold">{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <div>
+          <label for="email" class="block text-sm font-bold text-nex-text mb-2">Email</label>
+          <input type="email" id="email" name="email" value="{{ form.email.value|default:'' }}" required maxlength="254" autocomplete="email" class="form-field" placeholder="you@example.com">
+          {% if form.email.errors %}
+            <div class="mt-1.5 space-y-1">
+              {% for error in form.email.errors %}
+                <p class="text-sm text-[rgb(var(--nex-danger))] font-bold">{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <div>
+          <label for="bio" class="block text-sm font-bold text-nex-text mb-2">Bio</label>
+          <textarea id="bio" name="bio" maxlength="500" rows="4" class="form-field resize-none" placeholder="Tell the network who you are...">{{ form.bio.value|default:'' }}</textarea>
+          {% if form.bio.errors %}
+            <div class="mt-1.5 space-y-1">
+              {% for error in form.bio.errors %}
+                <p class="text-sm text-[rgb(var(--nex-danger))] font-bold">{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <div>
+          <label for="password1" class="block text-sm font-bold text-nex-text mb-2">Password</label>
+          <input type="password" id="password1" name="password1" required autocomplete="new-password" class="form-field" placeholder="Create a password...">
+          {% if form.password1.errors %}
+            <div class="mt-1.5 space-y-1">
+              {% for error in form.password1.errors %}
+                <p class="text-sm text-[rgb(var(--nex-danger))] font-bold">{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <div>
+          <label for="password2" class="block text-sm font-bold text-nex-text mb-2">Confirm Password</label>
+          <input type="password" id="password2" name="password2" required autocomplete="new-password" class="form-field" placeholder="Re-enter your password">
+          {% if form.password2.errors %}
+            <div class="mt-1.5 space-y-1">
+              {% for error in form.password2.errors %}
+                <p class="text-sm text-[rgb(var(--nex-danger))] font-bold">{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <button type="submit" class="btn-primary w-full">Create account</button>
+      </form>
+
+      <div class="mt-7 text-center text-sm text-nex-muted">
+        Already have an account?
+        <a href="{% url 'login' %}" class="font-bold">Sign in</a>
+      </div>
+      <div class="mt-6 pt-5 border-t border-nex-border/40 flex justify-center gap-5 text-xs text-nex-muted flex-wrap">
+        <a href="#">About</a><a href="#">Privacy</a><a href="#">Terms</a><a href="#">Help</a>
+      </div>
     </div>
   </div>
 </div>
