@@ -1409,6 +1409,10 @@ input,
           user-select: none;
 }
 
+.resize-none {
+  resize: none;
+}
+
 .resize-y {
   resize: vertical;
 }
@@ -1691,6 +1695,11 @@ input,
 .py-3\.5 {
   padding-top: 0.875rem;
   padding-bottom: 0.875rem;
+}
+
+.py-4 {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
 }
 
 .py-5 {
@@ -2394,6 +2403,82 @@ input,
   gap: 0.75rem;
 }
 
+/* ── Notifications ── */
+
+.notification-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: rgb(var(--nex-danger));
+  box-shadow: 0 0 0 1px rgb(var(--nex-card) / 0.85);
+}
+
+.notification-dot[hidden] {
+  display: none;
+}
+
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notification-row {
+  padding: 0.9rem 1rem;
+  background-color: rgb(var(--nex-card));
+  border: var(--border-w) solid rgb(var(--nex-border));
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+.notification-row--unread {
+  border-left: 3px solid rgb(var(--nex-primary));
+  background-color: rgb(var(--nex-primary) / 0.06);
+}
+
+.notification-unread-marker {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-top: 0.45rem;
+  border-radius: 9999px;
+  background-color: transparent;
+  flex-shrink: 0;
+}
+
+.notification-row--unread .notification-unread-marker {
+  background-color: rgb(var(--nex-primary));
+}
+
+.notification-copy {
+  display: inline-block;
+}
+
+.notification-mark-read {
+  min-height: 32px;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid rgb(var(--nex-border));
+  border-radius: var(--radius);
+  background-color: rgb(var(--nex-surface));
+  color: rgb(var(--nex-text));
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.notification-mark-read:hover {
+  background-color: rgb(var(--nex-card));
+}
+
+.notification-mark-read:focus-visible {
+  outline: 2px solid rgb(var(--nex-primary) / 0.75);
+  outline-offset: 2px;
+}
+
 .\[\&_input\]\:form-field input {
   width: 100%;
   min-height: var(--target);
@@ -2538,6 +2623,17 @@ input,
 }
 
 @media (min-width: 768px) {
+  .md\:not-sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+
   .md\:flex {
     display: flex;
   }

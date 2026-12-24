@@ -1,14 +1,16 @@
-"""No-op notification hooks for social graph transitions.
+"""Notification hooks for social graph transitions.
 
-Ticket 006 (notifications and realtime) owns delivery. Graph services call
-this module after persisting a transition so delivery can be wired in later
-without changing service semantics. Hooks are intentionally side-effect free
-for now and must never include usernames, emails, or other PII in payloads.
+Graph services call this module after persisting a transition. Only connection
+request and acceptance transitions create user notifications; blocks, declines,
+tier changes, removals, and unblocks are intentionally ignored. Hooks never
+include usernames, emails, or other PII in payloads.
 """
 
 from __future__ import annotations
 
 from typing import Any
+
+from graph.models import RelationshipEvent
 
 __all__ = ["notify", "notify_relationship_event"]
 
@@ -22,12 +24,32 @@ def notify_relationship_event(
     metadata: dict[str, Any] | None = None,
     quiet: bool = False,
 ) -> None:
-    """No-op notification hook for a relationship state transition.
+    """Notify ``target`` about a connection request or acceptance.
 
-    ``quiet`` marks neutral transitions (downgrades and trust removal) that
-    must not produce a loud user-facing notification once delivery exists.
+    ``actor`` initiates the transition and ``target`` is the other party, so
+    ``target`` is the notification recipient. ``quiet`` transitions and event
+    types other than requests/acceptances are ignored.
     """
-    return None
+    del relationship, metadata
+    if quiet:
+        return
+
+    event_value = getattr(event_type, "value", event_type)
+    if event_value not in (
+        RelationshipEvent.EventType.REQUESTED.value,
+        RelationshipEvent.EventType.ACCEPTED.value,
+    ):
+        return
+
+    from dashboard.models import Notification
+    from dashboard.notifications import notify as notify_user
+
+    if event_value == RelationshipEvent.EventType.REQUESTED.value:
+        verb = Notification.Verb.CONNECTION_REQUEST
+    else:
+        verb = Notification.Verb.CONNECTION_ACCEPTED
+
+    notify_user(target, verb, actor=actor, target=actor)
 
 
 def notify(
@@ -39,7 +61,7 @@ def notify(
     metadata: dict[str, Any] | None = None,
     quiet: bool = False,
 ) -> None:
-    """Short alias for :func:`notify_relationship_event` (no-op)."""
+    """Short alias for :func:`notify_relationship_event`."""
     return notify_relationship_event(
         actor,
         target,

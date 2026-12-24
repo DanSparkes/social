@@ -1,0 +1,164 @@
+<script>
+  (function () {
+    var notificationsUrl = "{% url 'notifications' %}";
+    var unreadStatusUrl = "{% url 'notification_unread_status' %}";
+    var eventsUrl = "{% url 'notification_events' %}";
+    var itemUrlBase = "{% url 'notification_item' 0 %}";
+    var pollIntervalMs = 30000;
+    var pollTimer = null;
+    var reconnectTimer = null;
+    var eventSource = null;
+
+    function notificationDot() {
+      return document.querySelector("[data-notification-dot]");
+    }
+
+    function setUnreadDot(hasUnread) {
+      var dot = notificationDot();
+      if (!dot) {
+        return;
+      }
+      dot.hidden = !hasUnread;
+      dot.setAttribute("data-has-unread", hasUnread ? "true" : "false");
+      if (hasUnread) {
+        dot.classList.add("notification-dot--visible");
+      } else {
+        dot.classList.remove("notification-dot--visible");
+      }
+    }
+
+    function refreshUnreadDot() {
+      if (!window.htmx) {
+        return;
+      }
+      var loader = document.getElementById("notification-dot-loader");
+      var selector = loader ? "#notification-dot-loader" : "#notification-dot";
+      if (!loader && !notificationDot()) {
+        return;
+      }
+      htmx.ajax("GET", unreadStatusUrl, { target: selector, swap: "outerHTML" });
+    }
+
+    function refreshNotificationList() {
+      if (!window.htmx) {
+        return;
+      }
+      if (!document.getElementById("notification-list-region")) {
+        return;
+      }
+      htmx.ajax("GET", notificationsUrl + window.location.search, {
+        target: "#notification-list-region",
+        swap: "outerHTML",
+      });
+    }
+
+    function pollNotifications() {
+      refreshUnreadDot();
+      refreshNotificationList();
+    }
+
+    function stopPolling() {
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function startPolling() {
+      if (pollTimer !== null) {
+        return;
+      }
+      pollTimer = window.setInterval(pollNotifications, pollIntervalMs);
+    }
+
+    function itemUrlFor(id) {
+      return itemUrlBase.replace(/0\/$/, String(id) + "/");
+    }
+
+    function insertNotificationRow(payload) {
+      var list = document.getElementById("notification-list");
+      if (!list) {
+        return;
+      }
+      var id = Number(payload && payload.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return;
+      }
+      if (list.querySelector('[data-notification-id="' + id + '"]')) {
+        return;
+      }
+      window
+        .fetch(itemUrlFor(id), {
+          credentials: "same-origin",
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+        })
+        .then(function (response) {
+          if (!response.ok) {
+            return null;
+          }
+          return response.text();
+        })
+        .then(function (html) {
+          if (!html) {
+            return;
+          }
+          if (list.querySelector('[data-notification-id="' + id + '"]')) {
+            return;
+          }
+          list.insertAdjacentHTML("afterbegin", html);
+          var empty = document.querySelector("[data-notification-empty]");
+          if (empty) {
+            empty.hidden = true;
+          }
+        })
+        .catch(function () {});
+    }
+
+    function handleNotificationEvent(event) {
+      var payload;
+      try {
+        payload = JSON.parse(event.data);
+      } catch (error) {
+        return;
+      }
+      setUnreadDot(true);
+      insertNotificationRow(payload);
+    }
+
+    function connectEvents() {
+      if (!window.EventSource) {
+        startPolling();
+        return;
+      }
+      try {
+        eventSource = new EventSource(eventsUrl);
+      } catch (error) {
+        startPolling();
+        return;
+      }
+      eventSource.addEventListener("open", function () {
+        stopPolling();
+        if (reconnectTimer !== null) {
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+      });
+      eventSource.addEventListener("notification", handleNotificationEvent);
+      eventSource.addEventListener("error", function () {
+        startPolling();
+        if (
+          eventSource &&
+          eventSource.readyState === EventSource.CLOSED &&
+          reconnectTimer === null
+        ) {
+          reconnectTimer = window.setTimeout(function () {
+            reconnectTimer = null;
+            connectEvents();
+          }, pollIntervalMs);
+        }
+      });
+    }
+
+    connectEvents();
+  })();
+</script>

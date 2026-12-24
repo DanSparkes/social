@@ -1,0 +1,19 @@
+{% if request.user.is_authenticated %}
+  {% if request.user.is_staff or request.user.is_superuser or request.user.onboarding_step == "COMPLETED" %}
+  <a href="{% url 'notifications' %}" class="nav-link-retro relative gap-1.5" aria-label="Notifications">
+    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0m6 0H9"></path>
+    </svg>
+    <span class="sr-only md:not-sr-only">Notifications</span>
+    <span
+      id="notification-dot-loader"
+      class="inline-flex items-center"
+      hx-get="{% url 'notification_unread_status' %}"
+      hx-trigger="load"
+      hx-swap="outerHTML"
+    >
+      {% include "partials/notification_dot.html" with has_unread=False %}
+    </span>
+  </a>
+  {% endif %}
+{% endif %}

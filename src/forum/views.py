@@ -23,6 +23,7 @@ from graph.services import is_blocked
 
 from .integrity import content_type_target_exists
 from .models import ForumCategory, Like, Post, Thread
+from .utils import create_reply
 
 _redis = redis.Redis.from_url(settings.CELERY_BROKER_URL, decode_responses=True)
 
@@ -228,11 +229,7 @@ def create_thread(request, slug):
                 content_type=content_type,
                 object_id=category.pk,
             )
-            Post.objects.create(
-                thread=thread,
-                author=request.user,
-                content=content,
-            )
+            create_reply(thread, request.user, content)
 
         response = render(
             request,
@@ -319,11 +316,7 @@ def thread_detail_view(request, slug, thread_pk):
         if not content:
             errors["content"] = "Reply content cannot be empty."
         else:
-            post = Post.objects.create(
-                thread=thread,
-                author=request.user,
-                content=content,
-            )
+            post = create_reply(thread, request.user, content)
             if request.htmx:
                 context = build_context()
                 response = render(request, "forum/partials/reply_list.html", context)

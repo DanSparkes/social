@@ -804,7 +804,8 @@ def create_profile_thread(request, user_id: int):
                 content,
             )
 
-        post.can_like, post.can_report = action_flags(request.user, post)
+        post_target = cast(Any, post)
+        post_target.can_like, post_target.can_report = action_flags(request.user, post)
 
         response = render(
             request,

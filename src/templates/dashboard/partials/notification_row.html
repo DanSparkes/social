@@ -1,0 +1,36 @@
+<li
+  id="notification-row-{{ item.notification.pk }}"
+  data-notification-id="{{ item.notification.pk }}"
+  class="notification-row{% if not item.notification.is_read %} notification-row--unread{% endif %}"
+>
+  <div class="flex items-start gap-3">
+    <span class="notification-unread-marker" aria-hidden="true"></span>
+    <div class="min-w-0 flex-1 space-y-1">
+      {% if not item.notification.is_read %}
+        <span class="sr-only">Unread</span>
+      {% endif %}
+      {% if item.url %}
+        <a href="{{ item.url }}" class="notification-copy font-bold text-nex-text break-words">{{ item.copy }}</a>
+      {% else %}
+        <span class="notification-copy font-bold text-nex-text break-words">{{ item.copy }}</span>
+        <p class="text-xs text-nex-muted">Content no longer available.</p>
+      {% endif %}
+      <div class="flex flex-wrap items-center gap-3 text-xs text-nex-muted">
+        <time datetime="{{ item.notification.created_at|date:'c' }}">{{ item.notification.created_at|timesince }} ago</time>
+        {% if not item.notification.is_read %}
+        <form
+          method="post"
+          action="{% url 'mark_notification_read' item.notification.pk %}"
+          hx-post="{% url 'mark_notification_read' item.notification.pk %}"
+          hx-target="#notification-row-{{ item.notification.pk }}"
+          hx-swap="outerHTML"
+          class="m-0"
+        >
+          {% csrf_token %}
+          <button type="submit" class="notification-mark-read">Mark as read</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</li>

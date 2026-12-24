@@ -228,6 +228,12 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
+# ---------------------------------------------------------------------------
+# Realtime (SSE notification events)
+# ---------------------------------------------------------------------------
+REALTIME_BACKEND = env("REALTIME_BACKEND", default="redis")
+REALTIME_REDIS_URL = env("REALTIME_REDIS_URL", default=CELERY_BROKER_URL)
+
 NEXOPIA_EMAIL = env("NEXOPIA_EMAIL")
 
 EMAIL_BACKEND = env(
