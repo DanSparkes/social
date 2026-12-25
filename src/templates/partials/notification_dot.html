@@ -1,0 +1,9 @@
+<span
+  id="notification-dot"
+  data-notification-dot
+  data-has-unread="{% if has_unread %}true{% else %}false{% endif %}"
+  class="notification-dot{% if has_unread %} notification-dot--visible{% endif %}"
+  aria-hidden="true"
+  {% if not has_unread %}hidden{% endif %}
+  {% if oob %}hx-swap-oob="true"{% endif %}
+></span>

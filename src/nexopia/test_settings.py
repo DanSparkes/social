@@ -37,6 +37,9 @@ CACHES = {
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_STORE_EAGER_RESULT = True
 
+# CI has no Redis — use the in-memory notification event bus
+REALTIME_BACKEND = "memory"
+
 # Use in-memory channel layer instead of Redis for tests
 CHANNEL_LAYERS = {
     "default": {

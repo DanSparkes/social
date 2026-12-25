@@ -1,8 +1,15 @@
+from __future__ import annotations
+
 from collections import OrderedDict
+from typing import TYPE_CHECKING, cast
 
 from django.contrib.contenttypes.models import ContentType
+from django.db import transaction
 from django.db.models import Prefetch
 from forum.models import ForumCategory, Post, Thread
+
+if TYPE_CHECKING:
+    from identity.models import User
 
 
 def get_threads_for_parent(content_type: ContentType, object_id: int):
@@ -12,20 +19,61 @@ def get_threads_for_parent(content_type: ContentType, object_id: int):
     ).select_related("author")
 
 
+def create_reply(thread: Thread, author: User, content: str) -> Post:
+    """Create a reply post and notify the thread author (self-suppressed)."""
+    from dashboard.models import Notification
+    from dashboard.notifications import notify
+
+    with transaction.atomic():
+        post = Post.objects.create(thread=thread, author=author, content=content)
+        notify(
+            cast("User", thread.author),
+            Notification.Verb.REPLY,
+            actor=author,
+            target=post,
+        )
+    return post
+
+
+def _notify_profile_post(
+    content_type: ContentType,
+    object_id: int,
+    author: User,
+    thread: Thread,
+) -> None:
+    from dashboard.models import Notification
+    from dashboard.notifications import notify
+    from identity.models import User as UserModel
+
+    if content_type.model_class() is not UserModel:
+        return
+    owner = UserModel._base_manager.filter(pk=object_id).first()
+    if owner is None:
+        return
+    notify(
+        owner,
+        Notification.Verb.PROFILE_POST,
+        actor=author,
+        target=thread,
+    )
+
+
 def create_thread_for_parent(
-    author,
+    author: User,
     content_type: ContentType,
     object_id: int,
     title: str,
     content: str,
-):
-    thread = Thread.objects.create(
-        title=title,
-        author=author,
-        content_type=content_type,
-        object_id=object_id,
-    )
-    post = Post.objects.create(thread=thread, author=author, content=content)
+) -> tuple[Thread, Post]:
+    with transaction.atomic():
+        thread = Thread.objects.create(
+            title=title,
+            author=author,
+            content_type=content_type,
+            object_id=object_id,
+        )
+        post = Post.objects.create(thread=thread, author=author, content=content)
+        _notify_profile_post(content_type, object_id, author, thread)
     return thread, post
 
 

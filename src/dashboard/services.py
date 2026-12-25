@@ -16,10 +16,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TypeVar, cast
 
-from dashboard.models import Mute, Subscription, validate_target
+from dashboard import notifications as notification_service
+from dashboard.models import Mute, Notification, Subscription, validate_target
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.paginator import Page, Paginator
 from django.db import IntegrityError, models, transaction
 from django.db.models import CharField, Exists, OuterRef, Q, QuerySet, Value
 from django.db.models.functions import Cast, Concat
@@ -35,7 +37,14 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "FeedItem",
     "FeedPage",
+    "NotificationItem",
+    "NotificationListing",
+    "build_notification_item",
+    "build_notification_items",
     "get_feed_for_user",
+    "get_notification_item",
+    "get_notifications_for_user",
+    "has_unread_notifications",
     "is_muted",
     "is_subscribed",
     "toggle_mute",
@@ -45,6 +54,7 @@ __all__ = [
 SNIPPET_MAX_LENGTH = 200
 MAX_FEED_LIMIT = 50
 MUTE_REASON_MAX_LENGTH = 200
+NOTIFICATIONS_PER_PAGE = 20
 
 FEED_LOADS_COUNTER = "dashboard:feed:loads"
 FEED_ITEMS_COUNTER = "dashboard:feed:items"
@@ -72,6 +82,25 @@ class FeedPage:
 
     items: list[FeedItem]
     next_cursor: str | None
+
+
+@dataclass(frozen=True)
+class NotificationItem:
+    """A notification rendered with calm copy and render-time link safety."""
+
+    notification: Notification
+    copy: str
+    url: str | None
+    is_accessible: bool
+
+
+@dataclass(frozen=True)
+class NotificationListing:
+    """One paginated slice of a user's notifications with unread state."""
+
+    page_obj: Page
+    items: list[NotificationItem]
+    has_unread: bool
 
 
 def _increment_counter(key: str, amount: int = 1) -> None:
@@ -123,7 +152,7 @@ def _resolve_toggle_target(
 
 
 def _toggle_row(
-    model: type[Mute] | type[Subscription],
+    model: type[Mute | Subscription],
     *,
     user: User,
     content_type: ContentType,
@@ -685,3 +714,108 @@ def get_feed_for_user(
         _increment_counter(FEED_EMPTY_COUNTER)
 
     return FeedPage(items=page_items, next_cursor=next_cursor)
+
+
+_NOTIFICATION_ACTOR_COPY: dict[str, str] = {
+    Notification.Verb.REPLY.value: "{actor} replied to your post",
+    Notification.Verb.MENTION.value: "{actor} mentioned you",
+    Notification.Verb.CONNECTION_REQUEST.value: (
+        "{actor} sent you a connection request"
+    ),
+    Notification.Verb.CONNECTION_ACCEPTED.value: (
+        "{actor} accepted your connection request"
+    ),
+    Notification.Verb.PROFILE_POST.value: "{actor} posted on your profile",
+    Notification.Verb.MODERATION_ACTION.value: "{actor} took a moderation action",
+}
+
+_NOTIFICATION_NEUTRAL_COPY: dict[str, str] = {
+    Notification.Verb.REPLY.value: "Someone replied to your post",
+    Notification.Verb.MENTION.value: "Someone mentioned you",
+    Notification.Verb.CONNECTION_REQUEST.value: "You received a connection request",
+    Notification.Verb.CONNECTION_ACCEPTED.value: (
+        "Your connection request was accepted"
+    ),
+    Notification.Verb.PROFILE_POST.value: "Someone posted on your profile",
+    Notification.Verb.MODERATION_ACTION.value: "A moderation action was taken",
+}
+
+
+def _notification_actor_name(notification: Notification) -> str | None:
+    if notification.actor_id is None:
+        return None
+    try:
+        actor = notification.actor
+    except ObjectDoesNotExist:
+        return None
+    if actor is None:
+        return None
+    username = getattr(actor, "username", None)
+    return username if isinstance(username, str) and username else None
+
+
+def _notification_copy(notification: Notification, actor_name: str | None) -> str:
+    if actor_name:
+        template = _NOTIFICATION_ACTOR_COPY.get(notification.verb)
+        if template is not None:
+            return template.format(actor=actor_name)
+    return _NOTIFICATION_NEUTRAL_COPY.get(
+        notification.verb, "You have a new notification"
+    )
+
+
+def build_notification_item(notification: Notification, user: User) -> NotificationItem:
+    """Resolve one notification's accessible URL and calm display copy."""
+    accessible, url = notification_service.notification_access(notification, user)
+    actor_name = _notification_actor_name(notification) if accessible and url else None
+    return NotificationItem(
+        notification=notification,
+        copy=_notification_copy(notification, actor_name),
+        url=url,
+        is_accessible=accessible,
+    )
+
+
+def build_notification_items(
+    notifications: list[Notification], user: User
+) -> list[NotificationItem]:
+    """Build renderable items for a page of notifications."""
+    return [
+        build_notification_item(notification, user) for notification in notifications
+    ]
+
+
+def has_unread_notifications(user: User) -> bool:
+    """Return whether ``user`` has at least one unread notification."""
+    if getattr(user, "pk", None) is None:
+        return False
+    return Notification.objects.filter(recipient=user, is_read=False).exists()
+
+
+def get_notifications_for_user(
+    user: User, page_number: int | str | None = None
+) -> NotificationListing:
+    """Return a paginated, newest-first slice of ``user``'s notifications."""
+    queryset = Notification.objects.filter(recipient=user).select_related(
+        "actor", "content_type"
+    )
+    paginator = Paginator(queryset, NOTIFICATIONS_PER_PAGE)
+    page_obj = paginator.get_page(page_number)
+    items = build_notification_items(list(page_obj.object_list), user)
+    return NotificationListing(
+        page_obj=page_obj,
+        items=items,
+        has_unread=has_unread_notifications(user),
+    )
+
+
+def get_notification_item(user: User, notification_id: int) -> NotificationItem | None:
+    """Return one of ``user``'s notifications as a renderable item, or None."""
+    notification = (
+        Notification.objects.filter(recipient=user, pk=notification_id)
+        .select_related("actor", "content_type")
+        .first()
+    )
+    if notification is None:
+        return None
+    return build_notification_item(notification, user)

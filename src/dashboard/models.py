@@ -122,3 +122,102 @@ class Mute(models.Model):
             f"Mute {self.pk}: user {self.user_id} on "
             f"{self.content_type_id}:{self.object_id}"
         )
+
+
+class Notification(models.Model):
+    """An in-app notification addressed to a single recipient.
+
+    Targets use a nullable GenericForeignKey so notices can point at forum
+    threads, posts, users, or other models. Access is always re-checked at
+    render time because targets can be deleted or become private later.
+    """
+
+    class Verb(models.TextChoices):
+        REPLY = "reply", "Reply"
+        MENTION = "mention", "Mention"
+        CONNECTION_REQUEST = "connection_request", "Connection request"
+        CONNECTION_ACCEPTED = "connection_accepted", "Connection accepted"
+        PROFILE_POST = "profile_post", "Profile post"
+        MODERATION_ACTION = "moderation_action", "Moderation action"
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="actor_notifications",
+    )
+    verb = models.CharField(max_length=32, choices=Verb.choices)
+    content_type = models.ForeignKey(
+        ContentType,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+    )
+    object_id = models.PositiveBigIntegerField(null=True, blank=True)
+    target = GenericForeignKey("content_type", "object_id")
+    data = models.JSONField(default=dict, blank=True)
+    is_read = models.BooleanField(default=False)
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=["recipient", "is_read", "-created_at"],
+                name="notif_rec_unread_created_idx",
+            ),
+            models.Index(
+                fields=["recipient", "-created_at"],
+                name="notif_rec_created_idx",
+            ),
+            models.Index(
+                fields=["content_type", "object_id"],
+                name="notif_target_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        # Numeric ids only: recipient/actor usernames are PII.
+        return (
+            f"Notification {self.pk}: recipient {self.recipient_id} "
+            f"verb {self.verb}"
+        )
+
+
+class NotificationPreference(models.Model):
+    """Per-user in-app notification toggles and email placeholders.
+
+    In-app notifications default to enabled for every verb. Email toggles are
+    placeholders for a later digest feature and default to disabled.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notification_preference",
+    )
+    in_app_replies = models.BooleanField(default=True)
+    in_app_mentions = models.BooleanField(default=True)
+    in_app_connection_requests = models.BooleanField(default=True)
+    in_app_connection_accepted = models.BooleanField(default=True)
+    in_app_profile_posts = models.BooleanField(default=True)
+    in_app_moderation_actions = models.BooleanField(default=True)
+    email_replies = models.BooleanField(default=False)
+    email_mentions = models.BooleanField(default=False)
+    email_connection_requests = models.BooleanField(default=False)
+    email_connection_accepted = models.BooleanField(default=False)
+    email_profile_posts = models.BooleanField(default=False)
+    email_moderation_actions = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        # User PK only: username and email are PII.
+        return f"Notification preferences for user {self.user_id}"

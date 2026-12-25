@@ -15,10 +15,16 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
+from dashboard.sse import NOTIFICATION_EVENTS_PATH, notification_events
 from dashboard.views import (
     feed,
     home,
     htmx_hello,
+    mark_all_notifications_read,
+    mark_notification_read,
+    notification_item,
+    notification_unread_status,
+    notifications_page,
     subscription_settings,
     toggle_mute,
     toggle_subscription,
@@ -91,6 +97,32 @@ _graph_urlpatterns: list[URLPattern | URLResolver] = [
 urlpatterns = [
     path("", home, name="home"),
     path("feed/", feed, name="feed"),
+    path("notifications/", notifications_page, name="notifications"),
+    path(
+        "notifications/<int:pk>/read/",
+        mark_notification_read,
+        name="mark_notification_read",
+    ),
+    path(
+        "notifications/read-all/",
+        mark_all_notifications_read,
+        name="mark_all_notifications_read",
+    ),
+    path(
+        "notifications/unread-status/",
+        notification_unread_status,
+        name="notification_unread_status",
+    ),
+    path(
+        "notifications/<int:pk>/item/",
+        notification_item,
+        name="notification_item",
+    ),
+    path(
+        NOTIFICATION_EVENTS_PATH.lstrip("/"),
+        notification_events,
+        name="notification_events",
+    ),
     path("subscriptions/toggle/", toggle_subscription, name="toggle_subscription"),
     path("mutes/toggle/", toggle_mute, name="toggle_mute"),
     path(

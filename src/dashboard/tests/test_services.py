@@ -7,8 +7,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
-from dashboard import services
-from dashboard.models import Mute, Subscription
+from dashboard import notifications, services
+from dashboard.models import Mute, Notification, Subscription
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.db import connection
@@ -1355,3 +1355,37 @@ class TestFeedObservability:
         page = services.get_feed_for_user(viewer)
 
         assert [item.snippet for item in page.items] == ["Still loaded"]
+
+
+@pytest.mark.django_db
+def test_build_notification_item_calls_notification_access_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recipient = _make_user("recipient")
+    actor = _make_user("actor")
+    category = _make_category("general")
+    thread, _ = _make_forum_thread(actor, category)
+    notification = notifications.notify(
+        recipient,
+        Notification.Verb.REPLY,
+        actor=actor,
+        target=thread,
+    )
+    assert notification is not None
+    access_calls: list[int] = []
+    original_access = notifications.notification_access
+
+    def _counting_access(
+        notification: Notification, user: User
+    ) -> tuple[bool, str | None]:
+        access_calls.append(notification.pk)
+        return original_access(notification, user)
+
+    monkeypatch.setattr(notifications, "notification_access", _counting_access)
+
+    item = services.build_notification_item(notification, recipient)
+
+    assert item.is_accessible is True
+    assert item.url == reverse("thread_detail", args=[category.slug, thread.pk])
+    assert item.copy == "actor replied to your post"
+    assert access_calls == [notification.pk]

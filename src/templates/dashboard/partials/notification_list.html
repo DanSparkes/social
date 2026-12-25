@@ -1,0 +1,55 @@
+<div id="notification-list-region">
+  <div class="flex justify-end mb-3">
+    {% if has_unread %}
+    <form
+      method="post"
+      action="{% url 'mark_all_notifications_read' %}"
+      hx-post="{% url 'mark_all_notifications_read' %}{% if page_obj.number > 1 %}?page={{ page_obj.number }}{% endif %}"
+      hx-target="#notification-list-region"
+      hx-swap="outerHTML"
+      class="m-0"
+    >
+      {% csrf_token %}
+      {% if page_obj.number > 1 %}
+      <input type="hidden" name="page" value="{{ page_obj.number }}">
+      {% endif %}
+      <button type="submit" class="btn-secondary">Mark all as read</button>
+    </form>
+    {% endif %}
+  </div>
+  <ul id="notification-list" class="notification-list" aria-label="Notifications">
+    {% for item in notification_items %}
+      {% include "dashboard/partials/notification_row.html" with item=item %}
+    {% endfor %}
+  </ul>
+  <p data-notification-empty class="text-nex-muted text-sm"{% if notification_items %} hidden{% endif %}>No notifications yet.</p>
+  {% if page_obj.has_other_pages %}
+  <nav class="mt-6 flex items-center justify-between gap-4" aria-label="Notification pages">
+    {% if page_obj.has_previous %}
+      <a
+        href="{% url 'notifications' %}?page={{ page_obj.previous_page_number }}"
+        hx-get="{% url 'notifications' %}?page={{ page_obj.previous_page_number }}"
+        hx-target="#notification-list-region"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+        class="btn-secondary"
+      >Newer</a>
+    {% else %}
+      <span aria-hidden="true">&nbsp;</span>
+    {% endif %}
+    <span class="text-xs text-nex-muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+      <a
+        href="{% url 'notifications' %}?page={{ page_obj.next_page_number }}"
+        hx-get="{% url 'notifications' %}?page={{ page_obj.next_page_number }}"
+        hx-target="#notification-list-region"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+        class="btn-secondary"
+      >Older</a>
+    {% else %}
+      <span aria-hidden="true">&nbsp;</span>
+    {% endif %}
+  </nav>
+  {% endif %}
+</div>

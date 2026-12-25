@@ -5,22 +5,27 @@
         <span class="inline-flex items-center justify-center w-8 h-8 bg-nex-card text-nex-primary border border-nex-card/60 rounded font-bold text-sm shadow-hard-sm" aria-hidden="true">N</span>
         <span class="text-xl font-bold text-nex-card font-display text-shadow-retro">Nexopia</span>
       </a>
-      <div class="hidden md:flex items-center gap-1.5">
-        <a href="{% url 'forums' %}" class="nav-link-retro">Forums</a>
+      <div class="flex items-center gap-1.5">
+        <div class="hidden md:flex items-center gap-1.5">
+          <a href="{% url 'forums' %}" class="nav-link-retro">Forums</a>
+          {% if request.user.is_authenticated %}
+            <a href="{% url 'profile' request.user.username %}" class="nav-link-retro">Your Space</a>
+            <a href="{% url 'graph:relationship_settings' %}" class="nav-link-retro">Relationships</a>
+            <a href="{% url 'privacy_settings' %}" class="nav-link-retro">Privacy</a>
+          {% endif %}
+        </div>
+        {% include "partials/notification_nav_link.html" %}
         {% if request.user.is_authenticated %}
-          <a href="{% url 'profile' request.user.username %}" class="nav-link-retro">Your Space</a>
-          <a href="{% url 'graph:relationship_settings' %}" class="nav-link-retro">Relationships</a>
-          <a href="{% url 'privacy_settings' %}" class="nav-link-retro">Privacy</a>
           <form method="post" action="{% url 'logout' %}" class="hidden md:flex items-center m-0">
             {% csrf_token %}
             <button type="submit" class="nav-link-retro bg-transparent border-0 text-nex-card cursor-pointer text-[0.9rem] font-bold">Sign out</button>
           </form>
         {% endif %}
-      </div>
-      <div class="md:hidden">
-        <button @click="mobileMenu = !mobileMenu" aria-label="Toggle menu" :aria-expanded="mobileMenu.toString()" class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 bg-nex-card/10 border border-nex-card/50 text-nex-card rounded">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
-        </button>
+        <div class="md:hidden">
+          <button @click="mobileMenu = !mobileMenu" aria-label="Toggle menu" :aria-expanded="mobileMenu.toString()" class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 bg-nex-card/10 border border-nex-card/50 text-nex-card rounded">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+          </button>
+        </div>
       </div>
     </div>
     <div x-show="mobileMenu" x-cloak class="md:hidden border-t border-nex-card/30 py-3">

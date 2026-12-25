@@ -68,5 +68,10 @@
   </footer>
   {% endblock layout %}
 
+  {% if request.user.is_authenticated %}
+    {% if request.user.is_staff or request.user.is_superuser or request.user.onboarding_step == "COMPLETED" %}
+      {% include "partials/notification_client.html" %}
+    {% endif %}
+  {% endif %}
 </body>
 </html>
