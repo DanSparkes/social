@@ -234,3 +234,23 @@ def test_connection_request_respects_in_app_preference():
     request_connection(alice, bob)
 
     assert Notification.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_notification_failure_does_not_roll_back_connection_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from graph.models import Relationship, Status
+
+    alice = _make_user("alice")
+    bob = _make_user("bob")
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("notification backend unavailable")
+
+    monkeypatch.setattr(notification_service, "notify", _boom)
+    request_connection(alice, bob)
+
+    relationship = Relationship.objects.get(from_user=alice, to_user=bob)
+    assert relationship.status == Status.PENDING
+    assert Notification.objects.count() == 0

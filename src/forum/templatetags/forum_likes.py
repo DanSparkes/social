@@ -23,10 +23,26 @@ def like_button(context, obj):
     redis_unlike_key = f"unlikes:{content_type_id}:{object_id}"
     user_id_str = str(request.user.pk)
 
+    try:
+        # Pending (unsynced) likes live in Redis; fall back to the DB
+        # alone when Redis is unreachable so page renders never 500.
+        pending_unlike = bool(_redis.sismember(redis_unlike_key, user_id_str))
+        pending_like = bool(_redis.sismember(redis_like_key, user_id_str))
+        redis_likes = {
+            int(uid) for uid in cast(set[str], _redis.smembers(redis_like_key))
+        }
+        redis_unlikes = {
+            int(uid) for uid in cast(set[str], _redis.smembers(redis_unlike_key))
+        }
+    except redis.exceptions.RedisError:
+        pending_unlike = pending_like = False
+        redis_likes = set()
+        redis_unlikes = set()
+
     # Check liked state: pending unlike overrides DB
-    if _redis.sismember(redis_unlike_key, user_id_str):
+    if pending_unlike:
         liked = False
-    elif _redis.sismember(redis_like_key, user_id_str):
+    elif pending_like:
         liked = True
     else:
         liked = Like.objects.filter(
@@ -42,10 +58,6 @@ def like_button(context, obj):
             object_id=object_id,
         ).values_list("user_id", flat=True)
     )
-    redis_likes = {int(uid) for uid in cast(set[str], _redis.smembers(redis_like_key))}
-    redis_unlikes = {
-        int(uid) for uid in cast(set[str], _redis.smembers(redis_unlike_key))
-    }
     like_count = len((db_user_ids | redis_likes) - redis_unlikes)
 
     return {

@@ -13,8 +13,9 @@ tracks duplicate ids so a notification created during handoff is never sent
 twice. Replay is capped to the most recent ``SSE_REPLAY_LIMIT`` rows; older rows
 remain available on the paginated notifications page.
 
-The async stream requires ASGI streaming (production routes all non-health
-paths to Django's ASGI handler). Log records contain numeric ids only.
+ASGI requests stream the async iterator directly; WSGI requests (such as
+``manage.py runserver``) get a synchronous bridge that pumps the same async
+generator in a background thread. Log records contain numeric ids only.
 """
 
 from __future__ import annotations
@@ -22,7 +23,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator
+import queue
+import threading
+from collections.abc import AsyncIterator, Iterator
 from contextlib import suppress
 from typing import Any
 
@@ -62,7 +65,7 @@ class _SSEStreamingResponse(StreamingHttpResponse):
 
     def __init__(
         self,
-        streaming_content: AsyncIterator[str],
+        streaming_content: AsyncIterator[str] | Iterator[bytes],
         *args: Any,
         **kwargs: Any,
     ) -> None:
@@ -85,14 +88,64 @@ class _SSEStreamingResponse(StreamingHttpResponse):
                 await aclose()
 
 
-def _sse_response(stream: AsyncIterator[str]) -> StreamingHttpResponse:
+def _sync_sse_stream(stream: AsyncIterator[str]) -> Iterator[bytes]:
+    """Serve an async SSE generator synchronously for WSGI servers."""
+    chunks: queue.Queue[bytes | BaseException | None] = queue.Queue()
+    task_holder: list[asyncio.Task[None] | None] = [None]
+
+    def _pump() -> None:
+        async def _consume() -> None:
+            task_holder[0] = asyncio.current_task()
+            try:
+                async for part in stream:
+                    chunks.put(
+                        part.encode("utf-8") if isinstance(part, str) else bytes(part)
+                    )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                chunks.put(exc)
+            else:
+                chunks.put(None)
+
+        try:
+            asyncio.run(_consume())
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            chunks.put(exc)
+
+    thread = threading.Thread(target=_pump, daemon=True, name="sse-wsgi-pump")
+    thread.start()
+    try:
+        while True:
+            chunk = chunks.get()
+            if chunk is None:
+                return
+            if isinstance(chunk, BaseException):
+                raise chunk
+            yield chunk
+    finally:
+        task = task_holder[0]
+        if task is not None and not task.done():
+            task.get_loop().call_soon_threadsafe(task.cancel)
+        thread.join(timeout=2.0)
+
+
+def _sse_response(
+    stream: AsyncIterator[str],
+    *,
+    is_asgi: bool = True,
+) -> StreamingHttpResponse:
+    content: AsyncIterator[str] | Iterator[bytes] = (
+        stream if is_asgi else _sync_sse_stream(stream)
+    )
     response = _SSEStreamingResponse(
-        stream,
+        content,
         content_type="text/event-stream; charset=utf-8",
     )
     response["Cache-Control"] = "no-cache"
     response["X-Accel-Buffering"] = "no"
-    response["Connection"] = "keep-alive"
     return response
 
 
@@ -181,6 +234,7 @@ def _load_replay_payloads(
                 "replay_limit": limit,
             },
         )
+    context = notifications.NotificationAccessContext.for_notifications(recent, user)
     payloads: list[dict[str, Any]] = []
     for notification in reversed(recent):
         notification_id = notification.pk
@@ -202,7 +256,9 @@ def _load_replay_payloads(
             payload: dict[str, Any] = {
                 "id": notification_id,
                 "verb": notification.verb,
-                "url": notifications.notification_url(notification, user),
+                "url": notifications.notification_url(
+                    notification, user, context=context
+                ),
                 "created_at": notification.created_at.isoformat(),
             }
         except Exception as exc:
@@ -479,4 +535,4 @@ async def notification_events(
         user_id=user_id,
         last_event_id=last_event_id,
     )
-    return _sse_response(stream)
+    return _sse_response(stream, is_asgi=hasattr(request, "scope"))

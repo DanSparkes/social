@@ -796,7 +796,19 @@ def test_notification_url_and_accessibility_for_post_and_category_targets() -> N
 
 
 @pytest.mark.django_db
-def test_notification_url_falls_back_for_generic_or_unknown_target() -> None:
+def test_notification_url_falls_back_for_generic_target() -> None:
+    viewer = _make_user("viewer")
+    generic_notification = _direct_notification(viewer)
+
+    assert notifications.target_is_accessible(generic_notification, viewer) is True
+    assert (
+        notifications.notification_url(generic_notification, viewer)
+        == notifications.NOTIFICATIONS_FALLBACK_URL
+    )
+
+
+@pytest.mark.django_db
+def test_unknown_target_type_is_not_accessible() -> None:
     viewer = _make_user("viewer")
     category = _make_category()
     subscription = Subscription.objects.create(
@@ -804,19 +816,10 @@ def test_notification_url_falls_back_for_generic_or_unknown_target() -> None:
         content_type=ContentType.objects.get_for_model(ForumCategory),
         object_id=category.pk,
     )
-    generic_notification = _direct_notification(viewer)
     unknown_notification = _direct_notification(viewer, target=subscription)
 
-    assert notifications.target_is_accessible(generic_notification, viewer) is True
-    assert (
-        notifications.notification_url(generic_notification, viewer)
-        == notifications.NOTIFICATIONS_FALLBACK_URL
-    )
-    assert notifications.target_is_accessible(unknown_notification, viewer) is True
-    assert (
-        notifications.notification_url(unknown_notification, viewer)
-        == notifications.NOTIFICATIONS_FALLBACK_URL
-    )
+    assert notifications.target_is_accessible(unknown_notification, viewer) is False
+    assert notifications.notification_url(unknown_notification, viewer) is None
 
 
 @pytest.mark.django_db
@@ -1026,9 +1029,12 @@ def test_notification_access_loads_and_checks_target_once(
     loaded_ids: list[int] = []
     original_load = notifications._load_notification_target
 
-    def _counting_load(notification: Notification) -> Any:
+    def _counting_load(
+        notification: Notification,
+        context: notifications.NotificationAccessContext | None = None,
+    ) -> Any:
         loaded_ids.append(notification.pk)
-        return original_load(notification)
+        return original_load(notification, context)
 
     monkeypatch.setattr(notifications, "_load_notification_target", _counting_load)
 
@@ -1037,3 +1043,56 @@ def test_notification_access_loads_and_checks_target_once(
     assert accessible is True
     assert url == reverse("thread_detail", args=[category.slug, thread.pk])
     assert loaded_ids == [notification.pk]
+
+
+@pytest.mark.django_db
+def test_notify_best_effort_returns_created_notification() -> None:
+    recipient = _make_user("recipient")
+    actor = _make_user("actor")
+
+    notification = notifications.notify_best_effort(
+        recipient, Notification.Verb.MODERATION_ACTION, actor=actor
+    )
+
+    assert notification is not None
+    assert notification.recipient_id == recipient.pk
+    assert notification.actor_id == actor.pk
+    assert Notification.objects.filter(pk=notification.pk).exists()
+
+
+@pytest.mark.django_db
+def test_notify_best_effort_logs_failure_without_propagating(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    recipient = _make_user("recipient")
+    actor = _make_user("actor")
+
+    def _boom(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("secret-detail")
+
+    monkeypatch.setattr(notifications, "notify", _boom)
+
+    with caplog.at_level(logging.WARNING, logger="dashboard.notifications"):
+        result = notifications.notify_best_effort(
+            recipient, Notification.Verb.REPLY, actor=actor
+        )
+
+    assert result is None
+    records = [
+        record
+        for record in caplog.records
+        if record.getMessage() == "dashboard.notification.failed"
+    ]
+    assert len(records) == 1
+    record = records[0]
+    assert _extra(record, "recipient_id") == recipient.pk
+    assert _extra(record, "actor_id") == actor.pk
+    assert _extra(record, "verb") == Notification.Verb.REPLY.value
+    assert _extra(record, "error_type") == "RuntimeError"
+    rendered = " ".join(str(value) for value in vars(record).values())
+    assert "secret-detail" not in rendered
+    assert recipient.username not in rendered
+    assert recipient.email not in rendered
+    assert actor.username not in rendered
+    assert actor.email not in rendered

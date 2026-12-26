@@ -22,7 +22,7 @@ def get_threads_for_parent(content_type: ContentType, object_id: int):
 def create_reply(thread: Thread, author: User, content: str) -> Post:
     """Create a reply post and notify the thread author (self-suppressed)."""
     from dashboard.models import Notification
-    from dashboard.notifications import notify
+    from dashboard.notifications import notify_best_effort as notify
 
     with transaction.atomic():
         post = Post.objects.create(thread=thread, author=author, content=content)
@@ -42,7 +42,7 @@ def _notify_profile_post(
     thread: Thread,
 ) -> None:
     from dashboard.models import Notification
-    from dashboard.notifications import notify
+    from dashboard.notifications import notify_best_effort as notify
     from identity.models import User as UserModel
 
     if content_type.model_class() is not UserModel:

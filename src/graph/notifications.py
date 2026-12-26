@@ -42,7 +42,7 @@ def notify_relationship_event(
         return
 
     from dashboard.models import Notification
-    from dashboard.notifications import notify as notify_user
+    from dashboard.notifications import notify_best_effort as notify_user
 
     if event_value == RelationshipEvent.EventType.REQUESTED.value:
         verb = Notification.Verb.CONNECTION_REQUEST

@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test';
+import { CATEGORY_SLUG, loginAsViewer } from './helpers';
+
+// Thread pks are deterministic in the e2e database: seed_feed.py creates
+// "E2E thread 01".."25" in order, so "E2E thread 25" is pk 25.
+const THREAD_URL = `/forums/${CATEGORY_SLUG}/threads/25/`;
+
+test('thread detail shows the thread and the reply form', async ({ page }) => {
+  await loginAsViewer(page);
+  await page.goto(THREAD_URL);
+  await expect(
+    page.getByRole('heading', { name: 'E2E thread 25' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Post a Reply' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: /^\d+ Replies?$/ }),
+  ).toBeVisible();
+});
+
+test('posting a reply appends it via HTMX and bumps the reply count', async ({
+  page,
+}) => {
+  await loginAsViewer(page);
+  await page.goto(THREAD_URL);
+
+  // Capture the reply count before posting. The seed DB is shared, so
+  // earlier runs may have left replies behind; assert relative to the
+  // starting state instead of assuming zero.
+  const replyCountHeading = page.getByRole('heading', {
+    name: /^\d+ Replies?$/,
+  });
+  const beforeMatch = /(\d+) Replies?/.exec(
+    await replyCountHeading.innerText(),
+  );
+  const before = Number(beforeMatch?.[1]);
+
+  await page.getByLabel('Your reply').fill('E2E reply from Playwright.');
+  await page.getByRole('button', { name: 'Post Reply' }).click();
+
+  // Post-swap state: the replies section is replaced wholesale, so
+  // re-query locators after the swap settles.
+  await expect(
+    page.getByRole('heading', {
+      name: `${before + 1} ${before + 1 === 1 ? 'Reply' : 'Replies'}`,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('E2E reply from Playwright.', { exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(THREAD_URL);
+});

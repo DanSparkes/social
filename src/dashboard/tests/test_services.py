@@ -1376,10 +1376,13 @@ def test_build_notification_item_calls_notification_access_once(
     original_access = notifications.notification_access
 
     def _counting_access(
-        notification: Notification, user: User
+        notification: Notification,
+        user: User,
+        *,
+        context: notifications.NotificationAccessContext | None = None,
     ) -> tuple[bool, str | None]:
         access_calls.append(notification.pk)
-        return original_access(notification, user)
+        return original_access(notification, user, context=context)
 
     monkeypatch.setattr(notifications, "notification_access", _counting_access)
 
@@ -1389,3 +1392,33 @@ def test_build_notification_item_calls_notification_access_once(
     assert item.url == reverse("thread_detail", args=[category.slug, thread.pk])
     assert item.copy == "actor replied to your post"
     assert access_calls == [notification.pk]
+
+
+@pytest.mark.django_db
+def test_notification_listing_batches_target_and_block_lookups() -> None:
+    recipient = _make_user("recipient")
+    category = _make_category("general")
+    actors = [_make_user(f"actor{index}") for index in range(8)]
+
+    def _add_notifications(count: int) -> None:
+        for actor in actors[:count]:
+            thread, _ = _make_forum_thread(
+                actor, category, title=f"Thread {actor.username}"
+            )
+            notification = notifications.notify(
+                recipient, Notification.Verb.REPLY, actor=actor, target=thread
+            )
+            assert notification is not None
+
+    def _count_queries(expected_items: int) -> int:
+        with CaptureQueriesContext(connection) as captured:
+            listing = services.get_notifications_for_user(recipient)
+        assert len(listing.items) == expected_items
+        assert all(item.is_accessible for item in listing.items)
+        return len(captured)
+
+    _add_notifications(2)
+    few = _count_queries(2)
+    _add_notifications(6)
+    many = _count_queries(8)
+    assert many - few <= 10
