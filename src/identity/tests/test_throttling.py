@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterator
-from datetime import datetime
-from datetime import timezone as dt_timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +11,12 @@ from django.core.cache.backends import base as cache_base
 from django.core.cache.backends import locmem
 from django.test import RequestFactory
 from identity import throttling
-from identity.throttling import check_rate_limit, rate_limit_key
+from identity.throttling import (
+    _retry_after_seconds,
+    _seconds_until_reset,
+    check_rate_limit,
+    rate_limit_key,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -56,11 +61,77 @@ class TestCheckRateLimit:
             0,
         )
 
-    def test_limit_zero_denies_immediately(self):
-        assert check_rate_limit("identity:test:zero", limit=0, window=45) == (
-            False,
-            45,
-        )
+    @pytest.mark.parametrize("limit", [0, -1])
+    def test_non_positive_limit_denies_without_touching_cache(self, limit: int):
+        key = "identity:test:non-positive"
+
+        assert check_rate_limit(key, limit=limit, window=45) == (False, 45)
+        assert check_rate_limit(key, limit=limit, window=45) == (False, 45)
+        assert cache.get(key) is None
+        assert cache.get(f"{key}:reset") is None
+
+    def test_race_expiry_and_failed_recreate_uses_reset_key_ttl(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        fake_ts = [1_000_000.0]
+        key = "identity:test:race"
+        reset_key = f"{key}:reset"
+        reset_at = fake_ts[0] + 7.0
+
+        def fake_now() -> datetime:
+            return datetime.fromtimestamp(fake_ts[0], tz=UTC)
+
+        class RacingCache:
+            def add(self, cache_key: str, value: int, timeout: int) -> bool:
+                return False
+
+            def incr(self, cache_key: str) -> int:
+                raise ValueError("key expired")
+
+            def get(self, cache_key: str) -> float | None:
+                return reset_at if cache_key == reset_key else None
+
+            def set(self, cache_key: str, value: float, timeout: int) -> None:
+                return None
+
+        monkeypatch.setattr(throttling.timezone, "now", fake_now)
+        monkeypatch.setattr(throttling, "cache", RacingCache())
+
+        assert check_rate_limit(key, limit=1, window=60) == (False, 7)
+
+    def test_race_expiry_recreates_counter_and_reset_marker(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        fake_ts = [1_000_000.0]
+        key = "identity:test:race-recover"
+        reset_key = f"{key}:reset"
+        reset_at = fake_ts[0] + 60.0
+        set_calls: list[tuple[str, float, int]] = []
+        incr_calls = 0
+        add_calls = 0
+
+        def fake_now() -> datetime:
+            return datetime.fromtimestamp(fake_ts[0], tz=UTC)
+
+        class RacingCache:
+            def add(self, cache_key: str, value: int, timeout: int) -> bool:
+                nonlocal add_calls
+                add_calls += 1
+                return add_calls == 2
+
+            def incr(self, cache_key: str) -> int:
+                nonlocal incr_calls
+                incr_calls += 1
+                raise ValueError("key expired")
+
+            def set(self, cache_key: str, value: float, timeout: int) -> None:
+                set_calls.append((cache_key, value, timeout))
+
+        monkeypatch.setattr(throttling.timezone, "now", fake_now)
+        monkeypatch.setattr(throttling, "cache", RacingCache())
+
+        assert check_rate_limit(key, limit=1, window=60) == (True, 0)
+        assert set_calls == [(reset_key, reset_at, 60)]
 
     def test_reset_after_counter_removed_allows_again(self):
         key = "identity:test:reset"
@@ -80,7 +151,7 @@ class TestCheckRateLimit:
             return fake_ts[0]
 
         def fake_now() -> datetime:
-            return datetime.fromtimestamp(fake_ts[0], tz=dt_timezone.utc)
+            return datetime.fromtimestamp(fake_ts[0], tz=UTC)
 
         fake_time_module = SimpleNamespace(time=fake_time)
         monkeypatch.setattr(cache_base, "time", fake_time_module)
@@ -115,6 +186,10 @@ class TestRateLimitKey:
         assert "user@example.com" not in key
         assert "User@Example.com" not in key
         assert "203.0.113.9" not in key
+        expected_digest = hashlib.sha256(
+            b"request_access\x1f203.0.113.9\x1fuser@example.com"
+        ).hexdigest()
+        assert key == f"identity:ratelimit:request_access:{expected_digest}"
 
     def test_scope_ip_and_identifier_change_the_key(self):
         request = RequestFactory().get("/", REMOTE_ADDR="203.0.113.9")
@@ -140,3 +215,47 @@ class TestRateLimitKey:
         assert rate_limit_key(request, "request_access") == rate_limit_key(
             spoofed, "request_access"
         )
+
+    def test_missing_remote_addr_hashes_empty_ip(self):
+        request = RequestFactory().get("/")
+        request.META.pop("REMOTE_ADDR")
+
+        key = rate_limit_key(request, "request_access", "user@example.com")
+
+        expected_digest = hashlib.sha256(
+            b"request_access\x1f\x1fuser@example.com"
+        ).hexdigest()
+        assert key == f"identity:ratelimit:request_access:{expected_digest}"
+
+
+class TestSecondsUntilReset:
+    def test_expired_reset_marker_clamps_to_zero(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        now = datetime(2026, 1, 1, tzinfo=UTC)
+        monkeypatch.setattr(throttling.timezone, "now", lambda: now)
+        cache.set("identity:test:expired:reset", now.timestamp() - 5.0)
+
+        assert _seconds_until_reset("identity:test:expired:reset", 60) == 0.0
+        assert _retry_after_seconds("identity:test:expired:reset", 60) == 1
+
+    def test_missing_reset_marker_uses_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        now = datetime(2026, 1, 1, tzinfo=UTC)
+        monkeypatch.setattr(throttling.timezone, "now", lambda: now)
+
+        assert _seconds_until_reset("identity:test:missing:reset", 37) == 37.0
+        assert _retry_after_seconds("identity:test:missing:reset", 37) == 37
+
+    def test_future_reset_marker_returns_remaining_seconds(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        now = datetime(2026, 1, 1, tzinfo=UTC)
+        monkeypatch.setattr(throttling.timezone, "now", lambda: now)
+        cache.set("identity:test:future:reset", now.timestamp() + 12.5)
+
+        assert _seconds_until_reset("identity:test:future:reset", 60) == pytest.approx(
+            12.5
+        )
+        assert _retry_after_seconds("identity:test:future:reset", 60) == 13

@@ -351,8 +351,9 @@ async def _pump_live_events(
     queue: asyncio.Queue[dict[str, Any] | object],
     ready: asyncio.Event,
 ) -> None:
-    subscription = realtime.subscribe_user_events(user_id, ready=ready)
+    subscription = None
     try:
+        subscription = realtime.subscribe_user_events(user_id, ready=ready)
         async for event in subscription:
             await queue.put(event)
     except asyncio.CancelledError:

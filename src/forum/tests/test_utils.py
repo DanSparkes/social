@@ -56,8 +56,16 @@ class TestGetThreadsForParent:
     def test_filters_by_parent_and_loads_author(self, category):
         author = _make_user("author")
         other = _make_user("other")
+        second_category = ForumCategory.objects.create(name="Gaming", slug="gaming")
         _thread(author, category, "in category")
+        _thread(author, second_category, "in other category")
         _thread(author, other, "on other profile")
+        Thread.objects.create(
+            title="same id different content type",
+            author=author,
+            content_type=ContentType.objects.get_for_model(User),
+            object_id=category.pk,
+        )
 
         threads = list(
             get_threads_for_parent(
@@ -200,6 +208,21 @@ class TestGetRecentForumsForUser:
         assert [r["category"] for r in results] == [cats[2], cats[1]]
         assert results[0]["last_post"] == now - timedelta(minutes=8)
 
+    def test_default_limit_is_five(self):
+        user = _make_user("poster")
+        now = timezone.now()
+        cats = [
+            ForumCategory.objects.create(name=f"Default {i}", slug=f"default-{i}")
+            for i in range(6)
+        ]
+        for i, cat in enumerate(cats):
+            thread = _thread(user, cat, f"T{i}")
+            _post(thread, user, f"p{i}", created_at=now - timedelta(minutes=10 - i))
+
+        results = get_recent_forums_for_user(user)
+
+        assert [r["category"] for r in results] == list(reversed(cats[1:]))
+
     def test_no_forum_posts_returns_empty(self):
         user = _make_user("poster")
         assert get_recent_forums_for_user(user) == []
@@ -217,7 +240,7 @@ class TestGetRecentForumsForUser:
 def test_reply_and_profile_thread_persist_when_notification_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import dashboard.notifications as notifications
+    from dashboard import notifications
     from forum.utils import create_reply
 
     author = _make_user("author")

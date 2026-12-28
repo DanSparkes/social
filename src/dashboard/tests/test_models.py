@@ -173,7 +173,7 @@ def test_clean_rejects_disallowed_content_type(
     with pytest.raises(ValidationError) as excinfo:
         row.full_clean()
 
-    assert "content_type" in excinfo.value.message_dict
+    assert excinfo.value.message_dict == {"content_type": ["Unsupported target type."]}
 
 
 @pytest.mark.django_db
@@ -189,7 +189,9 @@ def test_clean_rejects_nonexistent_target(
     with pytest.raises(ValidationError) as excinfo:
         row.full_clean()
 
-    assert "object_id" in excinfo.value.message_dict
+    assert excinfo.value.message_dict == {
+        "object_id": ["Target object does not exist."]
+    }
 
 
 @pytest.mark.django_db
@@ -203,7 +205,7 @@ def test_clean_rejects_missing_content_type(
     with pytest.raises(ValidationError) as excinfo:
         row.clean()
 
-    assert "content_type" in excinfo.value.message_dict
+    assert excinfo.value.message_dict == {"content_type": ["Content type is required."]}
 
 
 @pytest.mark.django_db
@@ -219,7 +221,12 @@ def test_clean_rejects_missing_or_invalid_object_id(
     with pytest.raises(ValidationError) as excinfo:
         row.clean()
 
-    assert "object_id" in excinfo.value.message_dict
+    expected = (
+        ["Object id is required."]
+        if object_id in (None, 0)
+        else ["Target object does not exist."]
+    )
+    assert excinfo.value.message_dict == {"object_id": expected}
 
 
 @pytest.mark.django_db

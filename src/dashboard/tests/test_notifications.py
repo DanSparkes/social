@@ -823,6 +823,30 @@ def test_unknown_target_type_is_not_accessible() -> None:
 
 
 @pytest.mark.django_db
+def test_post_target_is_accessible_in_batched_context() -> None:
+    viewer = _make_user("viewer")
+    actor = _make_user("actor")
+    category = _make_category()
+    thread = _make_forum_thread(actor, category)
+    reply = _make_post(thread, actor)
+    notification = _direct_notification(
+        viewer, Notification.Verb.REPLY, actor=actor, target=reply
+    )
+
+    context = notifications.NotificationAccessContext.for_notifications(
+        [notification], viewer
+    )
+
+    assert (
+        notifications.target_is_accessible(notification, viewer, context=context)
+        is True
+    )
+    assert notifications.notification_url(
+        notification, viewer, context=context
+    ) == reverse("thread_detail", args=[category.slug, thread.pk])
+
+
+@pytest.mark.django_db
 def test_notification_url_returns_none_for_deleted_targets() -> None:
     viewer = _make_user("viewer")
     actor = _make_user("actor")

@@ -20,6 +20,7 @@ from forum.tests.test_forum import FakeRedis
 from graph.models import Block, Relationship, Status, Tier
 from identity.models import UserPrivacySettings
 from identity.services import contrast_ratio
+from nexopia.test_css import normalize_css
 
 User = get_user_model()
 
@@ -558,7 +559,7 @@ class TestPrivacySettingsPage:
             assert "slate" not in (attrs.get("class") or "")
 
         css_path = Path(settings.BASE_DIR) / "static" / "css" / "output.css"
-        css = css_path.read_text(encoding="utf-8")
+        css = normalize_css(css_path.read_text(encoding="utf-8"))
         assert "color-scheme: light dark;" in css
         form_field_rule = css.split(".form-field {", 1)[1].split("}", 1)[0]
         assert "color: rgb(var(--nex-text));" in form_field_rule

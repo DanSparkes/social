@@ -20,6 +20,7 @@ from forum.tests.test_forum import FakeRedis
 from graph.models import Relationship, Status, Tier
 from identity.models import ProfileCustomization, UserPrivacySettings
 from identity.services import COLOR_PALETTE, contrast_ratio
+from nexopia.test_css import normalize_css
 
 User = get_user_model()
 
@@ -884,8 +885,10 @@ class TestProfilePreviewMatchesProfile:
         )
 
     def test_preview_css_reuses_profile_rules_without_divergent_overrides(self):
-        css = (Path(settings.BASE_DIR) / "static" / "css" / "output.css").read_text(
-            encoding="utf-8"
+        css = normalize_css(
+            (Path(settings.BASE_DIR) / "static" / "css" / "output.css").read_text(
+                encoding="utf-8"
+            )
         )
         assert ".profile-theme-preview.window-panel" not in css
         assert ".profile-theme-preview .window-panel" not in css
@@ -916,8 +919,10 @@ class TestProfilePreviewMatchesProfile:
         assert "font" not in preview_rule
 
     def test_profile_and_preview_reserve_vertical_background_space(self, owner):
-        css = (Path(settings.BASE_DIR) / "static" / "css" / "output.css").read_text(
-            encoding="utf-8"
+        css = normalize_css(
+            (Path(settings.BASE_DIR) / "static" / "css" / "output.css").read_text(
+                encoding="utf-8"
+            )
         )
         theme_rule = css.split(".profile-theme {", 1)[1].split("}", 1)[0]
         assert "padding-block: 2rem;" in theme_rule

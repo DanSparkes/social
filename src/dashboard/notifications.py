@@ -388,9 +388,12 @@ class NotificationAccessContext:
         )
         targets = _batch_load_targets(ids_by_ct)
         threads = [obj for obj in targets.values() if isinstance(obj, Thread)]
-        thread_parents = _load_thread_parents(threads)
         posts = [obj for obj in targets.values() if isinstance(obj, Post)]
         post_threads = _load_post_threads(posts)
+        all_threads = threads + [
+            thread for thread in post_threads.values() if thread is not None
+        ]
+        thread_parents = _load_thread_parents(all_threads)
         return cls(
             targets=targets,
             blocked_user_ids=_active_blocked_user_ids_for_access(user),
