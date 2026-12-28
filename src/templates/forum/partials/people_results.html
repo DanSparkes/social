@@ -1,0 +1,58 @@
+{% if rate_limited %}
+{% include "forum/partials/search_rate_limited.html" %}
+{% else %}
+{% if items %}
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+  {% for item in items %}
+    {% include "forum/partials/search_result_card.html" with item=item %}
+  {% endfor %}
+</div>
+{% elif query %}
+<section class="window-panel" aria-labelledby="people-no-results-heading">
+  <div class="window-panel-body text-center space-y-4 px-6 py-10">
+    <h2 id="people-no-results-heading" class="text-xl font-bold">No results</h2>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-md mx-auto">
+      No people matched “{{ query }}”. Try a different name or clear the search.
+    </p>
+    <a href="{% url 'people_directory' %}" class="btn-secondary text-sm">Clear filters</a>
+  </div>
+</section>
+{% else %}
+<section class="window-panel" aria-labelledby="people-empty-heading">
+  <div class="window-panel-body text-center space-y-4 px-6 py-10">
+    <h2 id="people-empty-heading" class="text-xl font-bold">No members to show yet</h2>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-md mx-auto">
+      When new people join and share their profiles, they will show up here.
+    </p>
+  </div>
+</section>
+{% endif %}
+
+{% if page_data.num_pages > 1 %}
+<nav aria-label="People directory pages" class="flex items-center justify-between gap-3 mt-5">
+  <div class="min-w-[88px]">
+    {% if prev_url %}
+    <a
+      href="{{ prev_url }}"
+      hx-get="{{ prev_url }}"
+      hx-target="#people-results"
+      hx-push-url="true"
+      class="btn-secondary text-sm"
+    >← Previous</a>
+    {% endif %}
+  </div>
+  <p class="text-xs text-nex-muted">Page {{ page_data.page }} of {{ page_data.num_pages }}</p>
+  <div class="min-w-[88px] text-right">
+    {% if next_url %}
+    <a
+      href="{{ next_url }}"
+      hx-get="{{ next_url }}"
+      hx-target="#people-results"
+      hx-push-url="true"
+      class="btn-secondary text-sm"
+    >Next →</a>
+    {% endif %}
+  </div>
+</nav>
+{% endif %}
+{% endif %}

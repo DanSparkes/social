@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Explore — Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+
+{% block content %}
+<div class="space-y-6">
+  <header class="space-y-2">
+    <p class="text-xs font-bold uppercase tracking-wide text-nex-muted font-pixel">Nexopia Community</p>
+    <h1 class="text-3xl sm:text-4xl font-bold">Explore</h1>
+    <p class="text-nex-muted max-w-2xl leading-relaxed">
+      See what is happening around Nexopia right now — busy forums, fresh threads, and new people to meet.
+    </p>
+  </header>
+
+  {% if rate_limited %}
+  {% include "forum/partials/search_rate_limited.html" %}
+  {% else %}
+  {% for section in sections %}
+  <section class="window-panel" aria-labelledby="explore-{{ section.key }}-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">★</span>
+      <span class="window-titlebar-label">{{ section.title }}</span>
+    </div>
+    <div class="window-panel-body space-y-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-3">
+        <div>
+          <h2 id="explore-{{ section.key }}-heading" class="text-xl font-bold">{{ section.title }}</h2>
+          <p class="mt-1 text-sm text-nex-muted">{{ section.subtitle }}</p>
+        </div>
+        <a href="{{ section.more_url }}" class="text-sm font-bold">{{ section.more_label }}</a>
+      </div>
+      {% if section.items %}
+      <div class="space-y-3">
+        {% for item in section.items %}
+          {% include "forum/partials/search_result_card.html" with item=item %}
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-sm text-nex-muted">Nothing here yet — check back soon.</p>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock content %}

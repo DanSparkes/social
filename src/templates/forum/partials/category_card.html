@@ -10,9 +10,16 @@
         <span class="window-titlebar-label">{{ category.name }}</span>
     </div>
     <div class="window-panel-body">
-        <p class="text-nex-muted text-sm mb-5 leading-relaxed min-h-[4rem]">{{ category.description|truncatewords:20 }}</p>
+        <p class="text-nex-muted text-sm mb-5 leading-relaxed min-h-[4rem]">
+            {% if category.description %}{{ category.description|truncatewords:20 }}{% else %}No description yet.{% endif %}
+        </p>
         <div class="flex items-center justify-between gap-3 text-sm border-t border-nex-border/40 pt-3.5">
-            <span class="text-nex-muted"><strong class="text-nex-text">{{ category.topic_count }}</strong> topic{{ category.topic_count|pluralize }}</span>
+            <span class="text-nex-muted">
+                <strong class="text-nex-text" data-topic-count="{{ category.topic_count|default:0 }}">{{ category.topic_count|default:0 }}</strong> topic{{ category.topic_count|default:0|pluralize }}
+                <span class="block text-xs text-nex-muted/80">
+                    {% if category.latest_activity %}Active {{ category.latest_activity|timesince }} ago{% else %}No threads yet{% endif %}
+                </span>
+            </span>
             <span class="text-nex-primary font-bold underline">Open »</span>
         </div>
     </div>

@@ -1,0 +1,104 @@
+{% if htmx_partial %}
+<input type="hidden" name="type" value="{{ search_type }}" id="search-type-input" hx-swap-oob="true" />
+{% endif %}
+{% if rate_limited %}
+  {% include "forum/partials/search_rate_limited.html" %}
+{% else %}
+<nav aria-label="Search filters" class="flex flex-wrap items-center gap-2 mb-5">
+  {% for tab in tabs %}
+  <a
+    href="{{ tab.url }}"
+    hx-get="{{ tab.url }}"
+    hx-target="#search-results"
+    hx-push-url="true"
+    {% if tab.active %}aria-current="page"{% endif %}
+    class="inline-flex items-center justify-center min-h-[36px] px-3.5 py-1.5 border text-sm font-bold rounded no-underline transition-colors {% if tab.active %}border-nex-primary bg-nex-primary text-white{% else %}border-nex-border bg-nex-surface text-nex-text hover:bg-nex-card{% endif %}"
+  >{{ tab.label }}</a>
+  {% endfor %}
+</nav>
+
+{% if not query %}
+<section class="window-panel" aria-labelledby="search-empty-heading">
+  <div class="window-panel-body text-center space-y-5 px-6 py-10">
+    <h2 id="search-empty-heading" class="text-xl font-bold">Search forums, threads, posts, and people</h2>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-md mx-auto">
+      Type a word or name above to get started. Nothing is tracked — this just looks through what is already here.
+    </p>
+    <div class="flex flex-wrap justify-center gap-3 pt-1">
+      <a href="{% url 'forums' %}" class="btn-primary text-sm">Browse forums</a>
+      <a href="{% url 'explore' %}" class="btn-secondary text-sm">Explore</a>
+      <a href="{% url 'people_directory' %}" class="btn-secondary text-sm">People directory</a>
+    </div>
+  </div>
+</section>
+{% elif results and results.total_count == 0 %}
+<section class="window-panel" aria-labelledby="search-no-results-heading">
+  <div class="window-panel-body text-center space-y-4 px-6 py-10">
+    <h2 id="search-no-results-heading" class="text-xl font-bold">No results</h2>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-md mx-auto">
+      Nothing matched your search. Try a different word, or broaden what you are looking for.
+    </p>
+    <a href="{% url 'search' %}{% if query %}?q={{ query|urlencode }}{% endif %}" class="btn-secondary text-sm">Clear filters</a>
+  </div>
+</section>
+{% elif results %}
+<div class="space-y-5">
+  {% for gv in group_views %}
+  <section class="window-panel" aria-labelledby="search-group-{{ gv.group.key }}">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">{{ gv.group.label|first }}</span>
+      <span class="window-titlebar-label">{{ gv.group.label }}</span>
+      <span class="ml-auto text-xs font-bold text-white/90">{{ gv.group.total_count }} found</span>
+    </div>
+    <div class="window-panel-body space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="search-group-{{ gv.group.key }}" class="text-lg font-bold">{{ gv.group.label }}</h2>
+        {% if gv.group.has_more %}
+        <a
+          href="{{ gv.more_url }}"
+          hx-get="{{ gv.more_url }}"
+          hx-target="#search-results"
+          hx-push-url="true"
+          class="text-sm font-bold"
+        >View all {{ gv.group.label }}</a>
+        {% endif %}
+      </div>
+      <div class="space-y-3">
+        {% for item in gv.group.items %}
+          {% include "forum/partials/search_result_card.html" with item=item %}
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  {% endfor %}
+
+  {% if results.num_pages > 1 or prev_url or next_url %}
+  <nav aria-label="Search results pages" class="flex items-center justify-between gap-3">
+    <div class="min-w-[88px]">
+      {% if prev_url %}
+      <a
+        href="{{ prev_url }}"
+        hx-get="{{ prev_url }}"
+        hx-target="#search-results"
+        hx-push-url="true"
+        class="btn-secondary text-sm"
+      >← Previous</a>
+      {% endif %}
+    </div>
+    <p class="text-xs text-nex-muted">Page {{ results.page }} of {{ results.num_pages }}</p>
+    <div class="min-w-[88px] text-right">
+      {% if next_url %}
+      <a
+        href="{{ next_url }}"
+        hx-get="{{ next_url }}"
+        hx-target="#search-results"
+        hx-push-url="true"
+        class="btn-secondary text-sm"
+      >Next →</a>
+      {% endif %}
+    </div>
+  </nav>
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}

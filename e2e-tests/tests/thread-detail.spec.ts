@@ -15,7 +15,7 @@ test('thread detail shows the thread and the reply form', async ({ page }) => {
     page.getByRole('heading', { name: 'Post a Reply' }),
   ).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: /^\d+ Replies?$/ }),
+    page.getByRole('heading', { name: /^\d+ Repl(?:y|ies)$/ }),
   ).toBeVisible();
 });
 
@@ -29,14 +29,13 @@ test('posting a reply appends it via HTMX and bumps the reply count', async ({
   // earlier runs may have left replies behind; assert relative to the
   // starting state instead of assuming zero.
   const replyCountHeading = page.getByRole('heading', {
-    name: /^\d+ Replies?$/,
+    name: /^\d+ Repl(?:y|ies)$/,
   });
-  const beforeMatch = /(\d+) Replies?/.exec(
-    await replyCountHeading.innerText(),
-  );
+  const beforeMatch = /(\d+)/.exec(await replyCountHeading.innerText());
   const before = Number(beforeMatch?.[1]);
 
-  await page.getByLabel('Your reply').fill('E2E reply from Playwright.');
+  const replyText = `E2E reply from Playwright ${Date.now()}.`;
+  await page.getByLabel('Your reply').fill(replyText);
   await page.getByRole('button', { name: 'Post Reply' }).click();
 
   // Post-swap state: the replies section is replaced wholesale, so
@@ -46,8 +45,6 @@ test('posting a reply appends it via HTMX and bumps the reply count', async ({
       name: `${before + 1} ${before + 1 === 1 ? 'Reply' : 'Replies'}`,
     }),
   ).toBeVisible();
-  await expect(
-    page.getByText('E2E reply from Playwright.', { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(replyText, { exact: true })).toBeVisible();
   await expect(page).toHaveURL(THREAD_URL);
 });

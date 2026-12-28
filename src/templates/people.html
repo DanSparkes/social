@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}People — Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+
+{% block content %}
+<div class="space-y-5">
+  <section class="window-panel" aria-labelledby="people-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">@</span>
+      <span class="window-titlebar-label">people.exe — People Directory</span>
+    </div>
+    <div class="window-panel-body">
+      <p class="text-xs font-bold uppercase tracking-wide text-nex-muted mb-2.5 font-pixel">Nexopia Community</p>
+      <h1 id="people-heading" class="text-3xl sm:text-4xl font-bold mb-3">People</h1>
+      <p class="text-nex-muted mb-5 max-w-2xl leading-relaxed">
+        Meet the folks around Nexopia. Search by username, display name, or bio.
+      </p>
+      <form method="get" action="{% url 'people_directory' %}" class="flex flex-col sm:flex-row gap-3 sm:items-center" role="search">
+        <div class="w-full sm:max-w-md">
+          <label class="sr-only" for="people-search">Search people</label>
+          <input
+            id="people-search"
+            type="search"
+            name="q"
+            value="{{ query }}"
+            placeholder="Search people..."
+            autocomplete="off"
+            data-form-type="other"
+            class="form-field"
+            hx-get="{% url 'people_directory' %}"
+            hx-trigger="input changed delay:300ms, search"
+            hx-target="#people-results"
+            hx-push-url="true"
+          />
+        </div>
+        <button type="submit" class="btn-secondary sm:w-auto">Search</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="people-results">
+    {% include "forum/partials/people_results.html" %}
+  </div>
+</div>
+{% endblock content %}
