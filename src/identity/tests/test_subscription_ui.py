@@ -16,6 +16,7 @@ from django.urls import reverse
 from forum.models import Post, Thread
 from forum.tests.test_forum import FakeRedis
 from identity.models import UserPrivacySettings
+from nexopia.test_css import normalize_css
 
 User = get_user_model()
 
@@ -117,8 +118,10 @@ class TestProfileSubscriptionControls:
             assert "bg-nex-surface" in tag
             assert "text-nex-text" in tag
 
-        css = (Path(settings.BASE_DIR) / "static" / "css" / "output.css").read_text(
-            encoding="utf-8"
+        css = normalize_css(
+            (Path(settings.BASE_DIR) / "static" / "css" / "output.css").read_text(
+                encoding="utf-8"
+            )
         )
         assert ".text-nex-text {" in css
         text_rule = css.split(".text-nex-text {", 1)[1].split("}", 1)[0]

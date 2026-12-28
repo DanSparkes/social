@@ -265,6 +265,31 @@ class TestPasswordResetRequest:
         reset_delay.assert_not_called()
 
     @override_settings(PASSWORD_RESET_RATE_LIMIT=1, PASSWORD_RESET_RATE_WINDOW=3600)
+    def test_rate_limit_is_keyed_per_client_ip(
+        self, client: Client, reset_delay: MagicMock
+    ) -> None:
+        first = client.post(
+            reverse("password_reset"),
+            {"email": "nobody@example.com"},
+            REMOTE_ADDR="203.0.113.10",
+        )
+        second = client.post(
+            reverse("password_reset"),
+            {"email": "nobody@example.com"},
+            REMOTE_ADDR="203.0.113.10",
+        )
+        other = client.post(
+            reverse("password_reset"),
+            {"email": "nobody@example.com"},
+            REMOTE_ADDR="203.0.113.11",
+        )
+
+        assert first.status_code == 302
+        assert second.status_code == 429
+        assert other.status_code == 302
+        reset_delay.assert_not_called()
+
+    @override_settings(PASSWORD_RESET_RATE_LIMIT=1, PASSWORD_RESET_RATE_WINDOW=3600)
     def test_get_requests_do_not_consume_rate_limit(
         self, client: Client, reset_delay: MagicMock
     ) -> None:
@@ -278,6 +303,7 @@ class TestPasswordResetRequest:
         assert response.status_code == 302
         reset_delay.assert_not_called()
 
+    @override_settings(PASSWORD_RESET_RATE_LIMIT=1, PASSWORD_RESET_RATE_WINDOW=1)
     def test_rate_limit_fails_closed_when_checker_raises(
         self,
         client: Client,
@@ -296,7 +322,7 @@ class TestPasswordResetRequest:
             )
 
         assert response.status_code == 429
-        assert response["Retry-After"]
+        assert response["Retry-After"] == "1"
         reset_delay.assert_not_called()
         messages = [record.getMessage() for record in _identity_reset_logs(caplog)]
         assert "identity.password_reset.rate_limit_unavailable" in messages

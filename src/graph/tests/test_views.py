@@ -13,6 +13,7 @@ from django.test import Client, RequestFactory, override_settings
 from django.urls import resolve, reverse
 from graph import services
 from graph.models import Block, Relationship, Status, Tier
+from nexopia.test_css import normalize_css
 
 User = get_user_model()
 
@@ -79,7 +80,7 @@ VOID_HTML_TAGS = {
 
 
 class _HTMLNode:
-    __slots__ = ("tag", "attrs", "children", "text")
+    __slots__ = ("attrs", "children", "tag", "text")
 
     def __init__(self, tag, attrs):
         self.tag = tag
@@ -169,12 +170,12 @@ def _has_button(content, label):
 
 
 def _heading_count(content, label):
-    return len(re.findall(r">\s*" + re.escape(label) + r"\s*</h3>", content, re.S))
+    return len(re.findall(r">\s*" + re.escape(label) + r"\s*</h3>", content, re.DOTALL))
 
 
 def _visible_text(content):
     stripped = re.sub(
-        r"<(head|script|style)\b.*?</\1>", " ", content, flags=re.S | re.I
+        r"<(head|script|style)\b.*?</\1>", " ", content, flags=re.DOTALL | re.IGNORECASE
     )
     stripped = re.sub(r"<[^>]+>", " ", stripped)
     return re.sub(r"\s+", " ", unescape(stripped)).strip()
@@ -1006,11 +1007,11 @@ class TestRelationshipActionClusterStructure:
             "count",
             "counts",
         ):
-            assert not re.search(rf"\b{re.escape(word)}\b", visible, re.I)
+            assert not re.search(rf"\b{re.escape(word)}\b", visible, re.IGNORECASE)
         assert not re.search(
             r"\b\d+\s+(relationships?|connections?|pending|trusted|blocked|mutuals?)\b",
             visible,
-            re.I,
+            re.IGNORECASE,
         )
         assert content.count("Reason (optional)") == 1
         assert set(_button_labels(content)) <= {
@@ -1056,7 +1057,7 @@ class TestRelationshipActionClusterStructure:
 
     def test_compiled_stylesheet_contains_scoped_cluster_rules(self):
         css_path = Path(settings.BASE_DIR) / "static" / "css" / "output.css"
-        css = css_path.read_text(encoding="utf-8")
+        css = normalize_css(css_path.read_text(encoding="utf-8"))
         for selector in (
             ".relationship-actions {",
             ".relationship-actions [x-cloak] {",
@@ -1272,12 +1273,12 @@ class TestRelationshipSettings:
         ):
             assert email not in content
         for word in ("friend", "friends", "follower", "followers", "following"):
-            assert not re.search(rf"\b{re.escape(word)}\b", visible, re.I)
-        assert not re.search(r"\b(total|count|counts)\b", visible, re.I)
+            assert not re.search(rf"\b{re.escape(word)}\b", visible, re.IGNORECASE)
+        assert not re.search(r"\b(total|count|counts)\b", visible, re.IGNORECASE)
         assert not re.search(
             r"\b\d+\s+(relationships?|connections?|pending|trusted|blocked|mutuals?)\b",
             visible,
-            re.I,
+            re.IGNORECASE,
         )
 
 

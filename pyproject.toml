@@ -26,6 +26,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "mutmut>=3.10.0",
     "pre-commit==4.5.1",
     "pytest>=9.0.2",
     "pytest-django>=4.11.1",
@@ -52,3 +53,22 @@ warn_return_any = true
 
 [tool.django-stubs]
 django_settings_module = "nexopia.settings"
+
+[tool.mutmut]
+source_paths = ["src/"]
+do_not_mutate = [
+    "*/migrations/*",
+    "*/tests/*",
+    "*/test_*.py",
+    "*/__pycache__/*",
+    "*/admin.py",
+    "*/apps.py",
+    "*/urls.py",
+    "*/wsgi.py",
+    "*/asgi.py",
+    "*/manage.py",
+    "*/settings.py",
+    "*/test_settings.py",
+]
+also_copy = ["pytest.ini"]
+debug = false

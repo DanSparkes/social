@@ -1,10 +1,13 @@
 """Notification creation, suppression, read state, and render-time URL safety.
 
 ``notify`` is the single entry point for creating in-app notifications. It
-enforces self-notification suppression, active-block suppression in either
-direction, recipient preference toggles, JSON-safe payload validation, optional
-dedupe windows, and transactional creation. Realtime delivery is dispatched
-only after the creating transaction commits.
+raises ``ValueError`` on invalid input and enforces self-notification
+suppression, active-block suppression in either direction, recipient
+preference toggles, JSON-safe payload validation, optional dedupe windows, and
+transactional creation. Realtime delivery is dispatched only after the
+creating transaction commits. Producers that must not fail a domain
+transaction should call ``notify_best_effort`` instead, which catches and logs
+notification failures without propagating them.
 
 Callers must pass only minimal, non-identifying payload metadata in ``data``
 (for example a short snippet). Usernames and emails are never logged; log
@@ -15,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterable
 from datetime import timedelta
 from functools import partial
 from typing import Any
@@ -35,12 +39,14 @@ __all__ = [
     "EMAIL_PREFERENCE_FIELDS",
     "IN_APP_PREFERENCE_FIELDS",
     "NOTIFICATIONS_FALLBACK_URL",
+    "NotificationAccessContext",
     "get_or_create_preference",
     "mark_all_read",
     "mark_read",
     "notification_access",
     "notification_url",
     "notify",
+    "notify_best_effort",
     "target_is_accessible",
 ]
 
@@ -269,15 +275,64 @@ def notify(
     return notification
 
 
+def _safe_numeric_id(value: object) -> int | None:
+    pk = getattr(value, "pk", None)
+    return pk if isinstance(pk, int) and not isinstance(pk, bool) and pk > 0 else None
+
+
+def notify_best_effort(
+    recipient: User,
+    verb: Notification.Verb | str,
+    actor: User | None = None,
+    target: models.Model | None = None,
+    data: dict[str, Any] | None = None,
+    *,
+    dedupe_window: timedelta | float | None = None,
+) -> Notification | None:
+    """Call :func:`notify` and log failures without aborting the caller's work.
+
+    Use this from domain producers running inside a transaction so a
+    notification failure cannot roll back the persisted state change.
+    """
+    verb_value = verb.value if isinstance(verb, Notification.Verb) else verb
+    try:
+        return notify(
+            recipient,
+            verb,
+            actor=actor,
+            target=target,
+            data=data,
+            dedupe_window=dedupe_window,
+        )
+    except Exception as exc:
+        logger.warning(
+            "dashboard.notification.failed",
+            extra={
+                "recipient_id": _safe_numeric_id(recipient),
+                "actor_id": _safe_numeric_id(actor),
+                "verb": verb_value,
+                "error_type": type(exc).__name__,
+            },
+        )
+        return None
+
+
 def _has_target_reference(notification: Notification) -> bool:
     return (
         notification.content_type_id is not None or notification.object_id is not None
     )
 
 
-def _load_notification_target(notification: Notification) -> models.Model | None:
+def _load_notification_target(
+    notification: Notification,
+    context: NotificationAccessContext | None = None,
+) -> models.Model | None:
     if notification.content_type_id is None or notification.object_id is None:
         return None
+    if context is not None:
+        return context.targets.get(
+            (notification.content_type_id, str(notification.object_id))
+        )
     try:
         content_type = notification.content_type
     except ObjectDoesNotExist:
@@ -299,66 +354,257 @@ def _is_staff_override(user: User) -> bool:
     )
 
 
-def _can_view_thread(user: User, thread: Thread) -> bool:
-    from graph.permissions import can_view_profile_posts
+class NotificationAccessContext:
+    """Batch-loaded state for render-time access checks over one notification list.
+
+    Build with :meth:`for_notifications` covering every notification passed to
+    the access helpers; a context does not lazily load targets outside that set.
+    """
+
+    def __init__(
+        self,
+        targets: dict[tuple[int, str], models.Model | None],
+        blocked_user_ids: set[int],
+        *,
+        profile_visibility: dict[int, bool] | None = None,
+        profile_post_visibility: dict[int, bool] | None = None,
+        thread_parents: dict[int, models.Model | None] | None = None,
+        post_threads: dict[int, Thread | None] | None = None,
+    ) -> None:
+        self.targets = targets
+        self.blocked_user_ids = blocked_user_ids
+        self.profile_visibility = profile_visibility or {}
+        self.profile_post_visibility = profile_post_visibility or {}
+        self.thread_parents = thread_parents or {}
+        self.post_threads = post_threads or {}
+
+    @classmethod
+    def for_notifications(
+        cls, notifications: Iterable[Notification], user: User
+    ) -> NotificationAccessContext:
+        ids_by_ct = _group_object_ids(
+            (notification.content_type_id, notification.object_id)
+            for notification in notifications
+        )
+        targets = _batch_load_targets(ids_by_ct)
+        threads = [obj for obj in targets.values() if isinstance(obj, Thread)]
+        posts = [obj for obj in targets.values() if isinstance(obj, Post)]
+        post_threads = _load_post_threads(posts)
+        all_threads = threads + [
+            thread for thread in post_threads.values() if thread is not None
+        ]
+        thread_parents = _load_thread_parents(all_threads)
+        return cls(
+            targets=targets,
+            blocked_user_ids=_active_blocked_user_ids_for_access(user),
+            thread_parents=thread_parents,
+            post_threads=post_threads,
+        )
+
+
+def _group_object_ids(
+    pairs: Iterable[tuple[int | None, object]],
+) -> dict[int, set[object]]:
+    grouped: dict[int, set[object]] = {}
+    for content_type_id, object_id in pairs:
+        if content_type_id is None or object_id is None:
+            continue
+        grouped.setdefault(content_type_id, set()).add(object_id)
+    return grouped
+
+
+def _batch_load_models(
+    ids_by_ct: dict[int, set[object]],
+) -> dict[tuple[int, str], models.Model]:
+    loaded: dict[tuple[int, str], models.Model] = {}
+    for content_type_id, object_ids in ids_by_ct.items():
+        try:
+            content_type = ContentType.objects.get_for_id(content_type_id)
+        except ContentType.DoesNotExist:
+            continue
+        model_class = content_type.model_class()
+        if model_class is None:
+            continue
+        for obj in model_class._base_manager.filter(pk__in=object_ids):
+            loaded[(content_type_id, str(obj.pk))] = obj
+    return loaded
+
+
+def _batch_load_targets(
+    ids_by_ct: dict[int, set[object]],
+) -> dict[tuple[int, str], models.Model | None]:
+    loaded = _batch_load_models(ids_by_ct)
+    return {
+        key: loaded.get(key)
+        for key in ((ct, str(oid)) for ct, oids in ids_by_ct.items() for oid in oids)
+    }
+
+
+def _load_thread_parents(
+    threads: Iterable[Thread],
+) -> dict[int, models.Model | None]:
+    thread_list = list(threads)
+    loaded = _batch_load_models(
+        _group_object_ids(
+            (thread.content_type_id, thread.object_id) for thread in thread_list
+        )
+    )
+    return {
+        thread.pk: loaded.get((thread.content_type_id, str(thread.object_id)))
+        for thread in thread_list
+    }
+
+
+def _load_post_threads(posts: Iterable[Post]) -> dict[int, Thread | None]:
+    thread_ids = {post.thread_id for post in posts if post.thread_id is not None}
+    if not thread_ids:
+        return {}
+    threads = {
+        thread.pk: thread for thread in Thread._base_manager.filter(pk__in=thread_ids)
+    }
+    return {post.pk: threads.get(post.thread_id) for post in posts}
+
+
+def _active_blocked_user_ids_for_access(user: User) -> set[int]:
+    from graph.models import Block
+
+    rows = Block.objects.filter(
+        models.Q(blocker_id=user.pk) | models.Q(blocked_id=user.pk),
+        removed_at__isnull=True,
+    ).values_list("blocker_id", "blocked_id")
+    blocked_user_ids: set[int] = set()
+    for blocker_id, blocked_id in rows:
+        blocked_user_ids.add(blocked_id if blocker_id == user.pk else blocker_id)
+    blocked_user_ids.discard(user.pk)
+    return blocked_user_ids
+
+
+def _is_blocked_for_access(
+    user: User, other: Any, context: NotificationAccessContext | None
+) -> bool:
+    if context is not None:
+        other_pk = getattr(other, "pk", None)
+        return other_pk is not None and other_pk in context.blocked_user_ids
     from graph.services import is_blocked
 
+    return is_blocked(user, other)
+
+
+def _can_view_profile_for_access(
+    user: User,
+    owner: User,
+    context: NotificationAccessContext | None,
+    *,
+    posts: bool,
+) -> bool:
+    from graph.permissions import can_view_profile, can_view_profile_posts
+
+    cache = (
+        (context.profile_post_visibility if posts else context.profile_visibility)
+        if context is not None
+        else None
+    )
+    if cache is not None and owner.pk in cache:
+        return cache[owner.pk]
+    allowed = (
+        can_view_profile_posts(user, owner, audit=False)
+        if posts
+        else can_view_profile(user, owner, audit=False)
+    )
+    if cache is not None:
+        cache[owner.pk] = allowed
+    return allowed
+
+
+def _thread_parent_for_access(
+    thread: Thread, context: NotificationAccessContext | None
+) -> models.Model | None:
+    if context is not None:
+        if thread.pk not in context.thread_parents:
+            return None
+        return context.thread_parents[thread.pk]
+    return thread.parent_object
+
+
+def _post_thread_for_access(
+    post: Post, context: NotificationAccessContext | None
+) -> Thread | None:
+    if context is not None:
+        return context.post_threads.get(post.pk)
+    try:
+        return post.thread
+    except ObjectDoesNotExist:
+        return None
+
+
+def _can_view_thread(
+    user: User, thread: Thread, context: NotificationAccessContext | None = None
+) -> bool:
     author = thread.author
-    if not _is_staff_override(user) and author is not None and is_blocked(user, author):
+    if (
+        not _is_staff_override(user)
+        and author is not None
+        and _is_blocked_for_access(user, author, context)
+    ):
         return False
-    parent = thread.parent_object
+    parent = _thread_parent_for_access(thread, context)
     if parent is None:
         return False
     if isinstance(parent, User):
-        return can_view_profile_posts(user, parent, audit=False)
+        return _can_view_profile_for_access(user, parent, context, posts=True)
     return True
 
 
-def _can_view_post(user: User, post: Post) -> bool:
-    from graph.services import is_blocked
-
+def _can_view_post(
+    user: User, post: Post, context: NotificationAccessContext | None = None
+) -> bool:
     author = post.author
-    if not _is_staff_override(user) and author is not None and is_blocked(user, author):
+    if (
+        not _is_staff_override(user)
+        and author is not None
+        and _is_blocked_for_access(user, author, context)
+    ):
         return False
-    try:
-        thread = post.thread
-    except ObjectDoesNotExist:
-        return False
-    return _can_view_thread(user, thread)
+    thread = _post_thread_for_access(post, context)
+    return thread is not None and _can_view_thread(user, thread, context)
 
 
 def _target_is_accessible_for_user(
     notification: Notification,
     user: User,
     target: models.Model,
+    context: NotificationAccessContext | None = None,
 ) -> bool:
     if notification.actor_id is not None:
         try:
             actor = notification.actor
         except ObjectDoesNotExist:
             actor = None
-        if actor is not None:
-            from graph.services import is_blocked
-
-            if is_blocked(user, actor):
-                return False
-
-    from graph.permissions import can_view_profile
+        if actor is not None and _is_blocked_for_access(user, actor, context):
+            return False
 
     if isinstance(target, User):
-        return can_view_profile(user, target, audit=False)
+        return _can_view_profile_for_access(user, target, context, posts=False)
     if isinstance(target, Thread):
-        return _can_view_thread(user, target)
+        return _can_view_thread(user, target, context)
     if isinstance(target, Post):
-        return _can_view_post(user, target)
+        return _can_view_post(user, target, context)
     if isinstance(target, ForumCategory):
         return True
-    return True
+    logger.info(
+        "dashboard.notification.unknown_target_type",
+        extra={
+            "notification_id": notification.pk,
+            "target_type": type(target).__name__,
+        },
+    )
+    return False
 
 
 def _notification_target_url(
     notification: Notification,
     target: models.Model,
+    context: NotificationAccessContext | None = None,
 ) -> str | None:
     try:
         if isinstance(target, User):
@@ -366,10 +612,10 @@ def _notification_target_url(
         if isinstance(target, ForumCategory):
             return reverse("forum_detail", args=[target.slug])
         if isinstance(target, Thread):
-            return _thread_url(target)
+            return _thread_url(target, context)
         if isinstance(target, Post):
-            thread = target.thread
-            return _thread_url(thread) if thread is not None else None
+            thread = _post_thread_for_access(target, context)
+            return _thread_url(thread, context) if thread is not None else None
     except ObjectDoesNotExist:
         return None
     except NoReverseMatch:
@@ -385,7 +631,10 @@ def _notification_target_url(
 
 
 def notification_access(
-    notification: Notification, user: User
+    notification: Notification,
+    user: User,
+    *,
+    context: NotificationAccessContext | None = None,
 ) -> tuple[bool, str | None]:
     """Return ``(accessible, url)`` while loading and checking the target once."""
     if not _has_target_reference(notification):
@@ -399,29 +648,36 @@ def notification_access(
     if not isinstance(user, User) or not _is_saved_user(user):
         return False, None
 
-    target = _load_notification_target(notification)
+    target = _load_notification_target(notification, context)
     if target is None:
         return False, None
-    if not _target_is_accessible_for_user(notification, user, target):
+    if not _target_is_accessible_for_user(notification, user, target, context):
         return False, None
     if not getattr(user, "is_authenticated", False):
         return True, None
-    return True, _notification_target_url(notification, target)
+    return True, _notification_target_url(notification, target, context)
 
 
-def target_is_accessible(notification: Notification, user: User) -> bool:
+def target_is_accessible(
+    notification: Notification,
+    user: User,
+    *,
+    context: NotificationAccessContext | None = None,
+) -> bool:
     """Return whether ``user`` may currently view the notification's target.
 
     Targets can be deleted or become private/blocked after creation, so views
     and URL builders must call this at render time. Notification without a
-    target is trivially accessible; a concrete target that cannot be resolved is
-    treated as deleted.
+    target is trivially accessible; a concrete target that cannot be resolved or
+    whose model is unsupported is not accessible.
     """
-    return notification_access(notification, user)[0]
+    return notification_access(notification, user, context=context)[0]
 
 
-def _thread_url(thread: Thread) -> str | None:
-    parent = thread.parent_object
+def _thread_url(
+    thread: Thread, context: NotificationAccessContext | None = None
+) -> str | None:
+    parent = _thread_parent_for_access(thread, context)
     if isinstance(parent, User):
         return reverse("profile", args=[parent.username])
     if isinstance(parent, ForumCategory):
@@ -429,14 +685,19 @@ def _thread_url(thread: Thread) -> str | None:
     return None
 
 
-def notification_url(notification: Notification, user: User) -> str | None:
+def notification_url(
+    notification: Notification,
+    user: User,
+    *,
+    context: NotificationAccessContext | None = None,
+) -> str | None:
     """Resolve a safe URL for a notification target at render time.
 
-    Returns ``None`` when the viewer is anonymous, the target is missing, or
-    the viewer lacks permission. Generic/unknown targets that remain accessible
-    fall back to the notifications page.
+    Returns ``None`` when the viewer is anonymous, the target is missing or of
+    an unknown type, or the viewer lacks permission. Generic (targetless)
+    notifications fall back to the notifications page.
     """
-    return notification_access(notification, user)[1]
+    return notification_access(notification, user, context=context)[1]
 
 
 def _coerce_notification_id(value: object) -> int | None:

@@ -17,6 +17,7 @@ from django.urls import NoReverseMatch, path
 from django.utils import timezone
 from identity.models import Invitation, InvitationStatus, User
 from identity.tasks import (
+    _format_timeout,
     send_email_verification,
     send_invitation_email,
     send_password_reset_email,
@@ -722,3 +723,19 @@ class TestTrackSignup:
         assert mail.outbox == []
         records = _task_records(caplog, "track_signup failed: user not found")
         assert len(records) == 1
+
+
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [
+        (1, "1 minute"),
+        (30, "1 minute"),
+        (60, "1 minute"),
+        (61, "2 minutes"),
+        (3599, "60 minutes"),
+        (3600, "1 hour"),
+        (7200, "2 hours"),
+    ],
+)
+def test_format_timeout(seconds: int, expected: str) -> None:
+    assert _format_timeout(seconds) == expected

@@ -8,6 +8,7 @@ import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import suppress
 from typing import Any, cast
+from wsgiref.handlers import BaseHandler
 
 import pytest
 from asgiref.sync import sync_to_async
@@ -17,7 +18,12 @@ from django.contrib.auth.models import AnonymousUser
 from django.contrib.contenttypes.models import ContentType
 from django.db import connections
 from django.http import HttpRequest, HttpResponse
-from django.test import AsyncClient, AsyncRequestFactory, override_settings
+from django.test import (
+    AsyncClient,
+    AsyncRequestFactory,
+    RequestFactory,
+    override_settings,
+)
 from django.urls import path, reverse
 from graph.models import Block
 from identity.models import User
@@ -197,7 +203,38 @@ def test_authenticated_response_has_sse_headers() -> None:
     assert response["Content-Type"] == "text/event-stream; charset=utf-8"
     assert response["Cache-Control"] == "no-cache"
     assert response["X-Accel-Buffering"] == "no"
-    assert response["Connection"] == "keep-alive"
+    assert "Connection" not in response
+    assert "Keep-Alive" not in response
+    assert "Transfer-Encoding" not in response
+    handler = BaseHandler()
+    handler.start_response("200 OK", list(response.items()))
+    assert handler.headers["Content-Type"] == "text/event-stream; charset=utf-8"
+    assert handler.headers["Cache-Control"] == "no-cache"
+    assert handler.headers["X-Accel-Buffering"] == "no"
+
+
+def test_wsgi_request_produces_sync_stream_that_emits_heartbeats(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sse, "SSE_HEARTBEAT_INTERVAL", 0.01)
+    user = _make_unsaved_user(99)
+    request = RequestFactory().get(sse.NOTIFICATION_EVENTS_PATH)
+    request.user = user
+
+    response = asyncio.run(sse.notification_events(request))
+
+    assert response.status_code == 200
+    assert response.streaming is True
+    assert response.is_async is False
+    iterator = iter(response)
+    chunks: list[bytes] = []
+    try:
+        chunks.append(next(iterator))
+        chunks.append(next(iterator))
+    finally:
+        response.close()
+    assert chunks == [b": heartbeat\n\n", b": heartbeat\n\n"]
+    asyncio.run(_wait_until_unsubscribed(user.pk))
 
 
 def test_authenticated_non_get_returns_405_json(
@@ -698,10 +735,12 @@ def test_replay_serialization_failure_logs_and_skips_notification(
     def _fake_notification_url(
         notification: Notification,
         user: User,
+        *,
+        context: notifications.NotificationAccessContext | None = None,
     ) -> str | None:
         if notification.pk == failing.pk:
             raise RuntimeError("target lookup exploded")
-        return original_notification_url(notification, user)
+        return original_notification_url(notification, user, context=context)
 
     monkeypatch.setattr(
         notifications,

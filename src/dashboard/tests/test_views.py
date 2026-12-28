@@ -10,9 +10,10 @@ from unittest.mock import patch
 import pytest
 from dashboard import services
 from dashboard.models import Mute, Subscription
+from dashboard.views import _parse_toggle_target, _resolve_thread_urls, _safe_next_url
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
-from django.test import Client
+from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 from forum.models import ForumCategory, Post, Thread
@@ -1008,3 +1009,46 @@ class TestRegression:
 
         assert response.status_code == 200
         assert "Hello from the server" in response.content.decode()
+
+
+class TestToggleRequestHelpers:
+    def test_safe_next_url_rejects_http_on_secure_request(self) -> None:
+        factory = RequestFactory()
+        insecure = factory.post("/", {"next": "http://testserver/forums/"}, secure=True)
+        secure = factory.post("/", {"next": "https://testserver/forums/"}, secure=True)
+
+        assert _safe_next_url(insecure) is None
+        assert _safe_next_url(secure) == "https://testserver/forums/"
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {"content_type": "1"},
+            {"object_id": "2"},
+            {"content_type": "1", "object_id": ""},
+        ],
+    )
+    def test_parse_toggle_target_rejects_missing_fields(
+        self, data: dict[str, str]
+    ) -> None:
+        request = RequestFactory().post("/", data)
+
+        with pytest.raises(ValueError, match="^Missing target\\.$"):
+            _parse_toggle_target(request)
+
+
+@pytest.mark.django_db
+class TestResolveThreadUrls:
+    def test_resolves_user_profile_thread(self) -> None:
+        owner = _make_user("owner")
+        thread = Thread.objects.create(
+            title="Profile thread",
+            author=owner,
+            content_type=ContentType.objects.get_for_model(User),
+            object_id=owner.pk,
+        )
+        entries: list[dict[str, Any]] = [{"target": thread}]
+
+        _resolve_thread_urls(entries)
+
+        assert entries[0]["target_url"] == reverse("profile", args=[owner.username])

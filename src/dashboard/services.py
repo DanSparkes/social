@@ -764,9 +764,16 @@ def _notification_copy(notification: Notification, actor_name: str | None) -> st
     )
 
 
-def build_notification_item(notification: Notification, user: User) -> NotificationItem:
+def build_notification_item(
+    notification: Notification,
+    user: User,
+    *,
+    context: notification_service.NotificationAccessContext | None = None,
+) -> NotificationItem:
     """Resolve one notification's accessible URL and calm display copy."""
-    accessible, url = notification_service.notification_access(notification, user)
+    accessible, url = notification_service.notification_access(
+        notification, user, context=context
+    )
     actor_name = _notification_actor_name(notification) if accessible and url else None
     return NotificationItem(
         notification=notification,
@@ -780,8 +787,12 @@ def build_notification_items(
     notifications: list[Notification], user: User
 ) -> list[NotificationItem]:
     """Build renderable items for a page of notifications."""
+    context = notification_service.NotificationAccessContext.for_notifications(
+        notifications, user
+    )
     return [
-        build_notification_item(notification, user) for notification in notifications
+        build_notification_item(notification, user, context=context)
+        for notification in notifications
     ]
 
 
