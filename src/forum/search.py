@@ -413,6 +413,8 @@ def _visible_threads_queryset_for_scope(
                 object_id__in=profile_owner_ids,
             )
         )
+    if not scope.staff:
+        queryset = queryset.filter(is_hidden=False)
     if scope.blocked_ids:
         queryset = queryset.exclude(author_id__in=scope.blocked_ids)
     return queryset
@@ -434,6 +436,8 @@ def _visible_posts_queryset_for_scope(
         scope, content_types, profile_owner_ids
     )
     queryset = Post.objects.filter(thread__in=threads)
+    if not scope.staff:
+        queryset = queryset.filter(is_hidden=False)
     if scope.blocked_ids:
         queryset = queryset.exclude(author_id__in=scope.blocked_ids)
     return queryset
@@ -884,12 +888,17 @@ def search(
 
 
 def _annotate_forum_activity(
-    categories: list[ForumCategory], blocked_ids: frozenset[int]
+    categories: list[ForumCategory],
+    blocked_ids: frozenset[int],
+    *,
+    staff: bool = False,
 ) -> list[ForumCategory]:
     if not categories:
         return categories
     content_type = ContentType.objects.get_for_model(ForumCategory)
     thread_queryset = Thread.objects.filter(content_type=content_type)
+    if not staff:
+        thread_queryset = thread_queryset.filter(is_hidden=False)
     if blocked_ids:
         thread_queryset = thread_queryset.exclude(author_id__in=blocked_ids)
     rows = thread_queryset.values("object_id").annotate(
@@ -919,7 +928,9 @@ def _forum_categories(viewer: User, query: str = "") -> list[ForumCategory]:
             | Q(description__icontains=normalized_query)
         )
     blocked_ids = frozenset(_active_blocked_user_ids(viewer))
-    return _annotate_forum_activity(list(queryset), blocked_ids)
+    return _annotate_forum_activity(
+        list(queryset), blocked_ids, staff=_is_staff_override(viewer)
+    )
 
 
 def forum_categories_for_list(viewer: User) -> list[ForumCategory]:
@@ -939,6 +950,8 @@ def _section_active_forums(env: _SearchEnv) -> ExploreSection:
     thread_queryset = Thread.objects.filter(
         content_type_id=env.content_types.forum_category
     )
+    if not env.scope.staff:
+        thread_queryset = thread_queryset.filter(is_hidden=False)
     if env.scope.blocked_ids:
         thread_queryset = thread_queryset.exclude(author_id__in=env.scope.blocked_ids)
     latest_activity = Subquery(

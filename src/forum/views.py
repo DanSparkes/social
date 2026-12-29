@@ -43,14 +43,17 @@ def _is_staff_override(viewer: Any) -> bool:
 def _can_view_thread(viewer: Any, thread: Thread) -> bool:
     """Return whether ``viewer`` may view ``thread``.
 
-    Existing-thread visibility decision: a thread authored by a user who has
-    an active block in either direction with the viewer is hidden from that
-    viewer (excluded from category listings and 404 on direct detail URLs, so
-    block state never leaks). Profile-space threads (``parent_object`` is a
-    ``User``) additionally require profile-post visibility via
+    Existing-thread visibility decision: hidden threads are invisible to
+    non-staff (staff retain access for moderation). A thread authored by a
+    user who has an active block in either direction with the viewer is hidden
+    from that viewer (excluded from category listings and 404 on direct detail
+    URLs, so block state never leaks). Profile-space threads (``parent_object``
+    is a ``User``) additionally require profile-post visibility via
     ``can_view_profile_posts``; self and staff overrides come from that helper,
     and staff also bypass the author-block rule for moderation.
     """
+    if not _is_staff_override(viewer) and thread.is_hidden:
+        return False
     if not _is_staff_override(viewer) and is_blocked(viewer, thread.author):
         return False
     parent = thread.parent_object
@@ -108,6 +111,8 @@ def forum_detail_view(request, slug):
     blocked_ids = _blocked_user_ids(request.user)
     if blocked_ids:
         threads = threads.exclude(author_id__in=blocked_ids)
+    if not _is_staff_override(request.user):
+        threads = threads.filter(is_hidden=False)
 
     context = {
         "category": category,
@@ -259,6 +264,7 @@ def thread_detail_view(request, slug, thread_pk):
     if not _can_view_thread(request.user, thread):
         raise Http404
 
+    is_staff = _is_staff_override(request.user)
     thread_content_type_id = ContentType.objects.get_for_model(Thread).pk
     thread_is_subscribed = is_subscribed(request.user, thread)
     thread_is_muted = is_muted(request.user, thread)
@@ -267,17 +273,25 @@ def thread_detail_view(request, slug, thread_pk):
     order_field = "created_at" if order == "asc" else "-created_at"
 
     # OP is always the earliest post, regardless of the current sort order.
-    op = thread.forum_posts.select_related("author").order_by("created_at").first()
+    op_qs = thread.forum_posts.select_related("author").order_by("created_at")
+    if not is_staff:
+        op_qs = op_qs.filter(is_hidden=False)
+    op = op_qs.first()
 
     def get_ordered_replies():
         replies_qs = thread.forum_posts.select_related("author").order_by(order_field)
+        if not is_staff:
+            replies_qs = replies_qs.filter(is_hidden=False)
         return replies_qs.exclude(pk=op.pk) if op else replies_qs
 
     action_cache: dict[Any, tuple[bool, bool]] = {}
 
     def build_context(extra_errors=None):
         replies = list(get_ordered_replies())
-        reply_count = thread.forum_posts.count() - (1 if op else 0)
+        visible_posts = thread.forum_posts.all()
+        if not is_staff:
+            visible_posts = visible_posts.filter(is_hidden=False)
+        reply_count = visible_posts.count() - (1 if op else 0)
         _annotate_action_flags(request.user, thread, action_cache)
         if op is not None:
             _annotate_action_flags(request.user, op, action_cache)
@@ -375,6 +389,11 @@ def toggle_like(request, content_type_id: int, object_id: int):
     )
     if target is None:
         raise Http404("Target object does not exist.")
+    if not _is_staff_override(request.user):
+        if isinstance(target, (Thread, Post)) and target.is_hidden:
+            raise Http404("Target object does not exist.")
+        if isinstance(target, Post) and target.thread.is_hidden:
+            raise Http404("Target object does not exist.")
     if not can_like(request.user, target):
         raise PermissionDenied
 

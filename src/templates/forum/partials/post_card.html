@@ -20,7 +20,17 @@
             {% like_button post %}
           {% endif %}
           {% if post.can_report %}
-          <button class="text-nex-muted hover:text-nex-text underline text-sm min-h-[44px] px-2 cursor-pointer">Report</button>
+          <div x-data="{ reportOpen: false }" class="inline-block">
+            <button type="button"
+              class="text-nex-muted hover:text-nex-text underline text-sm min-h-[44px] px-2 cursor-pointer"
+              aria-controls="report-panel-{{ post.pk }}"
+              aria-expanded="false"
+              :aria-expanded="reportOpen.toString()"
+              @click="reportOpen = !reportOpen">Report</button>
+            <div id="report-panel-{{ post.pk }}" x-show="reportOpen" x-cloak class="mt-3">
+              {% include "moderation/report_form.html" with content_type="forum.post" object_id=post.pk %}
+            </div>
+          </div>
           {% endif %}
         </div>
       </div>

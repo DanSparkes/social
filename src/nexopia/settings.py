@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "graph",
     "forum",
     "dashboard",
+    "moderation",
 ]
 
 AUTHENTICATION_BACKENDS = [

@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+
+{% block title %}Report #{{ report.pk }} — Moderation — Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+  <div class="space-y-1.5">
+    <nav class="flex flex-wrap gap-4 text-sm" aria-label="Moderation navigation">
+      <a href="{% url 'moderation_dashboard' %}" class="underline">Dashboard</a>
+      <a href="{% url 'moderation_report_queue' %}" class="underline">Report queue</a>
+    </nav>
+    <h1 class="text-2xl font-bold">Report #{{ report.pk }}</h1>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-2xl">
+      Review content context and moderation history before applying an action.
+    </p>
+  </div>
+
+  {% if messages %}
+  <div class="space-y-3" role="status">
+    {% for message in messages %}
+    <div class="{% if 'success' in message.tags %}bevel-inset bg-nex-surface text-nex-text{% else %}bevel-inset bg-nex-surface text-[rgb(var(--nex-danger))]{% endif %} px-4 py-3.5 text-sm font-bold leading-relaxed">
+      {{ message }}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <section class="window-panel" aria-labelledby="report-summary-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">!</span>
+      <span class="window-titlebar-label">Report summary</span>
+    </div>
+    <div class="window-panel-body">
+      <h2 id="report-summary-heading" class="font-bold text-lg mb-4">Report details</h2>
+      <dl class="grid gap-3 sm:grid-cols-2 text-sm">
+        <div>
+          <dt class="text-xs uppercase tracking-wide text-nex-muted">Status</dt>
+          <dd class="font-bold">{{ report.get_status_display }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs uppercase tracking-wide text-nex-muted">Reason</dt>
+          <dd>{{ report.get_reason_code_display }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs uppercase tracking-wide text-nex-muted">Severity</dt>
+          <dd>{{ report.get_severity_display }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs uppercase tracking-wide text-nex-muted">Created</dt>
+          <dd>{{ report.created_at|date:"M j, Y H:i" }} ({{ report.created_at|timesince }} ago)</dd>
+        </div>
+        <div>
+          <dt class="text-xs uppercase tracking-wide text-nex-muted">Reporter</dt>
+          <dd>{% if report.reporter %}{{ report.reporter.username }}{% else %}Deleted user{% endif %}</dd>
+        </div>
+        <div>
+          <dt class="text-xs uppercase tracking-wide text-nex-muted">Resolved</dt>
+          <dd>
+            {% if report.resolved_at %}
+            {{ report.resolved_at|date:"M j, Y H:i" }}
+            {% if report.resolved_by %}({{ report.resolved_by.username }}){% endif %}
+            {% else %}
+            Not resolved
+            {% endif %}
+          </dd>
+        </div>
+      </dl>
+      {% if report.details %}
+      <div class="mt-4">
+        <p class="text-xs uppercase tracking-wide text-nex-muted mb-1.5">Reporter notes</p>
+        <p class="bevel-inset bg-nex-surface px-4 py-3.5 text-sm leading-relaxed break-words">{{ report.details }}</p>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="window-panel" aria-labelledby="target-content-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">=</span>
+      <span class="window-titlebar-label">Reported content</span>
+    </div>
+    <div class="window-panel-body space-y-4">
+      <h2 id="target-content-heading" class="font-bold text-lg">Content context</h2>
+      {% if detail.target_exists %}
+      <div class="space-y-2">
+        <p class="text-xs uppercase tracking-wide text-nex-muted">{{ detail.content_type_label }} · #{{ report.object_id }}</p>
+        <h3 class="font-bold text-base break-words">{{ detail.target_title }}</h3>
+        {% if detail.target_body %}
+          {% if detail.target_kind == "post" %}
+          <div class="bevel-inset bg-nex-surface px-4 py-3.5 text-sm leading-relaxed break-words">{{ detail.target_body|safe }}</div>
+          {% else %}
+          <p class="bevel-inset bg-nex-surface px-4 py-3.5 text-sm leading-relaxed break-words">{{ detail.target_body }}</p>
+          {% endif %}
+        {% endif %}
+        <dl class="grid gap-2 sm:grid-cols-2 text-sm">
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-nex-muted">Author</dt>
+            <dd>{% if detail.target_author_username %}{{ detail.target_author_username }}{% else %}Unknown{% endif %}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-nex-muted">Created</dt>
+            <dd>{% if detail.target_created_at %}{{ detail.target_created_at|date:"M j, Y H:i" }}{% else %}—{% endif %}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-nex-muted">Visibility</dt>
+            <dd>
+              {% if detail.target_is_hidden %}
+              Hidden
+              {% elif detail.target_kind == "user" %}
+              Profile
+              {% else %}
+              Visible
+              {% endif %}
+            </dd>
+          </div>
+          {% if detail.target_is_hidden %}
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-nex-muted">Hidden at</dt>
+            <dd>{% if detail.target_hidden_at %}{{ detail.target_hidden_at|date:"M j, Y H:i" }}{% else %}—{% endif %}</dd>
+          </div>
+          <div>
+            <dt class="text-xs uppercase tracking-wide text-nex-muted">Hidden by</dt>
+            <dd>{% if detail.target_hidden_by_username %}{{ detail.target_hidden_by_username }}{% else %}—{% endif %}</dd>
+          </div>
+          {% endif %}
+        </dl>
+      </div>
+      {% if detail.thread_posts %}
+      <div class="space-y-3">
+        <h3 class="font-bold text-base">Thread posts</h3>
+        {% for post in detail.thread_posts %}
+        <article class="bevel-inset bg-nex-surface px-4 py-3.5">
+          <header class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-xs text-nex-muted">
+            <span class="font-bold text-nex-text">{{ post.author.username }}</span>
+            <span>{{ post.created_at|date:"M j, Y H:i" }}</span>
+            {% if post.is_hidden %}<span class="font-bold">Hidden</span>{% endif %}
+          </header>
+          <div class="text-sm leading-relaxed break-words">{{ post.content|safe }}</div>
+        </article>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% else %}
+      <p class="text-nex-muted text-sm">The reported target no longer exists (it may have been deleted).</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="window-panel" aria-labelledby="safety-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">+</span>
+      <span class="window-titlebar-label">Safety signals</span>
+    </div>
+    <div class="window-panel-body space-y-4">
+      <h2 id="safety-heading" class="font-bold text-lg">Safety assessments</h2>
+      {% if detail.latest_assessment %}
+      <div class="bevel-inset bg-nex-surface px-4 py-3.5 space-y-1.5 text-sm">
+        <p class="font-bold">{{ detail.latest_assessment.decision|upper }} · {{ detail.latest_assessment.provider }}{% if detail.latest_assessment.is_flagged %} · flagged{% endif %}</p>
+        {% if detail.latest_assessment.toxicity_score is not None %}<p>Toxicity: {{ detail.latest_assessment.toxicity_score }}</p>{% endif %}
+        {% if detail.latest_assessment.spam_score is not None %}<p>Spam: {{ detail.latest_assessment.spam_score }}</p>{% endif %}
+        {% if detail.latest_assessment.sentiment_label %}<p>Sentiment: {{ detail.latest_assessment.sentiment_label }}</p>{% endif %}
+        {% if detail.latest_assessment.flags %}<p class="text-nex-muted">Flags: {{ detail.latest_assessment.flags|join:", " }}</p>{% endif %}
+      </div>
+      {% else %}
+      <p class="text-nex-muted text-sm">No safety assessment recorded for this target.</p>
+      {% endif %}
+      {% if detail.assessments %}
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-nex-border/40 text-xs uppercase tracking-wide text-nex-muted">
+              <th class="py-2 pr-3" scope="col">Created</th>
+              <th class="py-2 pr-3" scope="col">Provider</th>
+              <th class="py-2 pr-3" scope="col">Decision</th>
+              <th class="py-2 pr-3" scope="col">Toxicity</th>
+              <th class="py-2" scope="col">Spam</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for assessment in detail.assessments %}
+            <tr class="border-b border-nex-border/20">
+              <td class="py-2 pr-3">{{ assessment.created_at|date:"M j, Y H:i" }}</td>
+              <td class="py-2 pr-3">{{ assessment.provider }}</td>
+              <td class="py-2 pr-3">{{ assessment.get_decision_display }}</td>
+              <td class="py-2 pr-3">{{ assessment.toxicity_score|default_if_none:"—" }}</td>
+              <td class="py-2">{{ assessment.spam_score|default_if_none:"—" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% if detail.user_safety_state %}
+      <div class="bevel-inset bg-nex-surface px-4 py-3.5 text-sm space-y-1">
+        <p class="font-bold">User safety state (author)</p>
+        <p>Warnings: {{ detail.user_safety_state.warning_count }}</p>
+        <p>Limited: {% if detail.user_safety_state.is_limited %}Yes{% if detail.user_safety_state.limited_until %} until {{ detail.user_safety_state.limited_until|date:"M j, Y H:i" }}{% endif %}{% else %}No{% endif %}</p>
+        <p>Banned: {% if detail.user_safety_state.is_banned %}Yes{% else %}No{% endif %}</p>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="window-panel" aria-labelledby="prior-reports-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">#</span>
+      <span class="window-titlebar-label">Prior reports</span>
+    </div>
+    <div class="window-panel-body space-y-6">
+      <div>
+        <h2 id="prior-reports-heading" class="font-bold text-lg mb-3">Prior reports on this target</h2>
+        {% if detail.prior_target_reports %}
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead>
+              <tr class="border-b border-nex-border/40 text-xs uppercase tracking-wide text-nex-muted">
+                <th class="py-2 pr-3" scope="col">Report</th>
+                <th class="py-2 pr-3" scope="col">Reporter</th>
+                <th class="py-2 pr-3" scope="col">Reason</th>
+                <th class="py-2 pr-3" scope="col">Status</th>
+                <th class="py-2" scope="col">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in detail.prior_target_reports %}
+              <tr class="border-b border-nex-border/20">
+                <td class="py-2 pr-3"><a href="{% url 'moderation_report_detail' item.pk %}" class="underline">#{{ item.pk }}</a></td>
+                <td class="py-2 pr-3">{% if item.reporter %}{{ item.reporter.username }}{% else %}Deleted user{% endif %}</td>
+                <td class="py-2 pr-3">{{ item.get_reason_code_display }}</td>
+                <td class="py-2 pr-3">{{ item.get_status_display }}</td>
+                <td class="py-2">{{ item.created_at|date:"M j, Y H:i" }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="text-nex-muted text-sm">No other reports on this target.</p>
+        {% endif %}
+      </div>
+      <div>
+        <h2 class="font-bold text-lg mb-3">Prior reports on this author/user</h2>
+        {% if detail.prior_author_reports %}
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead>
+              <tr class="border-b border-nex-border/40 text-xs uppercase tracking-wide text-nex-muted">
+                <th class="py-2 pr-3" scope="col">Report</th>
+                <th class="py-2 pr-3" scope="col">Reporter</th>
+                <th class="py-2 pr-3" scope="col">Target</th>
+                <th class="py-2 pr-3" scope="col">Reason</th>
+                <th class="py-2 pr-3" scope="col">Status</th>
+                <th class="py-2" scope="col">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in detail.prior_author_reports %}
+              <tr class="border-b border-nex-border/20">
+                <td class="py-2 pr-3"><a href="{% url 'moderation_report_detail' item.pk %}" class="underline">#{{ item.pk }}</a></td>
+                <td class="py-2 pr-3">{% if item.reporter %}{{ item.reporter.username }}{% else %}Deleted user{% endif %}</td>
+                <td class="py-2 pr-3">{{ item.content_type.name }} #{{ item.object_id }}</td>
+                <td class="py-2 pr-3">{{ item.get_reason_code_display }}</td>
+                <td class="py-2 pr-3">{{ item.get_status_display }}</td>
+                <td class="py-2">{{ item.created_at|date:"M j, Y H:i" }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="text-nex-muted text-sm">No other reports on content by this author.</p>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="window-panel" aria-labelledby="prior-actions-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">+</span>
+      <span class="window-titlebar-label">Prior actions</span>
+    </div>
+    <div class="window-panel-body">
+      <h2 id="prior-actions-heading" class="font-bold text-lg mb-3">Prior moderation actions on this target/user</h2>
+      {% if detail.prior_actions %}
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-nex-border/40 text-xs uppercase tracking-wide text-nex-muted">
+              <th class="py-2 pr-3" scope="col">Action</th>
+              <th class="py-2 pr-3" scope="col">Actor</th>
+              <th class="py-2 pr-3" scope="col">Target</th>
+              <th class="py-2 pr-3" scope="col">Notes</th>
+              <th class="py-2" scope="col">Created</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for action in detail.prior_actions %}
+            <tr class="border-b border-nex-border/20 align-top">
+              <td class="py-2 pr-3">
+                <p class="font-bold">{{ action.get_action_type_display }}</p>
+                {% if action.report %}<p class="text-xs text-nex-muted">Report <a href="{% url 'moderation_report_detail' action.report.pk %}" class="underline">#{{ action.report.pk }}</a></p>{% endif %}
+              </td>
+              <td class="py-2 pr-3">{% if action.actor %}{{ action.actor.username }}{% else %}System{% endif %}</td>
+              <td class="py-2 pr-3">
+                {% if action.target_user %}<p>{{ action.target_user.username }}</p>{% endif %}
+                {% if action.target_content_type %}<p class="text-xs text-nex-muted">{{ action.target_content_type.name }} #{{ action.object_id }}</p>{% endif %}
+                {% if not action.target_user and not action.target_content_type %}—{% endif %}
+              </td>
+              <td class="py-2 pr-3 break-words">{{ action.notes|default:"—" }}</td>
+              <td class="py-2 whitespace-nowrap">{{ action.created_at|date:"M j, Y H:i" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-nex-muted text-sm">No prior moderation actions recorded.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="window-panel" aria-labelledby="action-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">&gt;</span>
+      <span class="window-titlebar-label">Take action</span>
+    </div>
+    <div class="window-panel-body">
+      <h2 id="action-heading" class="font-bold text-lg mb-4">Moderation action</h2>
+      {% if action_error %}
+      <div class="mb-4 bevel-inset bg-nex-surface text-[rgb(var(--nex-danger))] px-4 py-3.5 text-sm font-bold leading-relaxed" role="alert">
+        {{ action_error }}
+      </div>
+      {% endif %}
+      <form method="post" action="{% url 'moderation_report_action' report.pk %}" class="space-y-4">
+        {% csrf_token %}
+        <div>
+          <label for="action_type" class="block text-sm font-bold mb-1.5">Action</label>
+          <select id="action_type" name="action_type" class="form-field">
+            {% for value, label in action_choices %}
+            <option value="{{ value }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="notes" class="block text-sm font-bold mb-1.5">Reason note</label>
+          <textarea id="notes" name="notes" rows="4" class="form-field" placeholder="Required for hide, warn, limit, and ban."></textarea>
+        </div>
+        <div>
+          <label for="limited_until" class="block text-sm font-bold mb-1.5">Limited until (optional)</label>
+          <input id="limited_until" name="limited_until" type="datetime-local" class="form-field">
+        </div>
+        <div class="flex justify-end">
+          <button type="submit" class="btn-primary">Apply action</button>
+        </div>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock content %}

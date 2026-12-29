@@ -208,4 +208,5 @@ urlpatterns = [
         name="toggle_like",
     ),
     path("", include((_graph_urlpatterns, "graph"), namespace="graph")),
+    path("moderation/", include("moderation.urls")),
 ]
