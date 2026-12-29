@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+
+{% block title %}Report queue — Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto space-y-6">
+  <div class="space-y-1.5">
+    <nav class="flex flex-wrap gap-4 text-sm" aria-label="Moderation navigation">
+      <a href="{% url 'moderation_dashboard' %}" class="underline">Dashboard</a>
+      <a href="{% url 'moderation_report_queue' %}" class="font-bold underline" aria-current="page">Report queue</a>
+    </nav>
+    <h1 class="text-2xl font-bold">Report queue</h1>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-2xl">
+      Filter reports by status, reason, severity, age, and content type. Reporter identities are aggregated as counts.
+    </p>
+  </div>
+
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {% for value, label, count in status_rows %}
+    <a href="?status={{ value }}" class="bevel-inset bg-nex-surface px-4 py-3">
+      <p class="text-xs uppercase tracking-wide text-nex-muted">{{ label }}</p>
+      <p class="text-xl font-bold">{{ count }}</p>
+    </a>
+    {% endfor %}
+  </div>
+
+  <form method="get" action="{% url 'moderation_report_queue' %}" class="bevel-inset bg-nex-surface p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" aria-label="Filter reports">
+    <label class="flex flex-col gap-1 text-sm">
+      <span class="text-xs uppercase tracking-wide text-nex-muted">Status</span>
+      <select name="status" class="form-field">
+        <option value="">All statuses</option>
+        {% for value, label in status_choices %}
+        <option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+      <span class="text-xs uppercase tracking-wide text-nex-muted">Reason</span>
+      <select name="reason" class="form-field">
+        <option value="">All reasons</option>
+        {% for value, label in reason_choices %}
+        <option value="{{ value }}"{% if filters.reason == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+      <span class="text-xs uppercase tracking-wide text-nex-muted">Severity</span>
+      <select name="severity" class="form-field">
+        <option value="">All severities</option>
+        {% for value, label in severity_choices %}
+        <option value="{{ value }}"{% if filters.severity == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+      <span class="text-xs uppercase tracking-wide text-nex-muted">Age</span>
+      <select name="age" class="form-field">
+        <option value="">Any age</option>
+        {% for value, label in age_choices %}
+        <option value="{{ value }}"{% if filters.age == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="flex flex-col gap-1 text-sm">
+      <span class="text-xs uppercase tracking-wide text-nex-muted">Content type</span>
+      <select name="content_type" class="form-field">
+        <option value="">All content</option>
+        {% for value, label in content_type_choices %}
+        <option value="{{ value }}"{% if filters.content_type == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="sm:col-span-2 lg:col-span-5 flex flex-wrap gap-3">
+      <button type="submit" class="btn-primary text-sm">Apply filters</button>
+      <a href="{% url 'moderation_report_queue' %}" class="btn-secondary text-sm">Clear</a>
+    </div>
+  </form>
+
+  <section class="window-panel" aria-labelledby="queue-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">*</span>
+      <span class="window-titlebar-label">Reports</span>
+    </div>
+    <div class="window-panel-body">
+      <h2 id="queue-heading" class="font-bold text-lg mb-4">Matching reports ({{ rows|length }})</h2>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-nex-border/40 text-xs uppercase tracking-wide text-nex-muted">
+              <th class="py-2 pr-3" scope="col">Report</th>
+              <th class="py-2 pr-3" scope="col">Target</th>
+              <th class="py-2 pr-3" scope="col">Reports</th>
+              <th class="py-2 pr-3" scope="col">Safety</th>
+              <th class="py-2" scope="col">Activity</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+            <tr class="border-b border-nex-border/20 align-top">
+              <td class="py-3 pr-3">
+                <a href="{% url 'moderation_report_detail' row.report.pk %}" class="font-bold underline">#{{ row.report.pk }}</a>
+                <p class="text-xs text-nex-muted">{{ row.report.get_status_display }}</p>
+                <p class="text-xs text-nex-muted">{{ row.report.get_severity_display }}</p>
+              </td>
+              <td class="py-3 pr-3">
+                <p class="text-xs uppercase tracking-wide text-nex-muted">{{ row.target.kind_label }} · {{ row.report.get_reason_code_display }}</p>
+                <p class="font-bold break-words">{{ row.target.title }}</p>
+                <p class="text-sm text-nex-muted break-words">{{ row.target.snippet }}</p>
+                {% if row.target.author_username %}<p class="text-xs text-nex-muted">Author: {{ row.target.author_username }}</p>{% endif %}
+                {% if not row.target.exists %}
+                <p class="text-xs font-bold">Target deleted</p>
+                {% elif row.target.is_hidden %}
+                <p class="text-xs font-bold">Hidden</p>
+                {% endif %}
+              </td>
+              <td class="py-3 pr-3">
+                <p>{{ row.target_reporter_count }} reporter{{ row.target_reporter_count|pluralize }}</p>
+                <p class="text-xs text-nex-muted">{{ row.target_report_count }} report{{ row.target_report_count|pluralize }} on target</p>
+              </td>
+              <td class="py-3 pr-3">
+                {% if row.latest_assessment %}
+                <p class="font-bold">{{ row.latest_assessment.decision|upper }}{% if row.latest_assessment.is_flagged %} · flagged{% endif %}</p>
+                <p class="text-xs text-nex-muted">{{ row.latest_assessment.provider }}</p>
+                {% if row.latest_assessment.toxicity_score is not None %}<p class="text-xs">Toxicity: {{ row.latest_assessment.toxicity_score }}</p>{% endif %}
+                {% if row.latest_assessment.spam_score is not None %}<p class="text-xs">Spam: {{ row.latest_assessment.spam_score }}</p>{% endif %}
+                {% if row.latest_assessment.sentiment_label %}<p class="text-xs text-nex-muted">Sentiment: {{ row.latest_assessment.sentiment_label }}</p>{% endif %}
+                {% if row.latest_assessment.flags %}<p class="text-xs text-nex-muted">Flags: {{ row.latest_assessment.flags|join:", " }}</p>{% endif %}
+                {% else %}
+                <p class="text-xs text-nex-muted">No safety assessment</p>
+                {% endif %}
+              </td>
+              <td class="py-3 text-xs text-nex-muted">
+                <p>Age: {{ row.report.created_at|timesince }}</p>
+                <p>Last activity: {{ row.last_activity|timesince }} ago</p>
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="5" class="py-4 text-sm text-nex-muted">No reports match these filters.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock content %}

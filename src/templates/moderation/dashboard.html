@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+
+{% block title %}Moderation dashboard — Nexopia{% endblock title %}
+
+{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+  <div class="space-y-1.5">
+    <nav class="flex flex-wrap gap-4 text-sm" aria-label="Moderation navigation">
+      <a href="{% url 'moderation_dashboard' %}" class="font-bold underline" aria-current="page">Dashboard</a>
+      <a href="{% url 'moderation_report_queue' %}" class="underline">Report queue</a>
+    </nav>
+    <h1 class="text-2xl font-bold">Moderation dashboard</h1>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-2xl">
+      Queue health, resolution metrics, and stale reports that need review.
+    </p>
+  </div>
+
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="bevel-inset bg-nex-surface px-4 py-3.5">
+      <p class="text-xs uppercase tracking-wide text-nex-muted">Open queue</p>
+      <p class="text-2xl font-bold">{{ stats.queue_size }}</p>
+    </div>
+    <div class="bevel-inset bg-nex-surface px-4 py-3.5">
+      <p class="text-xs uppercase tracking-wide text-nex-muted">Stale &gt; 48h</p>
+      <p class="text-2xl font-bold">{{ stats.stale_count }}</p>
+    </div>
+    <div class="bevel-inset bg-nex-surface px-4 py-3.5">
+      <p class="text-xs uppercase tracking-wide text-nex-muted">Avg time to triage</p>
+      <p class="text-2xl font-bold">
+        {% if stats.time_to_triage_hours is not None %}{{ stats.time_to_triage_hours }}h{% else %}—{% endif %}
+      </p>
+    </div>
+    <div class="bevel-inset bg-nex-surface px-4 py-3.5">
+      <p class="text-xs uppercase tracking-wide text-nex-muted">Avg time to resolution</p>
+      <p class="text-2xl font-bold">
+        {% if stats.time_to_resolution_hours is not None %}{{ stats.time_to_resolution_hours }}h{% else %}—{% endif %}
+      </p>
+    </div>
+  </div>
+
+  <section class="window-panel" aria-labelledby="status-counts-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">#</span>
+      <span class="window-titlebar-label">Status counts</span>
+    </div>
+    <div class="window-panel-body">
+      <h2 id="status-counts-heading" class="font-bold text-lg mb-4">Reports by status</h2>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {% for value, label, count in stats.status_rows %}
+        <a href="{% url 'moderation_report_queue' %}?status={{ value }}" class="bevel-inset bg-nex-surface px-4 py-3">
+          <p class="text-xs uppercase tracking-wide text-nex-muted">{{ label }}</p>
+          <p class="text-xl font-bold">{{ count }}</p>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="window-panel" aria-labelledby="actions-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">+</span>
+      <span class="window-titlebar-label">Actions by type</span>
+    </div>
+    <div class="window-panel-body">
+      <h2 id="actions-heading" class="font-bold text-lg mb-4">Moderation actions by type</h2>
+      <div class="grid gap-2.5 sm:grid-cols-2">
+        {% for value, label, count in stats.action_rows %}
+        <div class="flex items-center justify-between bevel-inset bg-nex-surface px-4 py-2.5 text-sm">
+          <span class="font-bold">{{ label }}</span>
+          <span>{{ count }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="mt-4 text-xs text-nex-muted">Total recorded actions: {{ stats.total_actions }}</p>
+    </div>
+  </section>
+
+  <section class="window-panel" aria-labelledby="stale-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">!</span>
+      <span class="window-titlebar-label">Stale unresolved reports</span>
+    </div>
+    <div class="window-panel-body">
+      <h2 id="stale-heading" class="font-bold text-lg mb-4">Open reports older than 48 hours</h2>
+      {% if stats.stale_reports %}
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-nex-border/40 text-xs uppercase tracking-wide text-nex-muted">
+              <th class="py-2 pr-3" scope="col">Report</th>
+              <th class="py-2 pr-3" scope="col">Target</th>
+              <th class="py-2 pr-3" scope="col">Reason</th>
+              <th class="py-2 pr-3" scope="col">Severity</th>
+              <th class="py-2" scope="col">Age</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in stats.stale_reports %}
+            <tr class="border-b border-nex-border/20">
+              <td class="py-2.5 pr-3">
+                <a href="{% url 'moderation_report_detail' row.report.pk %}" class="font-bold underline">#{{ row.report.pk }}</a>
+              </td>
+              <td class="py-2.5 pr-3">
+                <span class="font-bold">{{ row.target.kind_label }}</span>
+                <span class="text-nex-muted">#{{ row.target.object_id }}</span>
+                {% if row.target.author_username %}<span class="text-nex-muted">by {{ row.target.author_username }}</span>{% endif %}
+              </td>
+              <td class="py-2.5 pr-3">{{ row.report.get_reason_code_display }}</td>
+              <td class="py-2.5 pr-3">{{ row.report.get_severity_display }}</td>
+              <td class="py-2.5">{{ row.report.created_at|timesince }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-nex-muted text-sm">No stale open reports.</p>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock content %}

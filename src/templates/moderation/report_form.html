@@ -1,0 +1,71 @@
+{% if report_confirmation %}
+<div
+  role="status"
+  data-report-outcome="{% if report_deduplicated %}duplicate{% else %}created{% endif %}"
+  class="bevel-inset bg-nex-surface text-nex-text px-4 py-3.5 text-sm font-bold leading-relaxed"
+>
+  {{ report_confirmation }}
+</div>
+{% else %}
+<form
+  id="report-form-{{ object_id|default:'unknown' }}"
+  method="post"
+  action="{% url 'report_content' %}"
+  hx-post="{% url 'report_content' %}"
+  hx-target="this"
+  hx-swap="outerHTML"
+  class="space-y-3"
+  aria-label="Report content"
+>
+  {% csrf_token %}
+  <input type="hidden" name="content_type" value="{% if form.content_type.value %}{{ form.content_type.value }}{% else %}{{ content_type }}{% endif %}">
+  <input type="hidden" name="object_id" value="{% if form.object_id.value %}{{ form.object_id.value }}{% else %}{{ object_id }}{% endif %}">
+
+  {% if report_error %}
+  <div role="alert" class="bevel-inset bg-nex-surface text-[rgb(var(--nex-danger))] px-4 py-3.5 text-sm font-bold leading-relaxed">
+    {{ report_error }}
+  </div>
+  {% endif %}
+  {% if form.errors %}
+  <div role="alert" class="bevel-inset bg-nex-surface text-[rgb(var(--nex-danger))] px-4 py-3.5 text-sm font-bold leading-relaxed">
+    <p>Please correct the following:</p>
+    <ul class="list-disc pl-5 mt-1.5">
+      {% for field in form %}
+        {% for error in field.errors %}
+        <li>{{ error }}</li>
+        {% endfor %}
+      {% endfor %}
+      {% for error in form.non_field_errors %}
+      <li>{{ error }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <div>
+    <label for="report-reason-{{ object_id|default:'unknown' }}" class="block text-sm font-bold text-nex-text mb-1.5">Reason</label>
+    <select id="report-reason-{{ object_id|default:'unknown' }}" name="reason_code" required class="form-field">
+      <option value="">Select a reason</option>
+      {% for value, label in reason_choices %}
+      <option value="{{ value }}"{% if form.reason_code.value == value %} selected{% endif %}>{{ label }}</option>
+      {% empty %}
+      <option value="spam">Spam</option>
+      <option value="harassment">Harassment</option>
+      <option value="hate">Hate</option>
+      <option value="sexual">Sexual</option>
+      <option value="violence">Violence</option>
+      <option value="other">Other</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div>
+    <label for="report-details-{{ object_id|default:'unknown' }}" class="block text-sm font-bold text-nex-text mb-1.5">Additional details (optional)</label>
+    <textarea id="report-details-{{ object_id|default:'unknown' }}" name="details" rows="3" maxlength="{% firstof details_max_length 2000 %}" class="form-field" placeholder="Tell moderators what's wrong (optional).">{{ form.details.value|default_if_none:"" }}</textarea>
+  </div>
+
+  <div class="flex justify-end">
+    <button type="submit" class="btn-primary">Submit report</button>
+  </div>
+</form>
+{% endif %}

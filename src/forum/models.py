@@ -3,6 +3,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import models
+from identity.models import User
 
 
 class ForumCategory(models.Model):
@@ -26,6 +27,15 @@ class Thread(models.Model):
     )
     is_locked: models.BooleanField = models.BooleanField(default=False)
     is_sticky: models.BooleanField = models.BooleanField(default=False)
+    is_hidden: models.BooleanField = models.BooleanField(default=False, db_index=True)
+    hidden_at: models.DateTimeField = models.DateTimeField(null=True, blank=True)
+    hidden_by: models.ForeignKey[User | None, User | None] = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
     created_at: models.DateTimeField = models.DateTimeField(auto_now_add=True)
     updated_at: models.DateTimeField = models.DateTimeField(auto_now=True)
 
@@ -62,6 +72,15 @@ class Post(models.Model):
         related_name="forum_posts",
     )
     content: models.TextField = models.TextField()
+    is_hidden: models.BooleanField = models.BooleanField(default=False, db_index=True)
+    hidden_at: models.DateTimeField = models.DateTimeField(null=True, blank=True)
+    hidden_by: models.ForeignKey[User | None, User | None] = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
     created_at: models.DateTimeField = models.DateTimeField(auto_now_add=True)
     updated_at: models.DateTimeField = models.DateTimeField(auto_now=True)
 

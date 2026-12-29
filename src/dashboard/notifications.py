@@ -540,6 +540,8 @@ def _post_thread_for_access(
 def _can_view_thread(
     user: User, thread: Thread, context: NotificationAccessContext | None = None
 ) -> bool:
+    if not _is_staff_override(user) and thread.is_hidden:
+        return False
     author = thread.author
     if (
         not _is_staff_override(user)
@@ -558,6 +560,8 @@ def _can_view_thread(
 def _can_view_post(
     user: User, post: Post, context: NotificationAccessContext | None = None
 ) -> bool:
+    if not _is_staff_override(user) and post.is_hidden:
+        return False
     author = post.author
     if (
         not _is_staff_override(user)
