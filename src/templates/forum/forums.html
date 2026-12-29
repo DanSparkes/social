@@ -35,11 +35,12 @@
           <label class="sr-only" for="forum-search">Search forums</label>
           <input
             id="forum-search"
-            type="text"
+            type="search"
             name="q"
+            value="{{ query }}"
             placeholder="Search forums..."
             hx-get="{% url 'search_forums' %}"
-            hx-trigger="keyup changed delay:500ms"
+            hx-trigger="input changed delay:300ms, search"
             hx-target="#category-list"
             data-form-type="other"
             autocomplete="off"
@@ -47,6 +48,12 @@
           />
         </div>
       </div>
+      <p class="mt-4 text-sm text-nex-muted">
+        Looking for something else?
+        <a href="{% url 'search' %}" class="text-nex-primary font-bold underline">Search all of Nexopia</a>
+        or
+        <a href="{% url 'explore' %}" class="text-nex-primary font-bold underline">explore active conversations</a>.
+      </p>
     </div>
   </div>
 </section>
@@ -60,7 +67,7 @@
     <div class="window-panel-body">
       <div class="mb-5">
         <h2 class="text-xl font-bold">All Forums</h2>
-        <p class="mt-1 text-sm text-nex-muted">Pick a category or start a new one.</p>
+        <p class="mt-1 text-sm text-nex-muted">Browse categories, recent activity, and topics — or start a new one.</p>
       </div>
       <div
         id="category-list"

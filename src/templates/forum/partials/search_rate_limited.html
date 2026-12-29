@@ -1,0 +1,11 @@
+<section class="window-panel" aria-labelledby="search-rate-limited-heading" role="status">
+  <div class="window-panel-body text-center space-y-4 px-6 py-10">
+    <h2 id="search-rate-limited-heading" class="text-xl font-bold">{{ rate_limit_title|default:"Search is on a short break" }}</h2>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-md mx-auto">
+      {{ rate_limit_message|default:"Too many searches right now" }} — give it a moment. Try again in about {{ retry_after }} seconds.
+    </p>
+    <p class="text-nex-muted text-sm leading-relaxed max-w-md mx-auto">
+      Meanwhile, you can wander through <a href="{% url 'forums' %}">the forums</a> or see what is happening in <a href="{% url 'explore' %}">Explore</a>.
+    </p>
+  </div>
+</section>

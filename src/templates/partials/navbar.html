@@ -9,6 +9,9 @@
         <div class="hidden md:flex items-center gap-1.5">
           <a href="{% url 'forums' %}" class="nav-link-retro">Forums</a>
           {% if request.user.is_authenticated %}
+            <a href="{% url 'search' %}" class="nav-link-retro">Search</a>
+            <a href="{% url 'explore' %}" class="nav-link-retro">Explore</a>
+            <a href="{% url 'people_directory' %}" class="nav-link-retro">People</a>
             <a href="{% url 'profile' request.user.username %}" class="nav-link-retro">Your Space</a>
             <a href="{% url 'graph:relationship_settings' %}" class="nav-link-retro">Relationships</a>
             <a href="{% url 'privacy_settings' %}" class="nav-link-retro">Privacy</a>
@@ -32,6 +35,9 @@
       <div class="flex flex-col gap-1.5">
         <a href="{% url 'forums' %}" class="nav-link-retro !min-h-[44px]">Forums</a>
         {% if request.user.is_authenticated %}
+          <a href="{% url 'search' %}" class="nav-link-retro !min-h-[44px]">Search</a>
+          <a href="{% url 'explore' %}" class="nav-link-retro !min-h-[44px]">Explore</a>
+          <a href="{% url 'people_directory' %}" class="nav-link-retro !min-h-[44px]">People</a>
           <a href="{% url 'profile' request.user.username %}" class="nav-link-retro !min-h-[44px]">Your Space</a>
           <a href="{% url 'graph:relationship_settings' %}" class="nav-link-retro !min-h-[44px]">Relationships</a>
           <a href="{% url 'privacy_settings' %}" class="nav-link-retro !min-h-[44px]">Privacy</a>

@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.db import models, transaction
-from django.http import Http404, HttpResponseNotAllowed
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, render
 from django.utils.text import slugify
 from graph.models import Block
@@ -20,9 +20,15 @@ from graph.permissions import (
     can_view_profile_posts,
 )
 from graph.services import is_blocked
+from identity.models import User
 
 from .integrity import content_type_target_exists
 from .models import ForumCategory, Like, Post, Thread
+from .search import (
+    forum_categories_for_list,
+    normalize_query,
+    search_forum_categories,
+)
 from .utils import create_reply
 
 _redis = redis.Redis.from_url(settings.CELERY_BROKER_URL, decode_responses=True)
@@ -77,28 +83,16 @@ def _annotate_action_flags(
 
 
 @login_required
-def forum_list_view(request):
+def forum_list_view(request: HttpRequest) -> HttpResponse:
     """
     List of forums.
     """
-    content_type = ContentType.objects.get_for_model(ForumCategory)
-    thread_counts = (
-        Thread.objects.filter(content_type=content_type)
-        .values("object_id")
-        .annotate(topic_count=models.Count("pk"))
-    )
-    thread_count_by_category = {
-        item["object_id"]: item["topic_count"] for item in thread_counts
-    }
-
-    categories = list(ForumCategory.objects.all())
-    for category in categories:
-        category.topic_count = thread_count_by_category.get(category.pk, 0)  # type: ignore[attr-defined]
-
+    viewer = cast(User, request.user)
+    categories = forum_categories_for_list(viewer)
     return render(
         request,
         "forum/forums.html",
-        {"categories": categories},
+        {"categories": categories, "query": ""},
     )
 
 
@@ -166,22 +160,18 @@ def create_forum_category(request):
 
 
 @login_required
-def search_forums(request):
+def search_forums(request: HttpRequest) -> HttpResponse:
     """
     Search forum categories by name or description.
     Returns filtered category list partial for HTMX.
     """
-    query = request.GET.get("q", "").strip()
-
-    if query:
-        categories = ForumCategory.objects.filter(
-            models.Q(name__icontains=query) | models.Q(description__icontains=query)
-        )
-    else:
-        categories = ForumCategory.objects.all()
-
+    query = request.GET.get("q", "")
+    viewer = cast(User, request.user)
+    categories = search_forum_categories(viewer, query)
     return render(
-        request, "forum/partials/category_list.html", {"categories": categories}
+        request,
+        "forum/partials/category_list.html",
+        {"categories": categories, "query": normalize_query(query)},
     )
 
 

@@ -64,5 +64,24 @@
     {% endif %}
   </div>
   {% endif %}
+
+  <section id="discover-panel" class="window-panel" aria-labelledby="discover-heading">
+    <div class="window-titlebar">
+      <span class="window-titlebar-icon" aria-hidden="true">★</span>
+      <span class="window-titlebar-label">discover.exe</span>
+    </div>
+    <div class="window-panel-body space-y-4">
+      <div>
+        <h2 id="discover-heading" class="text-xl font-bold">Discover</h2>
+        <p class="mt-1 text-sm text-nex-muted">Find new spaces and people on Nexopia.</p>
+      </div>
+      <div class="flex flex-wrap gap-3">
+        <a href="{% url 'search' %}" class="btn-secondary">Search</a>
+        <a href="{% url 'explore' %}" class="btn-secondary">Explore</a>
+        <a href="{% url 'people_directory' %}" class="btn-secondary">People</a>
+        <a href="{% url 'forums' %}" class="btn-secondary">Browse forums</a>
+      </div>
+    </div>
+  </section>
 </div>
 {% endblock content %}

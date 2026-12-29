@@ -29,6 +29,19 @@
         .find(row => row.startsWith('csrftoken='))
         ?.split('=')[1] || '';
     });
+    document.addEventListener('htmx:beforeSwap', function (event) {
+      var target = event.detail.target;
+      if (
+        event.detail.xhr &&
+        event.detail.xhr.status === 429 &&
+        target &&
+        target.closest &&
+        target.closest('#search-results, #people-results')
+      ) {
+        event.detail.shouldSwap = true;
+        event.detail.isError = false;
+      }
+    });
     if (window.htmx) {
       htmx.onLoad(function (content) {
         if (window.Alpine) {

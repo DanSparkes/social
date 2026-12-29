@@ -32,6 +32,7 @@ from dashboard.views import (
 from django.contrib import admin
 from django.contrib.auth.views import LogoutView
 from django.urls import URLPattern, URLResolver, include, path
+from forum import discovery_views
 from forum.views import (
     create_forum_category,
     create_thread,
@@ -194,6 +195,13 @@ urlpatterns = [
         thread_detail_view,
         name="thread_detail",
     ),
+    path("search/", discovery_views.search_view, name="search"),
+    path(
+        "people/",
+        discovery_views.people_directory_view,
+        name="people_directory",
+    ),
+    path("explore/", discovery_views.explore_view, name="explore"),
     path(
         "like/<int:content_type_id>/<int:object_id>/",
         toggle_like,
