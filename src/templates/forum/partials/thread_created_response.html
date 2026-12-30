@@ -18,6 +18,6 @@
 
 <div hx-swap-oob="outerHTML:#thread-empty-state"></div>
 
-{% with hide_title=hide_title|default:False default_title=default_title|default:'' %}
-  {% include "forum/partials/create_thread_form.html" with category=category hide_title=hide_title default_title=default_title %}
+{% with hide_title=hide_title|default:False default_title=default_title|default:'' submit_label=submit_label|default:'' %}
+  {% include "forum/partials/create_thread_form.html" with category=category hide_title=hide_title default_title=default_title submit_label=submit_label %}
 {% endwith %}

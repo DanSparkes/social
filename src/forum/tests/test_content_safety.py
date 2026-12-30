@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from unittest.mock import patch
 
 import pytest
@@ -186,6 +187,133 @@ class TestRenderPostContent:
 
         assert rendered == "<p>hi <strong>there</strong></p>"
 
+    def test_escapes_plain_text_and_preserves_linebreaks(self) -> None:
+        rendered = render_post_content("2 < 3 & 4\nline2\n\npara2")
+
+        assert isinstance(rendered, SafeString)
+        assert rendered == "<p>2 &lt; 3 &amp; 4<br>line2</p><p>para2</p>"
+
+    def test_plain_text_is_not_double_escaped(self) -> None:
+        rendered = render_post_content("Hello & friends")
+
+        assert rendered == "<p>Hello &amp; friends</p>"
+        assert "&amp;amp;" not in rendered
+
+    def test_renders_quill_html_without_double_wrapping(self) -> None:
+        rendered = render_post_content(
+            "<p>Hello <strong>world</strong> &amp; friends</p>"
+        )
+
+        assert isinstance(rendered, SafeString)
+        assert rendered == "<p>Hello <strong>world</strong> &amp; friends</p>"
+        assert "<p><p>" not in rendered
+
+    def test_renders_quill_formatting_links_and_code(self) -> None:
+        rendered = str(
+            render_post_content(
+                '<p>Hello <em>there</em> <a href="https://example.com" '
+                'rel="noopener noreferrer" target="_blank">link</a></p>'
+                "<ul><li>one</li></ul>"
+                '<pre class="ql-syntax" spellcheck="false">code</pre>'
+            )
+        )
+
+        assert "<em>there</em>" in rendered
+        assert (
+            '<a href="https://example.com" rel="noopener noreferrer">link</a>'
+            in rendered
+        )
+        assert "<ul><li>one</li></ul>" in rendered
+        assert "<pre>code</pre>" in rendered
+
+    def test_strips_script_and_event_handlers(self) -> None:
+        rendered = str(
+            render_post_content(
+                "<p>hi</p><script>alert(1)</script>"
+                "<img src=x onerror=alert(1)>"
+                '<p onclick="alert(1)">bye</p>'
+            )
+        )
+
+        assert rendered == "<p>hi</p><p>bye</p>"
+        assert "script" not in rendered
+        assert "alert(1)" not in rendered
+        assert "onerror" not in rendered
+        assert "onclick" not in rendered
+
+    def test_blocks_javascript_urls(self) -> None:
+        rendered = str(
+            render_post_content('<p><a href="javascript:alert(1)">click</a></p>')
+        )
+
+        assert "javascript:" not in rendered
+        assert "href=" not in rendered
+        assert "click" in rendered
+
+    def test_removes_dangerous_tags(self) -> None:
+        rendered = str(
+            render_post_content(
+                '<iframe src="https://evil.example"></iframe>'
+                '<object data="x"></object><style>body{}</style>'
+                "<svg onload=alert(1)></svg><p>safe</p>"
+            )
+        )
+
+        assert rendered == "<p>safe</p>"
+
+    def test_escaped_angle_brackets_stay_escaped(self) -> None:
+        rendered = str(
+            render_post_content("<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>")
+        )
+
+        assert rendered == "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>"
+        assert "<script" not in rendered
+
+    @pytest.mark.parametrize(
+        "content",
+        ["hello @alice.", "<p>hello @alice.</p>"],
+    )
+    def test_links_mention_with_trailing_period(self, content: str) -> None:
+        _make_user("alice")
+
+        rendered = str(render_post_content(content))
+
+        assert '<a class="mention" href="/u/alice/">@alice</a>.' in rendered
+        assert "@alice." not in rendered
+
+    def test_links_mention_with_internal_dot_and_trailing_period(self) -> None:
+        _make_user("alice.smith")
+
+        rendered = str(render_post_content("hi @alice.smith."))
+
+        assert '<a class="mention" href="/u/alice.smith/">@alice.smith</a>.' in rendered
+        assert "@alice.smith." not in rendered
+
+    def test_links_mention_inside_quill_formatting(self) -> None:
+        _make_user("alice")
+
+        rendered = str(render_post_content("<p>Hello <strong>@alice</strong>!</p>"))
+
+        assert rendered == (
+            '<p>Hello <strong><a class="mention" href="/u/alice/">@alice</a>'
+            "</strong>!</p>"
+        )
+
+    def test_mention_markup_is_sanitized_and_not_nested(self) -> None:
+        _make_user("alice")
+
+        rendered = str(
+            render_post_content(
+                '<p><a href="javascript:alert(1)" onclick="alert(2)">@alice</a> '
+                "@alice.</p>"
+            )
+        )
+
+        assert "javascript:" not in rendered
+        assert "onclick" not in rendered
+        assert rendered.count('<a class="mention"') == 1
+        assert '<a class="mention" href="/u/alice/">@alice</a>.' in rendered
+
     def test_links_existing_mention(self) -> None:
         _make_user("alice")
 
@@ -239,6 +367,44 @@ class TestRenderPostContent:
 
         assert "@target" in rendered
         assert "<a" not in rendered
+
+    def test_escapes_rendered_link_attributes(self) -> None:
+        rendered = str(
+            render_post_content(
+                '<p><a href="https://example.com/?a=1&amp;b=2" '
+                "title=\"say &quot;hi&quot; &amp; 'bye'\">link</a></p>"
+            )
+        )
+
+        assert (
+            '<a href="https://example.com/?a=1&amp;b=2" '
+            'title="say &quot;hi&quot; &amp; &#x27;bye&#x27;" '
+            'rel="noopener noreferrer">link</a>'
+        ) in rendered
+
+    def test_escaped_link_title_cannot_break_out_of_attribute(self) -> None:
+        rendered = str(
+            render_post_content(
+                '<p><a href="https://example.com" '
+                'title="safe&quot; onmouseover=&quot;alert(1)">link</a></p>'
+            )
+        )
+
+        assert 'title="safe&quot; onmouseover=&quot;alert(1)"' in rendered
+        assert '" onmouseover="' not in rendered
+
+    def test_preserves_anchor_and_renders_void_tags(self) -> None:
+        _make_user("alice")
+
+        rendered = str(
+            render_post_content('<p><a href="https://example.com">@alice</a><br/></p>')
+        )
+
+        assert rendered == (
+            '<p><a href="https://example.com" rel="noopener noreferrer">'
+            "@alice</a><br></p>"
+        )
+        assert 'class="mention"' not in rendered
 
     def test_render_post_content_filter_accepts_mention_context(self) -> None:
         viewer = _make_user("viewer")
@@ -310,6 +476,20 @@ class TestExtractMentions:
         mentions = extract_mentions("email test@example.com and @alice")
 
         assert [u.username for u in mentions] == ["alice"]
+
+    def test_excludes_trailing_sentence_period(self) -> None:
+        alice = _make_user("alice")
+
+        mentions = extract_mentions("hello @alice. and @alice!")
+
+        assert mentions == [alice]
+
+    def test_keeps_internal_dots_in_usernames(self) -> None:
+        user = _make_user("alice.smith")
+
+        mentions = extract_mentions("hello @alice.smith.")
+
+        assert mentions == [user]
 
     def test_resolves_case_insensitively(self) -> None:
         alice = _make_user("Alice")
@@ -406,3 +586,80 @@ class TestNotifyMentions:
         )
 
         assert [u.pk for u in notified] == [mentioned.pk]
+
+    def test_does_not_log_processed_without_mentions(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        actor = _make_user("actor")
+        post = _make_post(actor)
+
+        with caplog.at_level(logging.INFO, logger="forum.content"):
+            notified = notify_mentions(
+                actor=actor,
+                content="hello world",
+                target=post,
+                viewer=actor,
+            )
+
+        assert notified == []
+        records = [
+            record for record in caplog.records if record.name == "forum.content"
+        ]
+        assert [
+            record
+            for record in records
+            if record.getMessage() == "forum.mentions.processed"
+        ] == []
+
+    def test_logs_mention_usage_without_pii(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        actor = _make_user("actor-secret")
+        mentioned = _make_user("mentioned-secret")
+        post = _make_post(actor)
+        _set_privacy(
+            mentioned,
+            who_can_mention_me=(
+                UserPrivacySettings.MentionChoice.EVERYONE_AUTHENTICATED
+            ),
+        )
+
+        with caplog.at_level(logging.INFO, logger="forum.content"):
+            notified = notify_mentions(
+                actor=actor,
+                content="hello @mentioned-secret private body text",
+                target=post,
+                viewer=actor,
+            )
+
+        assert [u.pk for u in notified] == [mentioned.pk]
+        records = [
+            record for record in caplog.records if record.name == "forum.content"
+        ]
+        processed = [
+            record
+            for record in records
+            if record.getMessage() == "forum.mentions.processed"
+        ]
+        assert len(processed) == 1
+        assert getattr(processed[0], "actor_id", None) == actor.pk
+        assert getattr(processed[0], "target_type", None) == "forum.post"
+        assert getattr(processed[0], "target_id", None) == post.pk
+        assert getattr(processed[0], "mention_count", None) == 1
+        assert getattr(processed[0], "notified_count", None) == 1
+        notified_records = [
+            record
+            for record in records
+            if record.getMessage() == "forum.mentions.notified"
+        ]
+        assert len(notified_records) == 1
+        assert getattr(notified_records[0], "actor_id", None) == actor.pk
+        assert getattr(notified_records[0], "recipient_id", None) == mentioned.pk
+        assert getattr(notified_records[0], "target_type", None) == "forum.post"
+        assert getattr(notified_records[0], "target_id", None) == post.pk
+        rendered = " ".join(
+            str(value) for record in records for value in vars(record).values()
+        )
+        assert "actor-secret" not in rendered
+        assert "mentioned-secret" not in rendered
+        assert "private body" not in rendered

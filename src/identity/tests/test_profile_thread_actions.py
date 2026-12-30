@@ -15,7 +15,9 @@ from django.urls import reverse
 from django.utils import timezone
 from forum.models import ForumCategory, Post, Thread
 from forum.tests.test_forum import FakeRedis
+from graph.models import Block
 from graph.permissions import can_manage_profile_thread
+from graph.services import is_blocked
 from identity.models import UserPrivacySettings
 
 User = get_user_model()
@@ -318,6 +320,50 @@ class TestProfileViewThreadContext:
         }
         assert visible.pk in thread_ids
         assert hidden.pk not in thread_ids
+
+    @pytest.mark.parametrize("blocker_is_viewer", [True, False])
+    def test_profile_view_excludes_threads_from_blocked_authors(
+        self, blocker_is_viewer: bool
+    ) -> None:
+        owner = _make_user("owner")
+        viewer = _make_user("viewer")
+        blocked = _make_user("blocked")
+        allowed = _make_user("allowed")
+        first_blocked = _make_profile_thread(owner, author=blocked, title="first")
+        second_blocked = _make_profile_thread(owner, author=blocked, title="second")
+        allowed_thread = _make_profile_thread(owner, author=allowed, title="allowed")
+        Block.objects.create(
+            blocker=viewer if blocker_is_viewer else blocked,
+            blocked=blocked if blocker_is_viewer else viewer,
+        )
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        thread_ids = {thread.pk for thread in response.context["threads"]} | {
+            thread.pk for thread in response.context["pinned_threads"]
+        }
+        assert thread_ids == {allowed_thread.pk}
+        assert first_blocked.pk not in thread_ids
+        assert second_blocked.pk not in thread_ids
+
+    def test_profile_view_checks_blocks_once_per_distinct_author(self) -> None:
+        owner = _make_user("owner")
+        viewer = _make_user("viewer")
+        blocked = _make_user("blocked")
+        allowed = _make_user("allowed")
+        for index in range(3):
+            _make_profile_thread(owner, author=blocked, title=f"blocked-{index}")
+            _make_profile_thread(owner, author=allowed, title=f"allowed-{index}")
+        Block.objects.create(blocker=viewer, blocked=blocked)
+
+        with patch("identity.views.is_blocked", wraps=is_blocked) as block_check:
+            response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        checked_author_ids = {call.args[1].pk for call in block_check.call_args_list}
+        assert checked_author_ids == {blocked.pk, allowed.pk}
+        assert block_check.call_count == 2
 
     def test_profile_view_owner_sees_hidden_threads_with_manage_map(self) -> None:
         owner = _make_user("owner")

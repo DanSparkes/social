@@ -461,7 +461,45 @@ class TestCreateProfileThread:
         response = _client_for(viewer).get(url)
 
         assert response.status_code == 200
-        assert b"<form" in response.content
+        content = response.content.decode()
+        assert "<form" in content
+        assert ">Post</button>" in content
+        assert "Create Topic" not in content
+
+    def test_post_creation_logs_structured_ids_without_pii(self, owner, viewer, caplog):
+        _relate(viewer, owner, Tier.MUTUAL)
+
+        with caplog.at_level(logging.INFO, logger="identity.views"):
+            response = self._post(
+                _client_for(viewer),
+                owner,
+                {
+                    "title": "private title words",
+                    "content": "<p>private body content</p>",
+                },
+            )
+
+        assert response.status_code == 200
+        thread = Thread.objects.get()
+        post = Post.objects.get()
+        records = [
+            record
+            for record in caplog.records
+            if record.name == "identity.views"
+            and record.getMessage() == "identity.profile_post.created"
+        ]
+        assert len(records) == 1
+        record = records[0]
+        assert getattr(record, "actor_id", None) == viewer.pk
+        assert getattr(record, "profile_owner_id", None) == owner.pk
+        assert getattr(record, "thread_id", None) == thread.pk
+        assert getattr(record, "post_id", None) == post.pk
+        rendered = " ".join(
+            str(value) for record in records for value in vars(record).values()
+        )
+        assert "private title words" not in rendered
+        assert "private body content" not in rendered
+        assert "viewer@example.com" not in rendered
 
 
 @pytest.mark.django_db

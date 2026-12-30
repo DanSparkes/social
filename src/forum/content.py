@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import logging
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -13,7 +14,9 @@ from django.utils.safestring import SafeString
 if TYPE_CHECKING:
     from identity.models import User
 
-MENTION_RE = re.compile(r"(?<![\w@.+-])@(?P<username>[\w.@+-]+)")
+logger = logging.getLogger(__name__)
+
+MENTION_RE = re.compile(r"(?<![\w@.+-])@(?P<username>[\w@+-]+(?:\.[\w@+-]+)*)")
 _HTML_TAG_RE = re.compile(r"<[a-zA-Z][^>]*>")
 _URL_SCHEME_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*):")
 _URL_CONTROL_CHARS_RE = re.compile(r"[\x00-\x20\x7f]+")
@@ -177,6 +180,7 @@ class _RichTextSanitizer(HTMLParser):
         self._parts: list[str] = []
         self._open_tags: list[str] = []
         self._suppressed_tags: list[str] = []
+        self._dropped_anchor_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag = tag.lower()
@@ -191,8 +195,16 @@ class _RichTextSanitizer(HTMLParser):
                 None,
             )
             if href is None or not _is_safe_href(href):
+                self._dropped_anchor_depth += 1
                 return
-            self._parts.append(f'<a href="{escape(href)}" rel="noopener noreferrer">')
+            title = next(
+                (value for name, value in attrs if name.lower() == "title"),
+                None,
+            )
+            title_attr = f' title="{escape(title)}"' if title is not None else ""
+            self._parts.append(
+                f'<a href="{escape(href)}"{title_attr} rel="noopener noreferrer">'
+            )
             self._open_tags.append(tag)
             return
         self._parts.append(f"<{tag}>")
@@ -211,6 +223,9 @@ class _RichTextSanitizer(HTMLParser):
                     if self._suppressed_tags.pop() == tag:
                         break
             return
+        if tag == "a" and self._dropped_anchor_depth > 0:
+            self._dropped_anchor_depth -= 1
+            return
         if tag not in self._open_tags:
             return
         while self._open_tags:
@@ -221,6 +236,9 @@ class _RichTextSanitizer(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         if self._suppressed_tags or not data:
+            return
+        if self._dropped_anchor_depth > 0 or "a" in self._open_tags:
+            self._parts.append(str(escape(data)))
             return
         self._parts.append(_render_inline(data, self._users_by_name, self._viewer))
 
@@ -268,6 +286,21 @@ def render_post_content(
     )  # nosec B703 - allowlisted tags and escaped text
 
 
+def _numeric_id(value: Any) -> int | None:
+    pk = getattr(value, "pk", None)
+    if isinstance(pk, int) and not isinstance(pk, bool):
+        return pk
+    return None
+
+
+def _target_type(target: Any) -> str:
+    meta = getattr(target, "_meta", None)
+    label = getattr(meta, "label_lower", None)
+    if isinstance(label, str):
+        return label
+    return type(target).__name__
+
+
 def notify_mentions(
     *,
     actor: Any,
@@ -280,11 +313,15 @@ def notify_mentions(
     if not hasattr(Notification, "Verb") or not hasattr(Notification.Verb, "MENTION"):
         return []
 
+    actor_id = _numeric_id(actor)
+    target_type = _target_type(target)
+    target_id = _numeric_id(target)
     mentions = extract_mentions(content)
     notified: list[Any] = []
+    if not mentions:
+        return notified
     for user in mentions:
-        user_id = getattr(user, "pk", None)
-        actor_id = getattr(actor, "pk", None)
+        user_id = _numeric_id(user)
         if user_id is None or (actor_id is not None and user_id == actor_id):
             continue
         if viewer is not None and not _can_link_mention(viewer, user):
@@ -298,4 +335,23 @@ def notify_mentions(
             target=target,
         )
         notified.append(user)
+        logger.info(
+            "forum.mentions.notified",
+            extra={
+                "actor_id": actor_id,
+                "recipient_id": user_id,
+                "target_type": target_type,
+                "target_id": target_id,
+            },
+        )
+    logger.info(
+        "forum.mentions.processed",
+        extra={
+            "actor_id": actor_id,
+            "target_type": target_type,
+            "target_id": target_id,
+            "mention_count": len(mentions),
+            "notified_count": len(notified),
+        },
+    )
     return notified

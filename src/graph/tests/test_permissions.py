@@ -457,6 +457,8 @@ class TestCanReplyToThread:
         author = _make_user("author")
         profile_owner = _make_user("profile_owner")
         viewer = _make_user("viewer")
+        _set_privacy(profile_owner, who_can_post_on_profile=PostChoice.KNOWN)
+        _relate(viewer, profile_owner, Tier.KNOWN)
         thread = _reply_thread(
             author,
             choice=ReplyChoice.EVERYONE_AUTHENTICATED,
@@ -471,6 +473,105 @@ class TestCanReplyToThread:
         block.removed_by = block.blocker
         block.save(update_fields=["removed_at", "removed_by"])
         assert permissions.can_reply_to_thread(viewer, thread) is True  # nosec B101
+
+    @pytest.mark.parametrize(
+        ("owner_choice", "tier", "expected"),
+        [
+            (PostChoice.KNOWN, None, False),
+            (PostChoice.KNOWN, Tier.KNOWN, True),
+            (PostChoice.MUTUALS, Tier.KNOWN, False),
+            (PostChoice.MUTUALS, Tier.MUTUAL, True),
+            (PostChoice.TRUSTED, Tier.MUTUAL, False),
+            (PostChoice.TRUSTED, Tier.TRUSTED, True),
+            (PostChoice.NO_ONE, Tier.TRUSTED, False),
+        ],
+    )
+    def test_profile_owner_post_policy_governs_guest_thread(
+        self, owner_choice, tier, expected
+    ):
+        author = _make_user("author")
+        profile_owner = _make_user("profile_owner")
+        viewer = _make_user("viewer")
+        _set_privacy(profile_owner, who_can_post_on_profile=owner_choice)
+        if tier is not None:
+            _relate(viewer, profile_owner, tier)
+        thread = _reply_thread(
+            author,
+            choice=ReplyChoice.EVERYONE_AUTHENTICATED,
+            profile_owner=profile_owner,
+        )
+        assert permissions.can_reply_to_thread(viewer, thread) is expected  # nosec B101
+
+    def test_profile_owner_self_allowed_even_when_space_post_disallowed(self):
+        author = _make_user("author")
+        profile_owner = _make_user("profile_owner")
+        _set_privacy(profile_owner, who_can_post_on_profile=PostChoice.NO_ONE)
+        thread = _reply_thread(
+            author,
+            choice=ReplyChoice.MUTUALS,
+            profile_owner=profile_owner,
+        )
+        assert (
+            permissions.can_reply_to_thread(profile_owner, thread) is True
+        )  # nosec B101
+
+    def test_guest_thread_author_self_allowed_when_space_post_disallowed(self):
+        author = _make_user("author")
+        profile_owner = _make_user("profile_owner")
+        _set_privacy(profile_owner, who_can_post_on_profile=PostChoice.NO_ONE)
+        thread = _reply_thread(
+            author,
+            choice=ReplyChoice.MUTUALS,
+            profile_owner=profile_owner,
+        )
+        assert permissions.can_reply_to_thread(author, thread) is True  # nosec B101
+
+    @pytest.mark.parametrize("locked", [False, True])
+    def test_guest_thread_author_self_allowed_even_when_locked(self, locked):
+        author = _make_user("author")
+        profile_owner = _make_user("profile_owner")
+        _set_privacy(profile_owner, who_can_post_on_profile=PostChoice.NO_ONE)
+        thread = _reply_thread(
+            author,
+            choice=ReplyChoice.MUTUALS,
+            profile_owner=profile_owner,
+            locked=locked,
+        )
+        assert permissions.can_reply_to_thread(author, thread) is True  # nosec B101
+
+    def test_profile_owner_denied_on_locked_guest_thread(self, caplog):
+        author = _make_user("author")
+        profile_owner = _make_user("profile_owner")
+        thread = _reply_thread(
+            author,
+            choice=ReplyChoice.EVERYONE_AUTHENTICATED,
+            profile_owner=profile_owner,
+            locked=True,
+        )
+        with caplog.at_level(logging.INFO, logger="graph.permissions"):
+            assert (
+                permissions.can_reply_to_thread(profile_owner, thread) is False
+            )  # nosec B101
+        records = [
+            record
+            for record in _records(caplog)
+            if _extra(record, "reason_code") == "locked"
+        ]
+        assert len(records) == 1  # nosec B101
+        assert _extra(records[0], "action") == "reply_to_thread"  # nosec B101
+        assert _extra(records[0], "actor_id") == profile_owner.pk  # nosec B101
+
+    def test_guest_profile_thread_missing_owner_settings_denies(self):
+        author = _make_user("author")
+        profile_owner = _make_user("profile_owner")
+        viewer = _make_user("viewer")
+        thread = _reply_thread(
+            author,
+            choice=ReplyChoice.EVERYONE_AUTHENTICATED,
+            profile_owner=profile_owner,
+        )
+        _delete_privacy(profile_owner)
+        assert permissions.can_reply_to_thread(viewer, thread) is False  # nosec B101
 
     @pytest.mark.parametrize("from_owner", [True, False])
     def test_trusted_reply_direction_agnostic(self, from_owner):

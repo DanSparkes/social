@@ -42,6 +42,7 @@ from graph.permissions import (
     can_view_profile,
     can_view_profile_posts,
 )
+from graph.services import is_blocked
 from identity.access import (
     ACCOUNT_STATE_ACTIVE,
     accept_invitation,
@@ -722,12 +723,22 @@ def profile_view(request, username):
                 include_hidden=can_see_hidden_posts,
             )
         )
-        visible_threads = [
-            thread
-            for thread in all_threads
-            if (not thread.is_hidden or is_owner_or_staff)
-            and (can_see_hidden_posts or bool(thread.forum_posts.all()))
-        ]
+        is_staff_viewer = bool(
+            getattr(request.user, "is_staff", False)
+            or getattr(request.user, "is_superuser", False)
+        )
+        blocked_authors: dict[Any, bool] = {}
+        visible_threads: list[Any] = []
+        for thread in all_threads:
+            if not is_owner_or_staff and thread.is_hidden:
+                continue
+            if not is_staff_viewer:
+                author_id = getattr(thread.author, "pk", None)
+                if author_id not in blocked_authors:
+                    blocked_authors[author_id] = is_blocked(viewer, thread.author)
+                if blocked_authors[author_id]:
+                    continue
+            visible_threads.append(thread)
         pinned_threads = sorted(
             [thread for thread in visible_threads if thread.is_pinned],
             key=lambda thread: (
@@ -818,6 +829,7 @@ def _profile_thread_reply_context(
     request: HttpRequest,
     thread: Thread,
     *,
+    profile_user: User,
     can_see_hidden_posts: bool,
     reply_error: str = "",
     reply_content: str = "",
@@ -833,6 +845,7 @@ def _profile_thread_reply_context(
             request.user, post, action_cache
         )
     return {
+        "profile_user": profile_user,
         "thread": thread,
         "thread_posts": posts,
         "mention_context": MentionRenderContext(
@@ -980,6 +993,7 @@ def profile_thread_reply(request: HttpRequest, thread_pk: int) -> HttpResponse:
             _profile_thread_reply_context(
                 request,
                 thread,
+                profile_user=profile_user,
                 can_see_hidden_posts=is_owner_or_staff,
                 reply_error="Reply content cannot be empty.",
                 reply_content=content,
@@ -1004,6 +1018,7 @@ def profile_thread_reply(request: HttpRequest, thread_pk: int) -> HttpResponse:
             _profile_thread_reply_context(
                 request,
                 thread,
+                profile_user=profile_user,
                 can_see_hidden_posts=is_owner_or_staff,
             ),
         )
@@ -1044,6 +1059,7 @@ def create_profile_thread(request, user_id: int):
                     "category": category_proxy,
                     "hide_title": True,
                     "default_title": title,
+                    "submit_label": "Post",
                 },
             )
 
@@ -1055,6 +1071,15 @@ def create_profile_thread(request, user_id: int):
                 title,
                 content,
             )
+        logger.info(
+            "identity.profile_post.created",
+            extra={
+                "actor_id": request.user.pk,
+                "profile_owner_id": profile_user.pk,
+                "thread_id": thread.pk,
+                "post_id": post.pk,
+            },
+        )
 
         post_target = cast(Any, post)
         post_target.can_like, post_target.can_report = action_flags(request.user, post)
@@ -1063,6 +1088,7 @@ def create_profile_thread(request, user_id: int):
             request,
             "forum/partials/thread_created_response.html",
             {
+                "profile_user": profile_user,
                 "thread": thread,
                 "category": category_proxy,
                 "profile_thread_oob": True,
@@ -1081,6 +1107,7 @@ def create_profile_thread(request, user_id: int):
                 ),
                 "hide_title": True,
                 "default_title": title,
+                "submit_label": "Post",
             },
         )
         response["HX-Trigger"] = json.dumps(
@@ -1095,6 +1122,7 @@ def create_profile_thread(request, user_id: int):
             "category": category_proxy,
             "hide_title": True,
             "default_title": f"Post in {profile_user.username}'s space",
+            "submit_label": "Post",
         },
     )
 

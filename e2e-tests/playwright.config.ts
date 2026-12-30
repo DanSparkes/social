@@ -33,6 +33,8 @@ export default defineConfig({
     command: [
       run(['manage.py', 'migrate', '--noinput']),
       run([seedScript]),
+      // test_settings disables DEBUG; --insecure keeps runserver serving
+      // staticfiles (output.css, quill-editor.js) during the E2E suite.
       run(['manage.py', 'runserver', '--noreload', '--insecure', '127.0.0.1:8123']),
     ].join(' && '),
     cwd: path.join(repoRoot, 'src'),

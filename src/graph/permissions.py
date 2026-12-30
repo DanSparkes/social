@@ -305,16 +305,20 @@ def can_post_on_profile(viewer: Any, owner: Any, *, audit: bool = True) -> bool:
 def can_reply_to_thread(viewer: Any, thread: Any, *, audit: bool = True) -> bool:
     """Return whether ``viewer`` may reply to ``thread``.
 
-    Self (thread author) and staff pass first. Otherwise the viewer must be
-    signed in, the thread must have an author with privacy settings, neither
-    the author nor a profile owner targeted by the thread may be blocked, the
-    thread must not be locked, and the author's reply policy must allow the
-    viewer's tier.
+    Thread authors and staff pass first; profile-space owners may also reply to
+    unlocked threads in their own space. Otherwise the viewer must be signed in,
+    the thread must have an author, the thread must not be locked, the author
+    must have privacy settings, neither the author nor a profile owner targeted
+    by the thread may be blocked, and the author's reply policy must allow the
+    viewer's tier. For guest profile-space threads (thread parent is a different
+    user), the profile owner's ``who_can_post_on_profile`` policy must also allow
+    the viewer.
     """
     action = "reply_to_thread"
     author = _safe_attr(thread, "author")
     thread_pk = _pk(thread)
     target_id = thread_pk if thread_pk is not None else _pk(author)
+    profile_owner = _thread_profile_owner(thread)
     if _is_self(viewer, author):
         return True
     if _is_staff(viewer):
@@ -323,31 +327,48 @@ def can_reply_to_thread(viewer: Any, thread: Any, *, audit: bool = True) -> bool
         return _deny(action, viewer, target_id, "anonymous", audit=audit)
     if author is None:
         return _deny(action, viewer, target_id, "author_missing", audit=audit)
+    if _safe_attr(thread, "is_locked"):
+        return _deny(action, viewer, target_id, "locked", audit=audit)
+    if profile_owner is not None and _is_self(viewer, profile_owner):
+        return True
     privacy = _get_privacy_settings(author)
     if privacy is None:
         return _deny(action, viewer, target_id, "settings_missing", audit=audit)
     if is_blocked(viewer, author):
         return _deny(action, viewer, target_id, "blocked", audit=audit)
-    profile_owner = _thread_profile_owner(thread)
-    if (
-        profile_owner is not None
-        and _pk(profile_owner) != _pk(author)
-        and is_blocked(viewer, profile_owner)
-    ):
+    guest_profile_thread = profile_owner is not None and _pk(profile_owner) != _pk(
+        author
+    )
+    if guest_profile_thread and is_blocked(viewer, profile_owner):
         return _deny(action, viewer, target_id, "blocked", audit=audit)
-    if _safe_attr(thread, "is_locked"):
-        return _deny(action, viewer, target_id, "locked", audit=audit)
     choice = privacy.who_can_reply_to_my_threads
     if choice == UserPrivacySettings.ReplyChoice.EVERYONE_AUTHENTICATED:
-        return True
-    if choice == UserPrivacySettings.ReplyChoice.MUTUALS:
-        required = Tier.MUTUAL
+        pass
+    elif choice == UserPrivacySettings.ReplyChoice.MUTUALS:
+        if not _tier_at_least(viewer, author, Tier.MUTUAL):
+            return _deny(action, viewer, target_id, "tier_insufficient", audit=audit)
     elif choice == UserPrivacySettings.ReplyChoice.TRUSTED:
-        required = Tier.TRUSTED
+        if not _tier_at_least(viewer, author, Tier.TRUSTED):
+            return _deny(action, viewer, target_id, "tier_insufficient", audit=audit)
     else:
         return _deny(action, viewer, target_id, "invalid_setting", audit=audit)
-    if not _tier_at_least(viewer, author, required):
-        return _deny(action, viewer, target_id, "tier_insufficient", audit=audit)
+    if guest_profile_thread:
+        owner_privacy = _get_privacy_settings(profile_owner)
+        if owner_privacy is None:
+            return _deny(action, viewer, target_id, "settings_missing", audit=audit)
+        owner_choice = owner_privacy.who_can_post_on_profile
+        if owner_choice == UserPrivacySettings.PostOnProfile.NO_ONE:
+            return _deny(action, viewer, target_id, "setting_disallows", audit=audit)
+        if owner_choice == UserPrivacySettings.PostOnProfile.KNOWN:
+            required = Tier.KNOWN
+        elif owner_choice == UserPrivacySettings.PostOnProfile.MUTUALS:
+            required = Tier.MUTUAL
+        elif owner_choice == UserPrivacySettings.PostOnProfile.TRUSTED:
+            required = Tier.TRUSTED
+        else:
+            return _deny(action, viewer, target_id, "invalid_setting", audit=audit)
+        if not _tier_at_least(viewer, profile_owner, required):
+            return _deny(action, viewer, target_id, "tier_insufficient", audit=audit)
     return True
 
 

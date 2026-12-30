@@ -38,6 +38,7 @@ from forum.views import (
     create_thread,
     forum_detail_view,
     forum_list_view,
+    profile_thread_detail_view,
     search_forums,
     thread_detail_view,
     toggle_like,
@@ -177,6 +178,11 @@ urlpatterns = [
     ),
     path("verify/<str:invite_code>/", register, name="register"),
     path("u/<str:username>/", profile_view, name="profile"),
+    path(
+        "u/<str:username>/threads/<int:thread_pk>/",
+        profile_thread_detail_view,
+        name="profile_thread_detail",
+    ),
     path("u/<str:username>/edit/", profile_edit_view, name="profile_edit"),
     path(
         "u/<int:user_id>/threads/new/",

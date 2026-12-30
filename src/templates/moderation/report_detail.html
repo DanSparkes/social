@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load forum_content %}
 
 {% block title %}Report #{{ report.pk }} — Moderation — Nexopia{% endblock title %}
 
@@ -89,7 +90,7 @@
         <h3 class="font-bold text-base break-words">{{ detail.target_title }}</h3>
         {% if detail.target_body %}
           {% if detail.target_kind == "post" %}
-          <div class="bevel-inset bg-nex-surface px-4 py-3.5 text-sm leading-relaxed break-words">{{ detail.target_body|safe }}</div>
+          <div class="bevel-inset bg-nex-surface px-4 py-3.5 text-sm leading-relaxed break-words">{{ detail.target_body|render_post_content:request.user }}</div>
           {% else %}
           <p class="bevel-inset bg-nex-surface px-4 py-3.5 text-sm leading-relaxed break-words">{{ detail.target_body }}</p>
           {% endif %}
@@ -137,7 +138,7 @@
             <span>{{ post.created_at|date:"M j, Y H:i" }}</span>
             {% if post.is_hidden %}<span class="font-bold">Hidden</span>{% endif %}
           </header>
-          <div class="text-sm leading-relaxed break-words">{{ post.content|safe }}</div>
+          <div class="text-sm leading-relaxed break-words">{{ post.content|render_post_content:request.user }}</div>
         </article>
         {% endfor %}
       </div>
