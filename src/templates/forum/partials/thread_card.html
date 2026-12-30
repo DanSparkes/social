@@ -1,13 +1,15 @@
-<a href="{% url 'thread_detail' category.slug thread.pk %}" class="block window-panel no-underline hover:brightness-[0.99] text-inherit">
+<div class="window-panel hover:brightness-[0.99]">
     <div class="window-panel-body flex items-center justify-between gap-4">
         <div class="flex items-center gap-4 min-w-0">
             <div class="avatar-frame w-9 h-9 flex items-center justify-center text-nex-primary font-bold text-sm flex-shrink-0">
                 {{ thread.author.username|first|upper }}
             </div>
             <div class="min-w-0">
-                <h3 class="font-bold text-nex-text truncate text-[15px] leading-snug">{{ thread.title }}</h3>
+                <h3 class="font-bold text-nex-text truncate text-[15px] leading-snug">
+                    <a href="{% url 'thread_detail' category.slug thread.pk %}" class="hover:underline">{{ thread.title }}</a>
+                </h3>
                 <p class="text-xs text-nex-muted mt-1">
-                    {{ thread.author.username }} · {{ thread.created_at|timesince }} ago
+                    <a href="{% url 'profile' thread.author.username %}" class="text-nex-link hover:underline">{{ thread.author.username }}</a> · {{ thread.created_at|timesince }} ago
                 </p>
             </div>
         </div>
@@ -15,4 +17,4 @@
             <span class="font-bold text-nex-text">{{ thread.forum_posts.count|add:"-1" }}</span> repl{{ thread.forum_posts.count|add:"-1"|pluralize:"y,ies" }}
         </div>
     </div>
-</a>
+</div>

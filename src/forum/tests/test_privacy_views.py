@@ -218,6 +218,22 @@ class TestThreadVisibility:
         assert "Blocked author thread" not in content
         assert "Allowed author thread" in content
 
+    def test_forum_listing_author_links_to_profile_space(self, category):
+        author = _make_user("author")
+        thread, _ = _make_thread(author, category, title="Linked thread")
+        response = _client_for(author).get(
+            reverse("forum_detail", args=[category.slug])
+        )
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        profile_url = reverse("profile", args=["author"])
+        thread_url = reverse("thread_detail", args=[category.slug, thread.pk])
+        assert f'href="{profile_url}"' in content
+        assert ">author</a>" in content
+        assert f'href="{thread_url}"' in content
+        assert ">Linked thread</a>" in content
+
     def test_staff_override_sees_blocked_thread_and_listing(self, category):
         author = _make_user("author")
         staff = _make_user("staff", is_staff=True)

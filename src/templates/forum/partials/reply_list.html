@@ -27,7 +27,7 @@
 
 <div class="space-y-4">
   {% for post in replies %}
-    {% include "forum/partials/post_card.html" with post=post is_op=False %}
+    {% include "forum/partials/post_card.html" with post=post is_op=False can_reply=can_reply %}
   {% empty %}
     <div class="window-panel">
       <div class="window-panel-body text-center px-6 py-10">

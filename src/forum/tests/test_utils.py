@@ -180,6 +180,25 @@ class TestPrefetchThreadPosts:
         assert loaded[0].forum_posts.all()[0].author.username == "author"
         assert loaded[0].forum_posts.all()[1].pk == later.pk
 
+    @pytest.mark.parametrize(
+        ("include_hidden", "expected"),
+        [(False, ["visible"]), (True, ["visible", "hidden"])],
+    )
+    def test_hidden_posts_filtered_by_option(
+        self, category, include_hidden: bool, expected: list[str]
+    ) -> None:
+        author = _make_user("author")
+        thread = _thread(author, category, "Topic")
+        now = timezone.now()
+        _post(thread, author, "visible", created_at=now - timedelta(minutes=1))
+        _post(thread, author, "hidden", created_at=now, is_hidden=True)
+
+        loaded = list(
+            prefetch_thread_posts(Thread.objects.all(), include_hidden=include_hidden)
+        )
+
+        assert [p.content for p in loaded[0].forum_posts.all()] == expected
+
 
 @pytest.mark.django_db
 class TestGetRecentForumsForUser:
@@ -234,6 +253,37 @@ class TestGetRecentForumsForUser:
         category.delete()
 
         assert get_recent_forums_for_user(user) == []
+
+    def test_ignores_hidden_posts_and_hidden_threads(self):
+        user = _make_user("poster")
+        now = timezone.now()
+        visible_cat = ForumCategory.objects.create(name="Visible", slug="visible")
+        hidden_post_cat = ForumCategory.objects.create(
+            name="Hidden post", slug="hidden-post"
+        )
+        hidden_thread_cat = ForumCategory.objects.create(
+            name="Hidden thread", slug="hidden-thread"
+        )
+        visible_thread = _thread(user, visible_cat, "Visible")
+        visible_post = _post(
+            visible_thread, user, "visible", created_at=now - timedelta(minutes=3)
+        )
+        _post(visible_thread, user, "hidden reply", created_at=now, is_hidden=True)
+        _post(
+            _thread(user, hidden_post_cat, "Hidden post"),
+            user,
+            "hidden post",
+            created_at=now,
+            is_hidden=True,
+        )
+        hidden_thread = _thread(user, hidden_thread_cat, "Hidden thread")
+        _post(hidden_thread, user, "hidden thread post", created_at=now)
+        Thread.objects.filter(pk=hidden_thread.pk).update(is_hidden=True)
+
+        results = get_recent_forums_for_user(user)
+
+        assert [r["category"] for r in results] == [visible_cat]
+        assert results[0]["last_post"] == visible_post.created_at
 
 
 @pytest.mark.django_db

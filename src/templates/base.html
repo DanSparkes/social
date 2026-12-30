@@ -22,6 +22,8 @@
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
   <meta name="htmx-config" content='{"getCsrfToken": true}'>
 
+  <script defer src="{% static 'js/reply-to-post.js' %}"></script>
+
   <script>
     document.addEventListener('htmx:configRequest', function(event) {
       event.detail.headers['X-CSRFToken'] = document.cookie

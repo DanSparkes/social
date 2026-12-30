@@ -591,6 +591,10 @@ class TestSubscribeWiring:
         person_item = person_response.context["results"].groups[0].items[0]
         assert person_item.show_subscribe is True
         assert person_item.username == "subpersonlink"
+        person_content = person_response.content.decode()
+        profile_url = reverse("profile", args=["subpersonlink"])
+        assert f'href="{profile_url}"' in person_content
+        assert ">@subpersonlink</a>" in person_content
 
     def test_post_results_render_no_subscribe_button(self) -> None:
         viewer = _make_user("viewer")

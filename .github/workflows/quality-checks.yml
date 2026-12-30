@@ -1,0 +1,220 @@
+name: Quality Checks
+
+on:
+  workflow_call:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PRE_COMMIT_HOME: /home/runner/.cache/pre-commit
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - id: setup-python
+        name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Set up uv
+        timeout-minutes: 5
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - uses: actions/cache@v6
+        with:
+          path: /home/runner/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-py${{ steps.setup-python.outputs.python-version }}-${{ hashFiles('.pre-commit-config.yaml') }}
+          restore-keys: |
+            pre-commit-${{ runner.os }}-py${{ steps.setup-python.outputs.python-version }}-
+            pre-commit-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Run pre-commit
+        id: linting_outcome
+        env:
+          DJANGO_SETTINGS_MODULE: nexopia.test_settings
+          DEBUG: "false"
+          DATABASE_URL: "sqlite://:memory:"
+          SECRET_KEY: "dummy-secret-key-for-tests"
+        run: uv run pre-commit run --show-diff-on-failure --color=always --all-files
+
+  semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: semgrep/semgrep
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Run Semgrep
+        run: semgrep scan --config p/django --config p/python --error
+        env:
+          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dbadmin
+          POSTGRES_DB: nexopia
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dbadmin -d nexopia"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Set up uv
+        timeout-minutes: 5
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Wait for services
+        run: |
+          python - <<'PY'
+          import socket, time
+
+          def wait_for_port(host, port):
+              for _ in range(30):
+                  try:
+                      with socket.create_connection((host, port), timeout=1):
+                          return
+                  except OSError:
+                      time.sleep(1)
+              raise SystemExit(f"Timeout waiting for {host}:{port}")
+
+          wait_for_port('127.0.0.1', 5432)
+          PY
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Verify lockfile is in sync
+        run: uv lock --check
+
+      - name: Check Django Migrations (Collisions & Missing)
+        env:
+          DJANGO_SETTINGS_MODULE: nexopia.test_settings
+          DEBUG: "false"
+          DATABASE_URL: postgres://dbadmin@localhost:5432/nexopia
+          SECRET_KEY: dummy-secret-key-for-tests
+        run: uv run python src/manage.py makemigrations --check --dry-run
+
+      - name: Check Migration Number Prefixes
+        run: uv run python scripts/check_migration_prefixes.py
+
+      - name: Apply migrations and run Pytest
+        env:
+          DATABASE_URL: postgres://dbadmin@localhost:5432/nexopia
+          DJANGO_SETTINGS_MODULE: nexopia.test_settings
+          DEBUG: "false"
+          SECRET_KEY: dummy-secret-key-for-tests
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          echo "Detected CPUs: $(nproc)"
+          uv run python src/manage.py migrate --noinput
+          uv run pytest
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dbadmin
+          POSTGRES_DB: nexopia
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dbadmin -d nexopia"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Set up uv
+        timeout-minutes: 5
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: e2e-tests/package-lock.json
+
+      - name: Install Python dependencies
+        run: uv sync
+
+      - name: Wait for services
+        run: |
+          python - <<'PY'
+          import socket, time
+
+          def wait_for_port(host, port):
+              for _ in range(30):
+                  try:
+                      with socket.create_connection((host, port), timeout=1):
+                          return
+                  except OSError:
+                      time.sleep(1)
+              raise SystemExit(f"Timeout waiting for {host}:{port}")
+
+          wait_for_port('127.0.0.1', 5432)
+          PY
+
+      - name: Install Node dependencies
+        working-directory: e2e-tests
+        run: npm ci
+
+      - name: Install Playwright browsers
+        working-directory: e2e-tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright tests
+        working-directory: e2e-tests
+        env:
+          DJANGO_SETTINGS_MODULE: nexopia.test_settings
+          DEBUG: "false"
+          DATABASE_URL: postgres://dbadmin@localhost:5432/nexopia
+          SECRET_KEY: e2e-test
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: npx playwright test --reporter=line

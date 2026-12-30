@@ -208,6 +208,26 @@ class TestCreateThreadView:
         )
         assert response.get("HX-Trigger") is None
 
+    @pytest.mark.parametrize(
+        "content",
+        ["<p> </p>", "<p>&nbsp;</p>", "<p><br></p><p></p>"],
+    )
+    def test_post_blank_rich_text_content_returns_error(
+        self, authenticated_client, db, test_user, content
+    ):
+        category = ForumCategory.objects.create(
+            name="Test", slug="test", description="desc"
+        )
+        url = reverse("create_thread", args=[category.slug])
+
+        response = authenticated_client.post(
+            url, {"title": "Hello", "content": content}
+        )
+
+        assert response.status_code == 200
+        assert b"Post content is required" in response.content
+        assert Thread.objects.count() == 0
+
     def test_unauthenticated_user_redirects(self, client):
         """Search requires authentication."""
         url = reverse("search_forums")
@@ -537,6 +557,23 @@ class TestThreadDetailView:
         assert Post.objects.filter(thread=thread).count() == initial_count
         assert "content" in response.context["errors"]
 
+    @pytest.mark.parametrize(
+        "content",
+        ["<p> </p>", "<p>&nbsp;</p>", "<p><br></p><p></p>"],
+    )
+    def test_post_blank_rich_text_reply_returns_error(
+        self, authenticated_client, category, thread_with_posts, content
+    ):
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        initial_count = Post.objects.filter(thread=thread).count()
+
+        response = authenticated_client.post(url, {"content": content})
+
+        assert response.status_code == 200
+        assert Post.objects.filter(thread=thread).count() == initial_count
+        assert "content" in response.context["errors"]
+
     def test_htmx_empty_reply_returns_error_event(
         self, authenticated_client, category, thread_with_posts
     ):
@@ -585,6 +622,37 @@ class TestThreadDetailView:
         url = reverse("thread_detail", args=[category.slug, thread.pk])
         response = authenticated_client.get(url)
         assert response.status_code == 404
+
+    def test_reply_form_is_below_replies_and_script_loaded(
+        self, authenticated_client, category, thread_with_posts
+    ) -> None:
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        content = authenticated_client.get(url).content.decode()
+        assert content.index('id="replies-section"') < content.index(
+            'id="reply-form-container"'
+        )
+        assert "/static/js/reply-to-post.js" in content
+        assert "data-reply-input" in content
+
+    def test_replies_render_reply_button_with_mention_data(
+        self, authenticated_client, category, thread_with_posts
+    ) -> None:
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        content = authenticated_client.get(url).content.decode()
+        assert content.count('data-reply-to="testuser"') == 2
+        assert content.count(">Reply</button>") == 2
+
+    def test_author_usernames_link_to_profile_spaces(
+        self, authenticated_client, category, thread_with_posts
+    ) -> None:
+        thread, *_ = thread_with_posts
+        url = reverse("thread_detail", args=[category.slug, thread.pk])
+        content = authenticated_client.get(url).content.decode()
+        profile_url = reverse("profile", args=["testuser"])
+        assert f'href="{profile_url}"' in content
+        assert content.count(">testuser</a>") == 3
 
 
 # ─── Like Model Tests ────────────────────────────────────────────────

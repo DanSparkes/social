@@ -19,6 +19,26 @@ test('thread detail shows the thread and the reply form', async ({ page }) => {
   ).toBeVisible();
 });
 
+test('reply button inserts the mention once and puts the caret after it', async ({
+  page,
+}) => {
+  await loginAsViewer(page);
+  await page.goto(THREAD_URL);
+  const reply = page.getByLabel('Your reply');
+  const existing = 'Existing text for @e2e_author here';
+  await reply.fill(existing);
+
+  await page.locator('[data-reply-to="e2e_author"]').first().click();
+
+  await expect(reply).toHaveValue(existing);
+  const selection = await reply.evaluate((el: HTMLTextAreaElement) => ({
+    start: el.selectionStart,
+    end: el.selectionEnd,
+  }));
+  const mentionEnd = existing.indexOf('@e2e_author ') + '@e2e_author '.length;
+  expect(selection).toEqual({ start: mentionEnd, end: mentionEnd });
+});
+
 test('posting a reply appends it via HTMX and bumps the reply count', async ({
   page,
 }) => {
