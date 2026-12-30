@@ -1,9 +1,9 @@
 <script>
   (function () {
     var notificationsUrl = "{% url 'notifications' %}";
+    var itemUrlBase = "{% url 'notification_item' 0 %}";
     var unreadStatusUrl = "{% url 'notification_unread_status' %}";
     var eventsUrl = "{% url 'notification_events' %}";
-    var itemUrlBase = "{% url 'notification_item' 0 %}";
     var pollIntervalMs = 30000;
     var pollTimer = null;
     var reconnectTimer = null;
@@ -72,7 +72,7 @@
     }
 
     function itemUrlFor(id) {
-      return itemUrlBase.replace(/0\/$/, String(id) + "/");
+      return itemUrlBase.replace(/\/0(\/|$)/, "/" + String(id) + "$1");
     }
 
     function insertNotificationRow(payload) {

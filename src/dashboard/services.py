@@ -429,6 +429,20 @@ def _add_event(events: dict[str, FeedItem], item: FeedItem) -> None:
     events.setdefault(item.event_key, item)
 
 
+def _visible_threads(
+    queryset: QuerySet[Thread], *, can_see_hidden: bool
+) -> QuerySet[Thread]:
+    if can_see_hidden:
+        return queryset
+    return queryset.filter(is_hidden=False)
+
+
+def _visible_posts(queryset: QuerySet[Post], *, can_see_hidden: bool) -> QuerySet[Post]:
+    if can_see_hidden:
+        return queryset
+    return queryset.filter(is_hidden=False, thread__is_hidden=False)
+
+
 def _build_events(
     viewer: User,
     *,
@@ -452,11 +466,12 @@ def _build_events(
 
     subscribed_threads: list[Thread] = []
     if subscribed_thread_ids:
-        subscribed_threads_qs = Thread.objects.filter(
-            pk__in=subscribed_thread_ids
-        ).select_related("author")
-        if not can_see_hidden:
-            subscribed_threads_qs = subscribed_threads_qs.filter(is_hidden=False)
+        subscribed_threads_qs = _visible_threads(
+            Thread.objects.filter(pk__in=subscribed_thread_ids).select_related(
+                "author"
+            ),
+            can_see_hidden=can_see_hidden,
+        )
         subscribed_threads = list(subscribed_threads_qs)
 
     category_parent_ids = set(subscribed_category_ids)
@@ -500,12 +515,13 @@ def _build_events(
 
     forum_thread_events: list[Thread] = []
     if eligible_category_ids:
-        forum_threads = Thread.objects.filter(
-            content_type=category_ct,
-            object_id__in=eligible_category_ids,
-        ).exclude(pk__in=muted_thread_ids)
-        if not can_see_hidden:
-            forum_threads = forum_threads.filter(is_hidden=False)
+        forum_threads = _visible_threads(
+            Thread.objects.filter(
+                content_type=category_ct,
+                object_id__in=eligible_category_ids,
+            ).exclude(pk__in=muted_thread_ids),
+            can_see_hidden=can_see_hidden,
+        )
         if suppressed_user_ids:
             forum_threads = forum_threads.exclude(author_id__in=suppressed_user_ids)
         forum_thread_events = list(
@@ -519,12 +535,13 @@ def _build_events(
 
     profile_thread_events: list[Thread] = []
     if visible_subscribed_profile_ids:
-        profile_threads = Thread.objects.filter(
-            content_type=user_ct,
-            object_id__in=visible_subscribed_profile_ids,
-        ).exclude(pk__in=muted_thread_ids)
-        if not can_see_hidden:
-            profile_threads = profile_threads.filter(is_hidden=False)
+        profile_threads = _visible_threads(
+            Thread.objects.filter(
+                content_type=user_ct,
+                object_id__in=visible_subscribed_profile_ids,
+            ).exclude(pk__in=muted_thread_ids),
+            can_see_hidden=can_see_hidden,
+        )
         if suppressed_user_ids:
             profile_threads = profile_threads.exclude(author_id__in=suppressed_user_ids)
         profile_thread_events = list(
@@ -538,9 +555,10 @@ def _build_events(
 
     subscribed_thread_posts: list[Post] = []
     if eligible_subscribed_thread_ids:
-        thread_posts = Post.objects.filter(thread_id__in=eligible_subscribed_thread_ids)
-        if not can_see_hidden:
-            thread_posts = thread_posts.filter(is_hidden=False, thread__is_hidden=False)
+        thread_posts = _visible_posts(
+            Post.objects.filter(thread_id__in=eligible_subscribed_thread_ids),
+            can_see_hidden=can_see_hidden,
+        )
         if suppressed_user_ids:
             thread_posts = thread_posts.exclude(author_id__in=suppressed_user_ids)
         thread_posts = _exclude_initial_posts(thread_posts).select_related("author")
@@ -555,14 +573,13 @@ def _build_events(
 
     profile_posts: list[Post] = []
     if visible_subscribed_profile_ids:
-        profile_space_posts = Post.objects.filter(
-            thread__content_type=user_ct,
-            thread__object_id__in=visible_subscribed_profile_ids,
-        ).exclude(thread_id__in=muted_thread_ids)
-        if not can_see_hidden:
-            profile_space_posts = profile_space_posts.filter(
-                is_hidden=False, thread__is_hidden=False
-            )
+        profile_space_posts = _visible_posts(
+            Post.objects.filter(
+                thread__content_type=user_ct,
+                thread__object_id__in=visible_subscribed_profile_ids,
+            ).exclude(thread_id__in=muted_thread_ids),
+            can_see_hidden=can_see_hidden,
+        )
         if suppressed_user_ids:
             profile_space_posts = profile_space_posts.exclude(
                 author_id__in=suppressed_user_ids
@@ -588,9 +605,11 @@ def _build_events(
         post.thread_id for post in selected_posts
     } - threads_by_id.keys()
     if missing_thread_ids:
-        threads_by_id.update(
-            Thread.objects.select_related("author").in_bulk(missing_thread_ids)
+        missing_threads = _visible_threads(
+            Thread.objects.filter(pk__in=missing_thread_ids).select_related("author"),
+            can_see_hidden=can_see_hidden,
         )
+        threads_by_id.update(missing_threads.in_bulk())
 
     for thread in selected_threads:
         actor = cast(User, thread.author)

@@ -2,16 +2,16 @@
   "use strict";
 
   function insertMention(textarea, username) {
-    var mention = "@" + username + " ";
-    var current = textarea.value || "";
-    var index = current.indexOf(mention);
+    const mention = "@" + username + " ";
+    const current = textarea.value || "";
+    let index = current.indexOf(mention);
     if (index === -1) {
       textarea.value = mention + current;
       index = 0;
     }
     textarea.focus();
     if (typeof textarea.setSelectionRange === "function") {
-      var caret = index + mention.length;
+      const caret = index + mention.length;
       textarea.setSelectionRange(caret, caret);
     }
     if (typeof textarea.scrollIntoView === "function") {
@@ -20,20 +20,20 @@
   }
 
   document.addEventListener("click", function (event) {
-    var target = event.target;
+    const target = event.target;
     if (!target || typeof target.closest !== "function") {
       return;
     }
-    var button = target.closest("[data-reply-to]");
+    const button = target.closest("[data-reply-to]");
     if (!button) {
       return;
     }
-    var username = button.getAttribute("data-reply-to");
+    const username = button.getAttribute("data-reply-to");
     if (!username) {
       return;
     }
-    var scope = button.closest("[data-thread-id]");
-    var textarea = scope
+    const scope = button.closest("[data-thread-id]");
+    const textarea = scope
       ? scope.querySelector("[data-reply-input]")
       : document.getElementById("reply-content");
     if (!textarea) {

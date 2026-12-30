@@ -1,7 +1,9 @@
 {% load forum_tags %}
 
-{% if include_post_card_oob %}
-  {% include "forum/partials/post_card_oob.html" with post=post is_op=True %}
+{% if profile_thread_oob %}
+  <div hx-swap-oob="afterbegin:#thread-list">
+    {% include "identity/partials/profile_thread.html" with thread=thread thread_posts=thread_posts %}
+  </div>
 {% else %}
   {% include "forum/partials/thread_card_oob.html" %}
 {% endif %}

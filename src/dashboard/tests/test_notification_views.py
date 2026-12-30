@@ -676,6 +676,11 @@ def test_base_template_has_realtime_client_markers() -> None:
     assert 'hx-get="/notifications/unread-status/"' in content
     assert 'hx-trigger="load"' in content
     assert "data-notification-dot" in content
+    assert 'var notificationsUrl = "/notifications/";' in content
+    assert 'var itemUrlBase = "/notifications/0/item/";' in content
+    assert (
+        'return itemUrlBase.replace(/\\/0(\\/|$)/, "/" + String(id) + "$1");' in content
+    )
     assert "notification-count" not in content
     assert "notification-badge" not in content
 

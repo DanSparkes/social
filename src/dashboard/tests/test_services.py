@@ -1048,6 +1048,30 @@ class TestFeedHiddenContent:
 
         assert {item.type for item in page.items} == {"forum_thread", "thread_post"}
 
+    def test_visibility_helpers_filter_hidden_threads_and_posts(self) -> None:
+        actor = _make_user("actor")
+        category = _make_category("general")
+        visible_thread, visible_post = _make_forum_thread(
+            actor, category, title="Visible"
+        )
+        hidden_thread, hidden_post = _make_forum_thread(actor, category, title="Hidden")
+        hidden_reply = _add_reply(visible_thread, actor, "Hidden reply")
+        Thread.objects.filter(pk=hidden_thread.pk).update(is_hidden=True)
+        Post.objects.filter(pk=hidden_reply.pk).update(is_hidden=True)
+
+        assert set(
+            services._visible_threads(Thread.objects.all(), can_see_hidden=False)
+        ) == {visible_thread}
+        assert set(
+            services._visible_threads(Thread.objects.all(), can_see_hidden=True)
+        ) == {visible_thread, hidden_thread}
+        assert set(
+            services._visible_posts(Post.objects.all(), can_see_hidden=False)
+        ) == {visible_post}
+        assert set(
+            services._visible_posts(Post.objects.all(), can_see_hidden=True)
+        ) == {visible_post, hidden_post, hidden_reply}
+
 
 @pytest.mark.django_db
 class TestFeedDedupe:
