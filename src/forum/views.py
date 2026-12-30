@@ -11,6 +11,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import models, transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils.text import slugify
 from graph.models import Block
 from graph.permissions import (
@@ -33,6 +34,7 @@ from .search import (
 from .utils import create_reply
 
 _redis = redis.Redis.from_url(settings.CELERY_BROKER_URL, decode_responses=True)
+logger = logging.getLogger(__name__)
 
 
 def _is_staff_override(viewer: Any) -> bool:
@@ -41,26 +43,41 @@ def _is_staff_override(viewer: Any) -> bool:
     )
 
 
-def _can_view_thread(viewer: Any, thread: Thread) -> bool:
+def can_view_thread(
+    viewer: Any,
+    thread: Thread,
+    *,
+    allow_hidden: bool = False,
+    parent: Any = None,
+    audit: bool = True,
+) -> bool:
     """Return whether ``viewer`` may view ``thread``.
 
     Existing-thread visibility decision: hidden threads are invisible to
-    non-staff (staff retain access for moderation). A thread authored by a
-    user who has an active block in either direction with the viewer is hidden
-    from that viewer (excluded from category listings and 404 on direct detail
-    URLs, so block state never leaks). Profile-space threads (``parent_object``
-    is a ``User``) additionally require profile-post visibility via
-    ``can_view_profile_posts``; self and staff overrides come from that helper,
-    and staff also bypass the author-block rule for moderation.
+    non-staff (staff retain access for moderation) unless ``allow_hidden`` is
+    set for a profile-space owner managing their own hidden threads. A thread
+    authored by a user who has an active block in either direction with the
+    viewer is hidden from that viewer (excluded from category/profile listings
+    and 404 on direct detail URLs, so block state never leaks). Profile-space
+    threads (``parent_object`` is a ``User``) additionally require profile-post
+    visibility via ``can_view_profile_posts``; self and staff overrides come
+    from that helper, and staff also bypass the author-block rule for
+    moderation.
     """
-    if not _is_staff_override(viewer) and thread.is_hidden:
+    is_staff = _is_staff_override(viewer)
+    if not is_staff and not allow_hidden and thread.is_hidden:
         return False
-    if not _is_staff_override(viewer) and is_blocked(viewer, thread.author):
+    if not is_staff and is_blocked(viewer, thread.author):
         return False
-    parent = thread.parent_object
-    if isinstance(parent, get_user_model()):
-        return can_view_profile_posts(viewer, parent)
+    resolved_parent = parent if parent is not None else thread.parent_object
+    if isinstance(resolved_parent, get_user_model()):
+        return can_view_profile_posts(viewer, resolved_parent, audit=audit)
     return True
+
+
+def _can_view_thread(viewer: Any, thread: Thread) -> bool:
+    """Compatibility wrapper around :func:`can_view_thread`."""
+    return can_view_thread(viewer, thread)
 
 
 def _blocked_user_ids(viewer: Any) -> set[int]:
@@ -195,7 +212,6 @@ def create_thread(request, slug):
         title = request.POST.get("title", "").strip()
         content = request.POST.get("content", "").strip()
 
-        logging.info(f"Received thread creation request with content: '{content}'")
         content_is_empty = is_empty_rich_text(content)
 
         errors = {}
@@ -223,7 +239,15 @@ def create_thread(request, slug):
                 content_type=content_type,
                 object_id=category.pk,
             )
-            create_reply(thread, request.user, content)
+            post = create_reply(thread, request.user, content)
+        logger.info(
+            "forum.thread.created",
+            extra={
+                "actor_id": request.user.pk,
+                "thread_id": thread.pk,
+                "post_id": post.pk,
+            },
+        )
 
         response = render(
             request,
@@ -242,90 +266,109 @@ def create_thread(request, slug):
     )
 
 
-@login_required
-def thread_detail_view(request, slug, thread_pk):
-    """
-    Display a thread and its posts.
-
-    GET:  Render the full page (or replies partial for HTMX sort requests).
-    POST: Create a new reply and return the replies list partial.
-    """
+def _render_thread_detail(
+    request: HttpRequest,
+    thread: Thread,
+    *,
+    category: ForumCategory | None = None,
+    profile_owner: User | None = None,
+) -> HttpResponse:
+    """Render a category or profile-space thread detail and handle replies."""
     from dashboard.services import is_muted, is_subscribed
 
-    category = get_object_or_404(ForumCategory, slug=slug)
-    content_type = ContentType.objects.get_for_model(ForumCategory)
-    thread = get_object_or_404(
-        Thread.objects.select_related("author"),
-        pk=thread_pk,
-        content_type=content_type,
-        object_id=category.pk,
+    viewer = cast(User, request.user)
+    is_staff = _is_staff_override(viewer)
+    is_profile_owner = bool(
+        profile_owner is not None
+        and getattr(viewer, "is_authenticated", False)
+        and viewer.pk == profile_owner.pk
     )
-    if not _can_view_thread(request.user, thread):
-        raise Http404
-
-    is_staff = _is_staff_override(request.user)
+    can_see_hidden_posts = is_staff or is_profile_owner
     thread_content_type_id = ContentType.objects.get_for_model(Thread).pk
-    thread_is_subscribed = is_subscribed(request.user, thread)
-    thread_is_muted = is_muted(request.user, thread)
+    thread_is_subscribed = is_subscribed(viewer, thread)
+    thread_is_muted = is_muted(viewer, thread)
+    if profile_owner is not None:
+        thread_detail_url = reverse(
+            "profile_thread_detail",
+            kwargs={"username": profile_owner.username, "thread_pk": thread.pk},
+        )
+    else:
+        if category is None:
+            raise ValueError("Category is required for forum thread detail.")
+        thread_detail_url = reverse(
+            "thread_detail",
+            kwargs={"slug": category.slug, "thread_pk": thread.pk},
+        )
 
     order = request.GET.get("order", "asc")
     order_field = "created_at" if order == "asc" else "-created_at"
 
     # OP is always the earliest post, regardless of the current sort order.
     op_qs = thread.forum_posts.select_related("author").order_by("created_at")
-    if not is_staff:
+    if not can_see_hidden_posts:
         op_qs = op_qs.filter(is_hidden=False)
     op = op_qs.first()
 
     def get_ordered_replies():
         replies_qs = thread.forum_posts.select_related("author").order_by(order_field)
-        if not is_staff:
+        if not can_see_hidden_posts:
             replies_qs = replies_qs.filter(is_hidden=False)
         return replies_qs.exclude(pk=op.pk) if op else replies_qs
 
     action_cache: dict[Any, tuple[bool, bool]] = {}
 
-    def build_context(extra_errors=None):
+    def build_context(extra_errors: dict[str, str] | None = None) -> dict[str, Any]:
         replies = list(get_ordered_replies())
         visible_posts = thread.forum_posts.all()
-        if not is_staff:
+        if not can_see_hidden_posts:
             visible_posts = visible_posts.filter(is_hidden=False)
         reply_count = visible_posts.count() - (1 if op else 0)
-        _annotate_action_flags(request.user, thread, action_cache)
+        _annotate_action_flags(viewer, thread, action_cache)
         if op is not None:
-            _annotate_action_flags(request.user, op, action_cache)
+            _annotate_action_flags(viewer, op, action_cache)
         for reply in replies:
-            _annotate_action_flags(request.user, reply, action_cache)
+            _annotate_action_flags(viewer, reply, action_cache)
         contents = [op.content] if op is not None else []
         contents.extend(reply.content for reply in replies)
         return {
             "mention_context": MentionRenderContext(
-                request.user, resolve_mention_users(contents)
+                viewer, resolve_mention_users(contents)
             ),
             "category": category,
+            "profile_owner": profile_owner,
+            "thread_detail_url": thread_detail_url,
             "thread": thread,
             "op": op,
             "replies": replies,
             "order": order,
             "reply_count": reply_count,
             "errors": extra_errors or {},
-            "can_reply": can_reply_to_thread(request.user, thread, audit=False),
+            "can_reply": can_reply_to_thread(viewer, thread, audit=False),
             "is_subscribed": thread_is_subscribed,
             "is_muted": thread_is_muted,
             "content_type_id": thread_content_type_id,
         }
 
-    errors: dict = {}
-
+    errors: dict[str, str] = {}
     if request.method == "POST":
-        if not can_reply_to_thread(request.user, thread):
+        if not can_reply_to_thread(viewer, thread):
             raise PermissionDenied
         content = request.POST.get("content", "").strip()
         if is_empty_rich_text(content):
             errors["content"] = "Reply content cannot be empty."
         else:
-            post = create_reply(thread, request.user, content)
-            if request.htmx:
+            post = create_reply(thread, viewer, content)
+            if profile_owner is not None:
+                logger.info(
+                    "forum.profile_reply.created",
+                    extra={
+                        "actor_id": viewer.pk,
+                        "profile_owner_id": profile_owner.pk,
+                        "thread_id": thread.pk,
+                        "reply_id": post.pk,
+                    },
+                )
+            if getattr(request, "htmx", False):
                 context = build_context()
                 response = render(request, "forum/partials/reply_list.html", context)
                 response["HX-Trigger"] = json.dumps({"replyCreated": {"id": post.pk}})
@@ -333,7 +376,7 @@ def thread_detail_view(request, slug, thread_pk):
             return render(request, "forum/thread_detail.html", build_context())
 
         if errors:
-            if request.htmx:
+            if getattr(request, "htmx", False):
                 context = build_context(errors)
                 response = render(request, "forum/partials/reply_list.html", context)
                 response["HX-Trigger"] = json.dumps(
@@ -344,10 +387,58 @@ def thread_detail_view(request, slug, thread_pk):
             return render(request, "forum/thread_detail.html", build_context(errors))
     context = build_context(errors)
 
-    if request.htmx:
+    if getattr(request, "htmx", False):
         return render(request, "forum/partials/reply_list.html", context)
 
     return render(request, "forum/thread_detail.html", context)
+
+
+@login_required
+def thread_detail_view(request, slug, thread_pk):
+    """
+    Display a thread and its posts.
+
+    GET:  Render the full page (or replies partial for HTMX sort requests).
+    POST: Create a new reply and return the replies list partial.
+    """
+    category = get_object_or_404(ForumCategory, slug=slug)
+    content_type = ContentType.objects.get_for_model(ForumCategory)
+    thread = get_object_or_404(
+        Thread.objects.select_related("author"),
+        pk=thread_pk,
+        content_type=content_type,
+        object_id=category.pk,
+    )
+    if not _can_view_thread(request.user, thread):
+        raise Http404
+    return _render_thread_detail(request, thread, category=category)
+
+
+@login_required
+def profile_thread_detail_view(
+    request: HttpRequest, username: str, thread_pk: int
+) -> HttpResponse:
+    """Display a profile-space thread and handle replies in that space."""
+    profile_user = get_object_or_404(User, username=username)
+    content_type = ContentType.objects.get_for_model(User)
+    thread = get_object_or_404(
+        Thread.objects.select_related("author"),
+        pk=thread_pk,
+        content_type=content_type,
+        object_id=profile_user.pk,
+    )
+    is_owner = bool(
+        getattr(request.user, "is_authenticated", False)
+        and request.user.pk == profile_user.pk
+    )
+    if not can_view_thread(
+        request.user,
+        thread,
+        allow_hidden=is_owner,
+        parent=profile_user,
+    ):
+        raise Http404
+    return _render_thread_detail(request, thread, profile_owner=profile_user)
 
 
 def _redis_like_key(content_type_id: int, object_id: int) -> str:

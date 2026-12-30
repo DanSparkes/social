@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
@@ -82,7 +82,7 @@ def create_thread_for_parent(
     return thread, post
 
 
-def prefetch_thread_posts(queryset, *, include_hidden: bool = False):
+def prefetch_thread_posts(queryset: Any, *, include_hidden: bool = False) -> Any:
     post_queryset = Post.objects.select_related("author").order_by("created_at")
     if not include_hidden:
         post_queryset = post_queryset.filter(is_hidden=False)

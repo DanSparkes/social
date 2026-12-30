@@ -558,6 +558,48 @@ class TestReportDetail:
         assert "Thread target title" in body
         assert "Original post body" in body
 
+    def test_detail_sanitizes_reported_post_content(self, category):
+        author = _make_user("author")
+        reporter = _make_user("reporter")
+        staff = _make_user("staff", is_staff=True)
+        _, post = _make_thread(author, category)
+        post.content = (
+            "<p>Hello <strong>world</strong></p>"
+            "<script>alert(1)</script>"
+            "<img src=x onerror=alert(1)>"
+        )
+        post.save(update_fields=["content"])
+        report = _make_report(reporter, post, reason_code="harassment")
+
+        response = _client_for(staff).get(_detail_url(report))
+
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert "<p>Hello <strong>world</strong></p>" in body
+        assert "alert(1)" not in body
+        assert "onerror" not in body
+
+    def test_detail_sanitizes_thread_post_content(self, category):
+        author = _make_user("author")
+        reporter = _make_user("reporter")
+        staff = _make_user("staff", is_staff=True)
+        thread, post = _make_thread(author, category, title="Thread title")
+        post.content = (
+            "<p>Thread <strong>safe</strong></p>"
+            "<script>alert(1)</script>"
+            "<img src=x onerror=alert(1)>"
+        )
+        post.save(update_fields=["content"])
+        report = _make_report(reporter, thread, reason_code="spam")
+
+        response = _client_for(staff).get(_detail_url(report))
+
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert "<p>Thread <strong>safe</strong></p>" in body
+        assert "alert(1)" not in body
+        assert "onerror" not in body
+
     def test_detail_profile_target_shows_bio(self, category):
         target = _make_user("target-user")
         target.bio = "Profile bio text"

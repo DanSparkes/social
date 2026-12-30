@@ -1,7 +1,8 @@
 """Idempotent seed for the e2e database: a viewer, an author, a staff
 moderator, a forum category, 25 threads (so home's first page of 20 has a
-"Load more" button), a reportable post by the author, and a subscription
-from the viewer to the category.
+"Load more" button), a reportable post by the author, a subscription
+from the viewer to the category, and profile-space threads with rich and
+unsafe HTML content.
 
 Run after `manage.py migrate` (see webServer in playwright.config.ts).
 Uses DATABASE_URL / DJANGO_SETTINGS_MODULE from the environment.
@@ -24,6 +25,21 @@ CATEGORY_SLUG = "e2e-forum"
 THREAD_COUNT = 25  # > DEFAULT_FEED_LIMIT (20) so "Load more" renders
 REPORTABLE_THREAD_TITLE = "E2E thread 25"
 REPORTABLE_POST_CONTENT = "E2E reportable post for moderation workflow"
+PROFILE_OWNER_THREAD_TITLE = "E2E profile owner thread"
+PROFILE_OWNER_POST_CONTENT = "E2E profile owner post body"
+PROFILE_RICH_THREAD_TITLE = "E2E profile rich thread"
+PROFILE_RICH_POST_CONTENT = (
+    "<p>E2E profile rich post with <strong>bold emphasis</strong> and "
+    f"<em>italic style</em> plus @{AUTHOR_USERNAME}</p>"
+    '<p><a href="https://example.com/safe">A safe link</a></p>'
+)
+PROFILE_XSS_THREAD_TITLE = "E2E profile xss thread"
+PROFILE_XSS_POST_CONTENT = (
+    "<p>E2E profile unsafe payload attempt</p>"
+    "<script>window.__xss=1</script>"
+    '<img src="x" onerror="window.__xss=2">'
+    '<p><a href="javascript:window.__xss=3">bad link</a></p>'
+)
 
 
 def main() -> None:
@@ -33,7 +49,7 @@ def main() -> None:
     from django.contrib.contenttypes.models import ContentType
     from django.utils import timezone
     from forum.models import ForumCategory, Post, Thread
-    from identity.models import User
+    from identity.models import User, UserPrivacySettings
 
     def _make_user(username: str, email: str, *, is_staff: bool = False) -> User:
         user, created = User.objects.get_or_create(
@@ -61,6 +77,18 @@ def main() -> None:
     viewer = _make_user(VIEWER_USERNAME, f"{VIEWER_USERNAME}@example.com")
     author = _make_user(AUTHOR_USERNAME, f"{AUTHOR_USERNAME}@example.com")
     _make_user(MODERATOR_USERNAME, f"{MODERATOR_USERNAME}@example.com", is_staff=True)
+
+    # Mentions must link/notify in ticket-011 e2e tests; default policy is
+    # mutual-only and these seeded users have no explicit relationship.
+    author_privacy, _ = UserPrivacySettings.objects.get_or_create(user=author)
+    if (
+        author_privacy.who_can_mention_me
+        != UserPrivacySettings.MentionChoice.EVERYONE_AUTHENTICATED
+    ):
+        author_privacy.who_can_mention_me = (
+            UserPrivacySettings.MentionChoice.EVERYONE_AUTHENTICATED
+        )
+        author_privacy.save(update_fields=["who_can_mention_me"])
 
     category, _ = ForumCategory.objects.get_or_create(
         slug=CATEGORY_SLUG,
@@ -111,32 +139,33 @@ def main() -> None:
         user=viewer, content_type=category_ct, object_id=category.pk
     )
 
-    # A profile-space thread on the viewer's own profile so the owner-action
-    # e2e test can exercise pin/lock/hide without depending on other specs.
-    profile_owner_thread, _ = Thread.objects.get_or_create(
-        title="E2E profile owner thread",
-        author=viewer,
-        content_type=ContentType.objects.get_for_model(User),
-        object_id=viewer.pk,
-    )
-    Post.objects.get_or_create(
-        thread=profile_owner_thread,
-        author=viewer,
-        content="E2E profile owner post body",
-    )
-    # Another profile thread with a risky payload to assert safe rendering.
-    xss_thread, _ = Thread.objects.get_or_create(
-        title="E2E profile xss thread",
-        author=viewer,
-        content_type=ContentType.objects.get_for_model(User),
-        object_id=viewer.pk,
-    )
-    Post.objects.get_or_create(
-        thread=xss_thread,
-        author=viewer,
-        content=f"Hello <script>window.__xss=1</script> @{AUTHOR_USERNAME}",
-    )
-    Thread.objects.filter(pk__in=[profile_owner_thread.pk, xss_thread.pk]).update(
+    user_ct = ContentType.objects.get_for_model(User)
+
+    def _seed_profile_thread(title: str, content: str) -> Thread:
+        thread, _ = Thread.objects.get_or_create(
+            title=title,
+            author=viewer,
+            content_type=user_ct,
+            object_id=viewer.pk,
+        )
+        # Update the OP in place so repeated webServer runs refresh the
+        # content without accumulating duplicate posts or replies.
+        post = Post.objects.filter(thread=thread, author=viewer).order_by("pk").first()
+        if post is None:
+            Post.objects.create(thread=thread, author=viewer, content=content)
+        elif post.content != content:
+            Post.objects.filter(pk=post.pk).update(content=content)
+        return thread
+
+    # Profile-space threads on the viewer's own profile: one for owner
+    # actions, one realistic Quill HTML post, and one unsafe payload for
+    # sanitizer regression assertions.
+    profile_threads = [
+        _seed_profile_thread(PROFILE_OWNER_THREAD_TITLE, PROFILE_OWNER_POST_CONTENT),
+        _seed_profile_thread(PROFILE_RICH_THREAD_TITLE, PROFILE_RICH_POST_CONTENT),
+        _seed_profile_thread(PROFILE_XSS_THREAD_TITLE, PROFILE_XSS_POST_CONTENT),
+    ]
+    Thread.objects.filter(pk__in=[thread.pk for thread in profile_threads]).update(
         is_pinned=False,
         pinned_at=None,
         is_hidden=False,

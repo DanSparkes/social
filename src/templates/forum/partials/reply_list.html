@@ -7,7 +7,7 @@
   <div class="flex items-center gap-2.5 text-sm">
     <span class="text-nex-muted">Sort:</span>
     <a
-      hx-get="{% url 'thread_detail' category.slug thread.pk %}?order=asc"
+      hx-get="{{ thread_detail_url }}?order=asc"
       hx-target="#replies-section"
       hx-swap="innerHTML"
       hx-push-url="false"
@@ -15,7 +15,7 @@
       Oldest
     </a>
     <a
-      hx-get="{% url 'thread_detail' category.slug thread.pk %}?order=desc"
+      hx-get="{{ thread_detail_url }}?order=desc"
       hx-target="#replies-section"
       hx-swap="innerHTML"
       hx-push-url="false"

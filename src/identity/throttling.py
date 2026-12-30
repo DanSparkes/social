@@ -67,4 +67,4 @@ def rate_limit_key(
     if identifier is not None:
         parts.append(identifier.strip().lower())
     digest = hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()
-    return f"{_RATE_LIMIT_KEY_PREFIX}:{scope}:{digest}"
+    return ":".join((_RATE_LIMIT_KEY_PREFIX, scope, digest))

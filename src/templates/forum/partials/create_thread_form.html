@@ -82,7 +82,7 @@
 
     <div class="flex flex-col-reverse sm:flex-row justify-end gap-3 pt-3">
         <button type="button" @click="$dispatch('close-modal')" class="btn-secondary">Cancel</button>
-        <button type="submit" class="btn-primary">Create Topic</button>
+        <button type="submit" class="btn-primary">{{ submit_label|default:"Create Topic" }}</button>
     </div>
 </form>
 

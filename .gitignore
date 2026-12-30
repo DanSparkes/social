@@ -12,6 +12,8 @@ build/
 dist/
 .mypy_cache/
 .pytest_cache/
+mutants/
+test-results/
 .ruff_cache/
 .venv/
 .vscode/
@@ -30,3 +32,4 @@ tickets/
 .opencode
 opencode.json
 AGENTS.md
+*.log

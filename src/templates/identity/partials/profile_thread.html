@@ -42,6 +42,7 @@
     {% endif %}
   </div>
   {% endif %}
+  <a href="{% url 'profile_thread_detail' profile_user.username thread.pk %}" class="text-xs font-bold text-nex-primary underline">View thread</a>
   {% for post in thread_posts %}
     {% if forloop.first %}
       {% include "forum/partials/post_card.html" with post=post is_op=True %}

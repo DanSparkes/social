@@ -68,3 +68,51 @@ test('posting a reply appends it via HTMX and bumps the reply count', async ({
   await expect(page.getByText(replyText, { exact: true })).toBeVisible();
   await expect(page).toHaveURL(THREAD_URL);
 });
+
+test('report panels stay closed after a reply swap and toggle independently', async ({
+  page,
+}) => {
+  await loginAsViewer(page);
+  await page.goto(THREAD_URL);
+
+  const panelSelector = '[id^="report-panel-"]';
+  const panels = page.locator(panelSelector);
+  await expect(panels.first()).toBeAttached();
+
+  const afterSettle = () =>
+    page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          document.body.addEventListener('htmx:afterSettle', () => resolve(), {
+            once: true,
+          });
+        }),
+    );
+
+  const replyText = `E2E report-panel check ${Date.now()}.`;
+  await page.getByLabel('Your reply').fill(replyText);
+  const replySettled = afterSettle();
+  await page.getByRole('button', { name: 'Post Reply' }).click();
+  await replySettled;
+  await expect(page.getByText(replyText, { exact: true })).toBeVisible();
+
+  const afterReply = await panels.all();
+  expect(afterReply.length).toBeGreaterThan(0);
+  for (const panel of afterReply) {
+    await expect(panel).toBeHidden();
+  }
+
+  const reportButton = page.getByRole('button', { name: 'Report' }).first();
+  await reportButton.click();
+  await expect(panels.first()).toBeVisible();
+  for (const panel of (await panels.all()).slice(1)) {
+    await expect(panel).toBeHidden();
+  }
+
+  const sortSettled = afterSettle();
+  await page.getByText('Newest', { exact: true }).click();
+  await sortSettled;
+  for (const panel of await panels.all()) {
+    await expect(panel).toBeHidden();
+  }
+});

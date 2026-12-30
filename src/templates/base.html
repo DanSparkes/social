@@ -20,7 +20,10 @@
 
   <!-- HTMX -->
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
-  <meta name="htmx-config" content='{"getCsrfToken": true}'>
+  <!-- Disable attribute settling: htmx restores class/style from a clone
+       captured before Alpine initializes, stripping Alpine x-show/x-bind state
+       from swapped elements that share an id with the previous content. -->
+  <meta name="htmx-config" content='{"getCsrfToken": true, "attributesToSettle": []}'>
 
   <script defer src="{% static 'js/reply-to-post.js' %}"></script>
 

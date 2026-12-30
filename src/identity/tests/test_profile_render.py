@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from forum.models import Post, Thread
 from forum.tests.test_forum import FakeRedis
+from graph.models import Block
 from identity.models import UserPrivacySettings
 
 User = get_user_model()
@@ -69,21 +70,23 @@ def _set_privacy(user: Any, **fields: Any) -> None:
 def _make_profile_thread(
     owner: Any,
     *,
+    author: Any | None = None,
     title: str = "Profile thread",
     content: str = "Hello world",
     is_pinned: bool = False,
     pinned_at: Any = None,
 ) -> tuple[Thread, Post]:
     content_type = ContentType.objects.get_for_model(User)
+    thread_author = author or owner
     thread = Thread.objects.create(
         title=title,
-        author=owner,
+        author=thread_author,
         content_type=content_type,
         object_id=owner.pk,
         is_pinned=is_pinned,
         pinned_at=pinned_at,
     )
-    post = Post.objects.create(thread=thread, author=owner, content=content)
+    post = Post.objects.create(thread=thread, author=thread_author, content=content)
     return thread, post
 
 
@@ -219,6 +222,18 @@ class TestProfilePostRendering:
         assert '<a class="mention" href="/u/owner/">@owner</a>' in rendered
         assert "|safe" not in rendered
 
+    def test_quill_html_renders_formatting_safely(self, owner: Any, db: Any) -> None:
+        _make_profile_thread(
+            owner, content="<p>Hello <strong>world</strong> &amp; friends</p>"
+        )
+
+        response = _client_for(owner).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "<p>Hello <strong>world</strong> &amp; friends</p>" in content
+        assert "<p><p>" not in content
+
 
 @pytest.mark.django_db
 class TestProfileActivityGating:
@@ -244,11 +259,153 @@ class TestProfileActivityGating:
     def test_owner_sees_privacy_settings_link_for_activity(
         self, owner: Any, db: Any
     ) -> None:
-        response = _client_for(owner).get(_profile_url(owner))
+        viewer = _make_user("viewer")
+        owner_client = _client_for(owner)
+        payload = {
+            "profile_visibility": Vis.AUTHENTICATED,
+            "profile_posts_visibility": Vis.AUTHENTICATED,
+            "who_can_post_on_profile": "known",
+            "who_can_reply_to_my_threads": "everyone_authenticated",
+            "who_can_mention_me": "everyone_authenticated",
+        }
+
+        hidden = owner_client.post(reverse("privacy_settings"), payload)
+        assert hidden.status_code == 302
+        hidden_response = _client_for(viewer).get(_profile_url(owner))
+        assert hidden_response.status_code == 200
+        assert hidden_response.context["can_view_activity"] is False
+        assert "Active Forums" not in hidden_response.content.decode()
+
+        shown = owner_client.post(
+            reverse("privacy_settings"), {**payload, "show_activity": "on"}
+        )
+        assert shown.status_code == 302
+        shown_response = _client_for(viewer).get(_profile_url(owner))
+        assert shown_response.status_code == 200
+        assert shown_response.context["can_view_activity"] is True
+        assert "Active Forums" in shown_response.content.decode()
+
+
+@pytest.mark.django_db
+class TestProfileVisibilityFiltering:
+    @pytest.mark.parametrize(
+        "direction", ["viewer_blocks_author", "author_blocks_viewer"]
+    )
+    def test_blocked_author_thread_excluded_from_profile_listing(
+        self, owner: Any, db: Any, direction: str
+    ) -> None:
+        viewer = _make_user("viewer")
+        author = _make_user("author")
+        thread, _ = _make_profile_thread(
+            owner,
+            author=author,
+            title="Blocked author thread",
+            content="Blocked body",
+        )
+        if direction == "viewer_blocks_author":
+            Block.objects.create(blocker=viewer, blocked=author)
+        else:
+            Block.objects.create(blocker=author, blocked=viewer)
+        visible_thread, _ = _make_profile_thread(
+            owner, title="Visible thread", content="Visible body"
+        )
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        listed = {thread.pk for thread in response.context["threads"]} | {
+            thread.pk for thread in response.context["pinned_threads"]
+        }
+        assert thread.pk not in listed
+        assert visible_thread.pk in listed
+        content = response.content.decode()
+        assert "Blocked body" not in content
+        assert "Visible body" in content
+
+    def test_staff_sees_blocked_author_thread_in_profile_listing(
+        self, owner: Any, db: Any
+    ) -> None:
+        staff = _make_user("staff", is_staff=True)
+        author = _make_user("author")
+        Block.objects.create(blocker=staff, blocked=author)
+        thread, _ = _make_profile_thread(
+            owner, author=author, content="Staff visible body"
+        )
+
+        response = _client_for(staff).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        assert thread.pk in {thread.pk for thread in response.context["threads"]}
+        assert "Staff visible body" in response.content.decode()
+
+    def test_hidden_post_absent_from_profile_preview_for_visitor(
+        self, owner: Any, db: Any
+    ) -> None:
+        viewer = _make_user("viewer")
+        thread, hidden_post = _make_profile_thread(
+            owner, title="Hidden preview thread", content="Hidden preview body"
+        )
+        Post.objects.filter(pk=hidden_post.pk).update(is_hidden=True)
+        Post.objects.create(thread=thread, author=owner, content="Visible reply body")
+
+        response = _client_for(viewer).get(_profile_url(owner))
 
         assert response.status_code == 200
         content = response.content.decode()
-        assert reverse("privacy_settings") in content
+        assert "Hidden preview body" not in content
+        assert "Visible reply body" in content
+
+    def test_all_hidden_posts_hide_profile_preview_for_visitor(
+        self, owner: Any, db: Any
+    ) -> None:
+        viewer = _make_user("viewer")
+        thread, hidden_post = _make_profile_thread(owner, content="Only hidden body")
+        Post.objects.filter(pk=hidden_post.pk).update(is_hidden=True)
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Only hidden body" not in content
+        assert (
+            reverse(
+                "profile_thread_detail",
+                kwargs={"username": owner.username, "thread_pk": thread.pk},
+            )
+            in content
+        )
+
+    @pytest.mark.parametrize("viewer_kind", ["owner", "staff"])
+    def test_hidden_post_visible_to_owner_and_staff_in_profile_preview(
+        self, owner: Any, db: Any, viewer_kind: str
+    ) -> None:
+        viewer = owner if viewer_kind == "owner" else _make_user("staff", is_staff=True)
+        _, hidden_post = _make_profile_thread(
+            owner, content="Hidden owner visible body"
+        )
+        Post.objects.filter(pk=hidden_post.pk).update(is_hidden=True)
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        assert "Hidden owner visible body" in response.content.decode()
+
+    def test_profile_listing_links_to_profile_thread_detail(
+        self, owner: Any, db: Any
+    ) -> None:
+        viewer = _make_user("viewer")
+        thread, _ = _make_profile_thread(owner, content="Profile body")
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        assert (
+            reverse(
+                "profile_thread_detail",
+                kwargs={"username": owner.username, "thread_pk": thread.pk},
+            )
+            in response.content.decode()
+        )
 
 
 @pytest.mark.django_db
