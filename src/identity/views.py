@@ -1065,7 +1065,16 @@ def create_profile_thread(request, user_id: int):
             {
                 "thread": thread,
                 "category": category_proxy,
-                "include_post_card_oob": True,
+                "profile_thread_oob": True,
+                "thread_posts": [post],
+                "can_reply_threads": {
+                    thread.pk: can_reply_to_thread(request.user, thread, audit=False)
+                },
+                "can_manage_threads": {
+                    thread.pk: can_manage_profile_thread(
+                        request.user, thread, audit=False
+                    )
+                },
                 "post": post,
                 "mention_context": MentionRenderContext(
                     request.user, resolve_mention_users([post.content])

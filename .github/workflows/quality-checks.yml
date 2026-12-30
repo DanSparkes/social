@@ -43,7 +43,7 @@ jobs:
           DJANGO_SETTINGS_MODULE: nexopia.test_settings
           DEBUG: "false"
           DATABASE_URL: "sqlite://:memory:"
-          SECRET_KEY: "dummy-secret-key-for-tests"
+          SECRET_KEY: ${{ github.sha }}
         run: uv run pre-commit run --show-diff-on-failure --color=always --all-files
 
   semgrep:
@@ -122,7 +122,7 @@ jobs:
           DJANGO_SETTINGS_MODULE: nexopia.test_settings
           DEBUG: "false"
           DATABASE_URL: postgres://dbadmin@localhost:5432/nexopia
-          SECRET_KEY: dummy-secret-key-for-tests
+          SECRET_KEY: ${{ github.sha }}
         run: uv run python src/manage.py makemigrations --check --dry-run
 
       - name: Check Migration Number Prefixes
@@ -133,7 +133,7 @@ jobs:
           DATABASE_URL: postgres://dbadmin@localhost:5432/nexopia
           DJANGO_SETTINGS_MODULE: nexopia.test_settings
           DEBUG: "false"
-          SECRET_KEY: dummy-secret-key-for-tests
+          SECRET_KEY: ${{ github.sha }}
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           echo "Detected CPUs: $(nproc)"
@@ -215,6 +215,6 @@ jobs:
           DJANGO_SETTINGS_MODULE: nexopia.test_settings
           DEBUG: "false"
           DATABASE_URL: postgres://dbadmin@localhost:5432/nexopia
-          SECRET_KEY: e2e-test
+          SECRET_KEY: ${{ github.sha }}
           PYTHONDONTWRITEBYTECODE: "1"
         run: npx playwright test --reporter=line

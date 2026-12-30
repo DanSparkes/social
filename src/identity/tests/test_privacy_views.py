@@ -360,6 +360,14 @@ class TestCreateProfileThread:
         assert "Report</button>" not in content
         assert response.context["post"].can_like is True
         assert response.context["post"].can_report is False
+        thread = Thread.objects.get()
+        reply_url = reverse("profile_thread_reply", kwargs={"thread_pk": thread.pk})
+        assert 'hx-swap-oob="afterbegin:#thread-list"' in content
+        assert f'id="thread-{thread.pk}"' in content
+        assert f'action="{reply_url}"' in content
+        assert f'hx-post="{reply_url}"' in content
+        assert "data-reply-input" in content
+        assert response.context["can_reply_threads"][thread.pk] is True
 
     def test_known_can_post_when_owner_allows_known(self, owner, viewer):
         _set_privacy(owner, who_can_post_on_profile=PostChoice.KNOWN)
