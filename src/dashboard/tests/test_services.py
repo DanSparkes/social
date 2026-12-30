@@ -963,6 +963,93 @@ class TestFeedVisibility:
 
 
 @pytest.mark.django_db
+class TestFeedHiddenContent:
+    def test_hidden_forum_thread_and_replies_excluded(self) -> None:
+        viewer = _make_user("viewer")
+        actor = _make_user("actor")
+        category = _make_category("general")
+        _subscribe(viewer, category)
+        visible_thread, _ = _make_forum_thread(actor, category, title="Visible")
+        hidden_thread, _ = _make_forum_thread(actor, category, title="Hidden")
+        _add_reply(hidden_thread, actor, "Hidden reply")
+        Thread.objects.filter(pk=hidden_thread.pk).update(is_hidden=True)
+        _subscribe(viewer, hidden_thread)
+
+        page = services.get_feed_for_user(viewer)
+
+        assert [item.event_key for item in page.items] == [
+            f"thread:{visible_thread.pk}"
+        ]
+
+    def test_hidden_forum_reply_excluded(self) -> None:
+        viewer = _make_user("viewer")
+        actor = _make_user("actor")
+        category = _make_category("general")
+        _subscribe(viewer, category)
+        thread, _ = _make_forum_thread(actor, category, title="Visible")
+        _subscribe(viewer, thread)
+        visible_reply = _add_reply(thread, actor, "Visible reply")
+        hidden_reply = _add_reply(thread, actor, "Hidden reply")
+        Post.objects.filter(pk=hidden_reply.pk).update(is_hidden=True)
+
+        page = services.get_feed_for_user(viewer)
+
+        assert {item.event_key for item in page.items} == {
+            f"thread:{thread.pk}",
+            f"post:{visible_reply.pk}",
+        }
+
+    def test_hidden_profile_thread_and_replies_excluded(self) -> None:
+        viewer = _make_user("viewer")
+        owner = _make_user("owner")
+        author = _make_user("author")
+        _subscribe(viewer, owner)
+        visible_thread, _ = _make_profile_thread(owner, author=author, title="Visible")
+        hidden_thread, _ = _make_profile_thread(owner, author=author, title="Hidden")
+        _add_reply(hidden_thread, author, "Hidden reply")
+        Thread.objects.filter(pk=hidden_thread.pk).update(is_hidden=True)
+        _subscribe(viewer, hidden_thread)
+
+        page = services.get_feed_for_user(viewer)
+
+        assert [item.event_key for item in page.items] == [
+            f"thread:{visible_thread.pk}"
+        ]
+
+    def test_hidden_profile_reply_excluded(self) -> None:
+        viewer = _make_user("viewer")
+        owner = _make_user("owner")
+        author = _make_user("author")
+        _subscribe(viewer, owner)
+        thread, _ = _make_profile_thread(owner, author=author, title="Visible")
+        visible_reply = _add_reply(thread, author, "Visible reply")
+        hidden_reply = _add_reply(thread, author, "Hidden reply")
+        Post.objects.filter(pk=hidden_reply.pk).update(is_hidden=True)
+
+        page = services.get_feed_for_user(viewer)
+
+        assert {item.event_key for item in page.items} == {
+            f"thread:{thread.pk}",
+            f"post:{visible_reply.pk}",
+        }
+
+    def test_staff_sees_hidden_forum_content(self) -> None:
+        viewer = _make_user("staff", is_staff=True)
+        actor = _make_user("actor")
+        category = _make_category("general")
+        _subscribe(viewer, category)
+        hidden_thread, hidden_post = _make_forum_thread(actor, category, title="Hidden")
+        _add_reply(hidden_thread, actor, "Hidden reply")
+        Thread.objects.filter(pk=hidden_thread.pk).update(is_hidden=True)
+        Post.objects.filter(pk=hidden_post.pk).update(is_hidden=True)
+        _subscribe(viewer, hidden_thread)
+
+        page = services.get_feed_for_user(viewer)
+
+        assert {item.type for item in page.items} == {"forum_thread", "thread_post"}
+
+
+@pytest.mark.django_db
 class TestFeedDedupe:
     def test_subscribed_thread_and_user_reply_appears_once(self) -> None:
         viewer = _make_user("viewer")

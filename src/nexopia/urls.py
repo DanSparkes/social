@@ -59,6 +59,7 @@ from identity.views import (
     profile_customization,
     profile_edit_view,
     profile_thread_action,
+    profile_thread_reply,
     profile_view,
     register,
     verify_email_pending,
@@ -181,6 +182,11 @@ urlpatterns = [
         "u/<int:user_id>/threads/new/",
         create_profile_thread,
         name="create_profile_thread",
+    ),
+    path(
+        "profile-threads/<int:thread_pk>/replies/",
+        profile_thread_reply,
+        name="profile_thread_reply",
     ),
     path(
         "profile-threads/<int:thread_pk>/<str:action>/",

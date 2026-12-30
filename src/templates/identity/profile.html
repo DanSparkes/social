@@ -110,44 +110,7 @@
           <div class="window-panel-body">
             <div id="pinned-thread-list" class="space-y-4">
               {% for thread in pinned_threads %}
-                <div class="space-y-2" data-thread-id="{{ thread.pk }}">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="inline-flex items-center rounded border border-nex-border bg-nex-surface px-2 py-1 text-xs font-bold text-nex-text">Pinned</span>
-                    {% if can_manage_threads|get_item:thread.pk %}
-                    <form hx-post="{% url 'profile_thread_action' thread.pk 'unpin' %}" hx-swap="none">
-                      {% csrf_token %}
-                      <button type="submit" class="text-xs text-nex-muted underline min-h-[44px] px-2">Unpin</button>
-                    </form>
-                    {% if thread.is_hidden %}
-                    <form hx-post="{% url 'profile_thread_action' thread.pk 'unhide' %}" hx-swap="none">
-                      {% csrf_token %}
-                      <button type="submit" class="text-xs text-nex-muted underline min-h-[44px] px-2">Unhide</button>
-                    </form>
-                    {% else %}
-                    <form hx-post="{% url 'profile_thread_action' thread.pk 'hide' %}" hx-swap="none">
-                      {% csrf_token %}
-                      <button type="submit" class="text-xs text-nex-muted underline min-h-[44px] px-2">Hide</button>
-                    </form>
-                    {% endif %}
-                    {% if thread.is_locked %}
-                    <form hx-post="{% url 'profile_thread_action' thread.pk 'unlock' %}" hx-swap="none">
-                      {% csrf_token %}
-                      <button type="submit" class="text-xs text-nex-muted underline min-h-[44px] px-2">Unlock</button>
-                    </form>
-                    {% else %}
-                    <form hx-post="{% url 'profile_thread_action' thread.pk 'lock' %}" hx-swap="none">
-                      {% csrf_token %}
-                      <button type="submit" class="text-xs text-nex-muted underline min-h-[44px] px-2">Lock</button>
-                    </form>
-                    {% endif %}
-                    {% endif %}
-                  </div>
-                  {% with post=thread.forum_posts.first %}
-                    {% if post %}
-                      {% include "forum/partials/post_card.html" with post=post is_op=True %}
-                    {% endif %}
-                  {% endwith %}
-                </div>
+                {% include "identity/partials/profile_thread.html" with thread=thread thread_posts=thread.forum_posts.all %}
               {% empty %}
                 <div class="bevel-inset bg-nex-surface px-6 py-6 text-center"><p class="text-nex-muted text-sm">No pinned posts.</p></div>
               {% endfor %}
@@ -159,43 +122,7 @@
           <div class="window-panel-body">
             <div id="thread-list" class="space-y-4">
               {% for thread in threads %}
-                <div class="space-y-2" data-thread-id="{{ thread.pk }}">
-                  {% if can_manage_threads|get_item:thread.pk %}
-                  <div class="flex flex-wrap items-center gap-2">
-                    <form hx-post="{% url 'profile_thread_action' thread.pk 'pin' %}" hx-swap="none">
-                      {% csrf_token %}
-                      <button type="submit" class="text-xs text-nex-muted underline min-h-[44px] px-2">Pin</button>
-                    </form>
-                    {% if thread.is_hidden %}
-                    <form hx-post="{% url 'profile_thread_action' thread.pk 'unhide' %}" hx-swap="none">
-                      {% csrf_token %}
-                      <button type="submit" class="text-xs text-nex-muted underline min-h-[44px] px-2">Unhide</button>
-                    </form>
-                    {% else %}
-                    <form hx-post="{% url 'profile_thread_action' thread.pk 'hide' %}" hx-swap="none">
-                      {% csrf_token %}
-                      <button type="submit" class="text-xs text-nex-muted underline min-h-[44px] px-2">Hide</button>
-                    </form>
-                    {% endif %}
-                    {% if thread.is_locked %}
-                    <form hx-post="{% url 'profile_thread_action' thread.pk 'unlock' %}" hx-swap="none">
-                      {% csrf_token %}
-                      <button type="submit" class="text-xs text-nex-muted underline min-h-[44px] px-2">Unlock</button>
-                    </form>
-                    {% else %}
-                    <form hx-post="{% url 'profile_thread_action' thread.pk 'lock' %}" hx-swap="none">
-                      {% csrf_token %}
-                      <button type="submit" class="text-xs text-nex-muted underline min-h-[44px] px-2">Lock</button>
-                    </form>
-                    {% endif %}
-                  </div>
-                  {% endif %}
-                  {% with post=thread.forum_posts.first %}
-                    {% if post %}
-                      {% include "forum/partials/post_card.html" with post=post is_op=True %}
-                    {% endif %}
-                  {% endwith %}
-                </div>
+                {% include "identity/partials/profile_thread.html" with thread=thread thread_posts=thread.forum_posts.all %}
               {% empty %}
                 <div id="thread-empty-state" class="bevel-inset bg-nex-surface px-6 py-10 text-center"><p class="text-nex-muted">No posts yet. Start a conversation!</p></div>
               {% endfor %}

@@ -13,7 +13,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
-from forum.models import Post, Thread
+from forum.models import ForumCategory, Post, Thread
 from forum.tests.test_forum import FakeRedis
 from graph.permissions import can_manage_profile_thread
 from identity.models import UserPrivacySettings
@@ -164,6 +164,31 @@ class TestProfileThreadActions:
             thread.hidden_at,
             thread.hidden_by_id,
         ) == before
+
+    def test_forum_category_thread_is_not_found_even_when_permission_allows(
+        self,
+    ) -> None:
+        owner = _make_user("owner")
+        category = ForumCategory.objects.create(
+            name="Forum", slug="forum", description="desc"
+        )
+        thread = Thread.objects.create(
+            title="Forum thread",
+            author=owner,
+            content_type=ContentType.objects.get_for_model(ForumCategory),
+            object_id=category.pk,
+        )
+        Post.objects.create(thread=thread, author=owner, content="<p>Body</p>")
+
+        with patch(
+            "identity.views.can_manage_profile_thread", return_value=True
+        ) as can_manage:
+            response = _client_for(owner).post(_action_url(thread, "pin"))
+
+        assert response.status_code == 404
+        can_manage.assert_not_called()
+        thread.refresh_from_db()
+        assert thread.is_pinned is False
 
     def test_anonymous_cannot_manage_thread(self) -> None:
         owner = _make_user("owner")
@@ -342,6 +367,32 @@ class TestProfileViewThreadContext:
         content = response.content.decode()
         assert '<a class="mention" href="/u/alice/">@alice</a>' in content
         assert '<a class="mention" href="/u/bob/">@bob</a>' in content
+
+    def test_profile_view_excludes_hidden_posts_for_viewer(self) -> None:
+        owner = _make_user("owner")
+        _make_profile_thread(owner, title="visible")
+        hidden = _make_profile_thread(owner, title="hidden")
+        hidden.forum_posts.update(content="<p>secret body</p>", is_hidden=True)
+        viewer = _make_user("viewer")
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        content = response.content.decode()
+        assert "secret body" not in content
+        assert "<p>Body</p>" in content
+
+    @pytest.mark.parametrize("viewer_kind", ["owner", "staff"])
+    def test_profile_view_shows_hidden_posts_to_owner_and_staff(
+        self, viewer_kind: str
+    ) -> None:
+        owner = _make_user("owner")
+        hidden = _make_profile_thread(owner, title="hidden")
+        hidden.forum_posts.update(content="<p>secret body</p>", is_hidden=True)
+        viewer = owner if viewer_kind == "owner" else _make_user("staff", is_staff=True)
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert "secret body" in response.content.decode()
 
 
 @pytest.mark.django_db

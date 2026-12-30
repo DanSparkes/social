@@ -82,19 +82,22 @@ def create_thread_for_parent(
     return thread, post
 
 
-def prefetch_thread_posts(queryset):
-    return queryset.prefetch_related(
-        Prefetch(
-            "forum_posts",
-            queryset=Post.objects.select_related("author").order_by("created_at"),
-        )
-    )
+def prefetch_thread_posts(queryset, *, include_hidden: bool = False):
+    post_queryset = Post.objects.select_related("author").order_by("created_at")
+    if not include_hidden:
+        post_queryset = post_queryset.filter(is_hidden=False)
+    return queryset.prefetch_related(Prefetch("forum_posts", queryset=post_queryset))
 
 
 def get_recent_forums_for_user(user, limit: int = 5):
     content_type = ContentType.objects.get_for_model(ForumCategory)
     posts = (
-        Post.objects.filter(author=user, thread__content_type=content_type)
+        Post.objects.filter(
+            author=user,
+            thread__content_type=content_type,
+            is_hidden=False,
+            thread__is_hidden=False,
+        )
         .select_related("thread")
         .order_by("-created_at")
     )

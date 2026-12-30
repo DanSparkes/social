@@ -22,7 +22,7 @@ from graph.permissions import (
 from graph.services import is_blocked
 from identity.models import User
 
-from .content import MentionRenderContext, resolve_mention_users
+from .content import MentionRenderContext, is_empty_rich_text, resolve_mention_users
 from .integrity import content_type_target_exists
 from .models import ForumCategory, Like, Post, Thread
 from .search import (
@@ -195,10 +195,8 @@ def create_thread(request, slug):
         title = request.POST.get("title", "").strip()
         content = request.POST.get("content", "").strip()
 
-        # Strip Quill's empty-editor markup so we can treat it as blank
-        empty_quill = {"<p><br></p>", "<p></p>", ""}
         logging.info(f"Received thread creation request with content: '{content}'")
-        content_is_empty = content in empty_quill
+        content_is_empty = is_empty_rich_text(content)
 
         errors = {}
         if not title:
@@ -323,7 +321,7 @@ def thread_detail_view(request, slug, thread_pk):
         if not can_reply_to_thread(request.user, thread):
             raise PermissionDenied
         content = request.POST.get("content", "").strip()
-        if not content:
+        if is_empty_rich_text(content):
             errors["content"] = "Reply content cannot be empty."
         else:
             post = create_reply(thread, request.user, content)

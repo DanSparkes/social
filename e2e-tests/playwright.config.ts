@@ -33,7 +33,7 @@ export default defineConfig({
     command: [
       run(['manage.py', 'migrate', '--noinput']),
       run([seedScript]),
-      run(['manage.py', 'runserver', '--noreload', '127.0.0.1:8123']),
+      run(['manage.py', 'runserver', '--noreload', '--insecure', '127.0.0.1:8123']),
     ].join(' && '),
     cwd: path.join(repoRoot, 'src'),
     url: 'http://127.0.0.1:8123',

@@ -389,6 +389,18 @@ class TestCreateProfileThread:
         assert Thread.objects.count() == 1
 
     @pytest.mark.parametrize(
+        "content",
+        ["<p> </p>", "<p>&nbsp;</p>", "<p><br></p><p></p>"],
+    )
+    def test_blank_rich_text_content_is_rejected(self, owner, content):
+        response = self._post(_client_for(owner), owner, {"content": content})
+
+        assert response.status_code == 200
+        assert "Post content is required." in response.content.decode()
+        assert Thread.objects.count() == 0
+        assert Post.objects.count() == 0
+
+    @pytest.mark.parametrize(
         ("setting", "tier", "block"),
         [
             (PostChoice.MUTUALS, None, None),

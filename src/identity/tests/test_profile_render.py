@@ -187,7 +187,9 @@ class TestProfilePostRendering:
         content = response.content.decode()
         assert '<a class="mention" href="/u/alice/">@alice</a>' in content
 
-    def test_script_html_escaped_and_no_raw_safe(self, owner: Any, db: Any) -> None:
+    def test_script_html_removed_and_safe_markup_preserved(
+        self, owner: Any, db: Any
+    ) -> None:
         _make_profile_thread(owner, content="<script>alert(1)</script><b>x</b>")
 
         response = _client_for(owner).get(_profile_url(owner))
@@ -195,8 +197,8 @@ class TestProfilePostRendering:
         assert response.status_code == 200
         content = response.content.decode()
         assert "<script>alert(1)</script>" not in content
-        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in content
-        assert "&lt;b&gt;x&lt;/b&gt;" in content
+        assert "alert(1)" not in content
+        assert "<b>x</b>" in content
         assert "{{ post.content|safe }}" not in content
 
     def test_post_card_template_renders_safe_content(self, owner: Any, db: Any) -> None:
@@ -213,7 +215,7 @@ class TestProfilePostRendering:
         )
 
         assert "<script>alert(1)</script>" not in rendered
-        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in rendered
+        assert "alert(1)" not in rendered
         assert '<a class="mention" href="/u/owner/">@owner</a>' in rendered
         assert "|safe" not in rendered
 

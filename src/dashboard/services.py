@@ -446,12 +446,18 @@ def _build_events(
 ) -> list[FeedItem]:
     suppressed_user_ids = blocked_user_ids | muted_user_ids
     source_limit = limit + 1
+    can_see_hidden = bool(
+        getattr(viewer, "is_staff", False) or getattr(viewer, "is_superuser", False)
+    )
 
     subscribed_threads: list[Thread] = []
     if subscribed_thread_ids:
-        subscribed_threads = list(
-            Thread.objects.filter(pk__in=subscribed_thread_ids).select_related("author")
-        )
+        subscribed_threads_qs = Thread.objects.filter(
+            pk__in=subscribed_thread_ids
+        ).select_related("author")
+        if not can_see_hidden:
+            subscribed_threads_qs = subscribed_threads_qs.filter(is_hidden=False)
+        subscribed_threads = list(subscribed_threads_qs)
 
     category_parent_ids = set(subscribed_category_ids)
     owner_ids = set(subscribed_user_ids)
@@ -498,6 +504,8 @@ def _build_events(
             content_type=category_ct,
             object_id__in=eligible_category_ids,
         ).exclude(pk__in=muted_thread_ids)
+        if not can_see_hidden:
+            forum_threads = forum_threads.filter(is_hidden=False)
         if suppressed_user_ids:
             forum_threads = forum_threads.exclude(author_id__in=suppressed_user_ids)
         forum_thread_events = list(
@@ -515,6 +523,8 @@ def _build_events(
             content_type=user_ct,
             object_id__in=visible_subscribed_profile_ids,
         ).exclude(pk__in=muted_thread_ids)
+        if not can_see_hidden:
+            profile_threads = profile_threads.filter(is_hidden=False)
         if suppressed_user_ids:
             profile_threads = profile_threads.exclude(author_id__in=suppressed_user_ids)
         profile_thread_events = list(
@@ -529,6 +539,8 @@ def _build_events(
     subscribed_thread_posts: list[Post] = []
     if eligible_subscribed_thread_ids:
         thread_posts = Post.objects.filter(thread_id__in=eligible_subscribed_thread_ids)
+        if not can_see_hidden:
+            thread_posts = thread_posts.filter(is_hidden=False, thread__is_hidden=False)
         if suppressed_user_ids:
             thread_posts = thread_posts.exclude(author_id__in=suppressed_user_ids)
         thread_posts = _exclude_initial_posts(thread_posts).select_related("author")
@@ -547,6 +559,10 @@ def _build_events(
             thread__content_type=user_ct,
             thread__object_id__in=visible_subscribed_profile_ids,
         ).exclude(thread_id__in=muted_thread_ids)
+        if not can_see_hidden:
+            profile_space_posts = profile_space_posts.filter(
+                is_hidden=False, thread__is_hidden=False
+            )
         if suppressed_user_ids:
             profile_space_posts = profile_space_posts.exclude(
                 author_id__in=suppressed_user_ids

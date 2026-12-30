@@ -11,6 +11,7 @@ from django.utils.safestring import SafeString
 from forum.content import (
     MentionRenderContext,
     extract_mentions,
+    is_empty_rich_text,
     notify_mentions,
     render_post_content,
     resolve_mention_users,
@@ -62,16 +63,128 @@ def _make_post(author: User) -> Post:
     return Post.objects.create(thread=_make_thread(author), author=author, content="hi")
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        "",
+        "   ",
+        "<p></p>",
+        "<p><br></p>",
+        "<p> </p>",
+        "<p>&nbsp;</p>",
+        "<p><br></p><p></p>",
+        "<p>\n\t</p>",
+    ],
+)
+def test_is_empty_rich_text_accepts_blank_markup(content: str) -> None:
+    assert is_empty_rich_text(content) is True
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "hello",
+        "<p>hello</p>",
+        "<p>&amp;</p>",
+        "<p><strong>hi</strong></p>",
+    ],
+)
+def test_is_empty_rich_text_rejects_content(content: str) -> None:
+    assert is_empty_rich_text(content) is False
+
+
 @pytest.mark.django_db
 class TestRenderPostContent:
-    def test_escapes_html_and_preserves_linebreaks(self) -> None:
-        rendered = render_post_content("<b>hi</b>\nline2\n\npara2")
+    def test_renders_quill_html_rich_text(self) -> None:
+        content = (
+            "<p>Hello <strong>bold</strong> <em>italic</em> <u>under</u> "
+            "<s>strike</s></p><blockquote>quote</blockquote>"
+            "<ol><li>one</li></ol><ul><li>bullet</li></ul>"
+        )
+
+        rendered = render_post_content(content)
 
         assert isinstance(rendered, SafeString)
-        assert "&lt;b&gt;hi&lt;/b&gt;" in rendered
-        assert "<b>" not in rendered
-        assert "<p>" in rendered
-        assert "<br>" in rendered
+        assert str(rendered) == content
+
+    def test_preserves_plain_text_linebreaks_and_paragraphs(self) -> None:
+        rendered = render_post_content("line1\nline2\n\npara2")
+
+        assert isinstance(rendered, SafeString)
+        assert str(rendered) == "<p>line1<br>line2</p><p>para2</p>"
+
+    def test_escapes_text_inside_html(self) -> None:
+        rendered = str(render_post_content("<p>2 &lt; 3 &amp; &lt;script&gt;</p>"))
+
+        assert rendered == "<p>2 &lt; 3 &amp; &lt;script&gt;</p>"
+
+    def test_drops_script_and_event_handlers(self) -> None:
+        rendered = str(
+            render_post_content('<p onclick="evil()">safe<script>alert(1)</script></p>')
+        )
+
+        assert rendered == "<p>safe</p>"
+
+    def test_removes_unsafe_links(self) -> None:
+        rendered = str(
+            render_post_content(
+                '<p><a href="javascript:alert(1)">click</a> '
+                '<a href="data:text/html,x">data</a></p>'
+            )
+        )
+
+        assert "javascript" not in rendered
+        assert "data:" not in rendered
+        assert "click" in rendered
+        assert "data" in rendered
+        assert "<a" not in rendered
+
+    def test_preserves_safe_link_with_noopener(self) -> None:
+        rendered = str(
+            render_post_content(
+                '<p><a href="https://example.com/x?q=1" target="_blank" '
+                'onclick="evil()">site</a></p>'
+            )
+        )
+
+        assert (
+            '<a href="https://example.com/x?q=1" rel="noopener noreferrer">site</a>'
+            in rendered
+        )
+        assert "onclick" not in rendered
+        assert "target" not in rendered
+
+    def test_strips_images_and_unknown_tags_but_keeps_text(self) -> None:
+        rendered = str(
+            render_post_content(
+                "<p>hi<img src=x onerror=alert(1)> there</p><custom>ok</custom>"
+            )
+        )
+
+        assert rendered == "<p>hi there</p>ok"
+
+    def test_links_mentions_inside_rich_text(self) -> None:
+        _make_user("alice")
+
+        rendered = str(render_post_content("<p>hi @alice</p>"))
+
+        assert rendered == '<p>hi <a class="mention" href="/u/alice/">@alice</a></p>'
+
+    def test_mention_policy_is_enforced_inside_rich_text(self) -> None:
+        viewer = _make_user("viewer")
+        target = _make_user("target")
+        _set_privacy(
+            target, who_can_mention_me=UserPrivacySettings.MentionChoice.NO_ONE
+        )
+
+        rendered = str(render_post_content("<p>hi @target</p>", viewer=viewer))
+
+        assert rendered == "<p>hi @target</p>"
+
+    def test_closes_unclosed_tags(self) -> None:
+        rendered = str(render_post_content("<p>hi <strong>there"))
+
+        assert rendered == "<p>hi <strong>there</strong></p>"
 
     def test_links_existing_mention(self) -> None:
         _make_user("alice")

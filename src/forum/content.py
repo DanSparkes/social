@@ -1,17 +1,70 @@
 from __future__ import annotations
 
+import html
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from html.parser import HTMLParser
 from typing import TYPE_CHECKING, Any
 
-from django.utils.html import escape, format_html
+from django.utils.html import escape, format_html, strip_tags
 from django.utils.safestring import SafeString
 
 if TYPE_CHECKING:
     from identity.models import User
 
 MENTION_RE = re.compile(r"(?<![\w@.+-])@(?P<username>[\w.@+-]+)")
+_HTML_TAG_RE = re.compile(r"<[a-zA-Z][^>]*>")
+_URL_SCHEME_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*):")
+_URL_CONTROL_CHARS_RE = re.compile(r"[\x00-\x20\x7f]+")
+_ALLOWED_RICH_TEXT_TAGS = frozenset(
+    {
+        "p",
+        "br",
+        "strong",
+        "b",
+        "em",
+        "i",
+        "u",
+        "s",
+        "strike",
+        "blockquote",
+        "pre",
+        "code",
+        "ol",
+        "ul",
+        "li",
+        "div",
+        "span",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "a",
+    }
+)
+_VOID_RICH_TEXT_TAGS = frozenset({"br"})
+_DROPPED_CONTENT_TAGS = frozenset(
+    {
+        "script",
+        "style",
+        "iframe",
+        "object",
+        "noscript",
+        "template",
+        "svg",
+        "math",
+        "textarea",
+        "title",
+    }
+)
+_SAFE_LINK_SCHEMES = frozenset({"http", "https", "mailto"})
+
+
+def is_empty_rich_text(content: str) -> bool:
+    return html.unescape(strip_tags(content or "")).strip() == ""
 
 
 @dataclass(frozen=True)
@@ -106,6 +159,91 @@ def _render_inline(content: str, users_by_name: dict[str, Any], viewer: Any) -> 
     return "".join(parts)
 
 
+def _is_safe_href(href: str) -> bool:
+    canonical = _URL_CONTROL_CHARS_RE.sub("", href)
+    if not canonical:
+        return False
+    match = _URL_SCHEME_RE.match(canonical)
+    if match is None:
+        return True
+    return match.group(1).lower() in _SAFE_LINK_SCHEMES
+
+
+class _RichTextSanitizer(HTMLParser):
+    def __init__(self, users_by_name: dict[str, Any], viewer: Any) -> None:
+        super().__init__(convert_charrefs=True)
+        self._users_by_name = users_by_name
+        self._viewer = viewer
+        self._parts: list[str] = []
+        self._open_tags: list[str] = []
+        self._suppressed_tags: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag = tag.lower()
+        if tag in _DROPPED_CONTENT_TAGS:
+            self._suppressed_tags.append(tag)
+            return
+        if self._suppressed_tags or tag not in _ALLOWED_RICH_TEXT_TAGS:
+            return
+        if tag == "a":
+            href = next(
+                (value for name, value in attrs if name.lower() == "href" and value),
+                None,
+            )
+            if href is None or not _is_safe_href(href):
+                return
+            self._parts.append(f'<a href="{escape(href)}" rel="noopener noreferrer">')
+            self._open_tags.append(tag)
+            return
+        self._parts.append(f"<{tag}>")
+        if tag not in _VOID_RICH_TEXT_TAGS:
+            self._open_tags.append(tag)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+        self.handle_endtag(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        tag = tag.lower()
+        if self._suppressed_tags:
+            if tag in self._suppressed_tags:
+                while self._suppressed_tags:
+                    if self._suppressed_tags.pop() == tag:
+                        break
+            return
+        if tag not in self._open_tags:
+            return
+        while self._open_tags:
+            open_tag = self._open_tags.pop()
+            self._parts.append(f"</{open_tag}>")
+            if open_tag == tag:
+                break
+
+    def handle_data(self, data: str) -> None:
+        if self._suppressed_tags or not data:
+            return
+        self._parts.append(_render_inline(data, self._users_by_name, self._viewer))
+
+    def rendered(self) -> str:
+        while self._open_tags:
+            self._parts.append(f"</{self._open_tags.pop()}>")
+        return "".join(self._parts)
+
+
+def _render_plain_text(
+    normalized: str,
+    users_by_name: dict[str, Any],
+    viewer: Any,
+) -> SafeString:
+    paragraphs = re.split(r"\n{2,}", normalized)
+    rendered: list[str] = []
+    for paragraph in paragraphs:
+        lines = paragraph.split("\n")
+        rendered_lines = [_render_inline(line, users_by_name, viewer) for line in lines]
+        rendered.append("<p>{}</p>".format("<br>".join(rendered_lines)))
+    return SafeString("".join(rendered))  # nosec B703 - parts escaped/format_html
+
+
 def render_post_content(
     content: str,
     viewer: Any = None,
@@ -119,13 +257,15 @@ def render_post_content(
         users_by_name = _users_by_name(_usernames_in(content))
 
     normalized = content.replace("\r\n", "\n").replace("\r", "\n")
-    paragraphs = re.split(r"\n{2,}", normalized)
-    rendered: list[str] = []
-    for paragraph in paragraphs:
-        lines = paragraph.split("\n")
-        rendered_lines = [_render_inline(line, users_by_name, viewer) for line in lines]
-        rendered.append("<p>{}</p>".format("<br>".join(rendered_lines)))
-    return SafeString("".join(rendered))  # nosec B703 - parts escaped/format_html
+    if not _HTML_TAG_RE.search(normalized):
+        return _render_plain_text(normalized, users_by_name, viewer)
+
+    sanitizer = _RichTextSanitizer(users_by_name, viewer)
+    sanitizer.feed(normalized)
+    sanitizer.close()
+    return SafeString(
+        sanitizer.rendered()
+    )  # nosec B703 - allowlisted tags and escaped text
 
 
 def notify_mentions(

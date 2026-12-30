@@ -20,9 +20,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_http_methods, require_POST
-from forum.content import MentionRenderContext, resolve_mention_users
+from forum.content import (
+    MentionRenderContext,
+    is_empty_rich_text,
+    resolve_mention_users,
+)
 from forum.models import Thread
 from forum.utils import (
+    create_reply,
     create_thread_for_parent,
     get_recent_forums_for_user,
     get_threads_for_parent,
@@ -32,6 +37,7 @@ from graph.permissions import (
     action_flags,
     can_manage_profile_thread,
     can_post_on_profile,
+    can_reply_to_thread,
     can_view_activity,
     can_view_profile,
     can_view_profile_posts,
@@ -697,12 +703,10 @@ def profile_view(request, username):
     pinned_threads: list[Any] = []
     threads: list[Any] = []
     can_manage_threads: dict[int, bool] = {}
+    can_reply_threads: dict[int, bool] = {}
     mention_context = MentionRenderContext(request.user)
     if can_view_posts:
         content_type = ContentType.objects.get_for_model(User)
-        all_threads = list(
-            prefetch_thread_posts(get_threads_for_parent(content_type, profile_user.pk))
-        )
         is_owner_or_staff = bool(
             request.user.is_authenticated
             and (
@@ -711,10 +715,18 @@ def profile_view(request, username):
                 or request.user.is_superuser
             )
         )
+        can_see_hidden_posts = is_owner_or_staff
+        all_threads = list(
+            prefetch_thread_posts(
+                get_threads_for_parent(content_type, profile_user.pk),
+                include_hidden=can_see_hidden_posts,
+            )
+        )
         visible_threads = [
             thread
             for thread in all_threads
-            if not thread.is_hidden or is_owner_or_staff
+            if (not thread.is_hidden or is_owner_or_staff)
+            and (can_see_hidden_posts or bool(thread.forum_posts.all()))
         ]
         pinned_threads = sorted(
             [thread for thread in visible_threads if thread.is_pinned],
@@ -734,6 +746,9 @@ def profile_view(request, username):
                 )
                 post_contents.append(post.content)
             can_manage_threads[thread.pk] = can_manage_profile_thread(
+                request.user, thread, audit=False
+            )
+            can_reply_threads[thread.pk] = can_reply_to_thread(
                 request.user, thread, audit=False
             )
         mention_context = MentionRenderContext(
@@ -778,6 +793,7 @@ def profile_view(request, username):
             "pinned_threads": pinned_threads,
             "threads": threads,
             "can_manage_threads": can_manage_threads,
+            "can_reply_threads": can_reply_threads,
             "mention_context": mention_context,
             "active_forums": active_forums,
             "can_view_profile": can_view,
@@ -798,6 +814,41 @@ def _profile_thread_parent(profile_user: User) -> SimpleNamespace:
     return SimpleNamespace(pk=profile_user.pk, slug=f"profile-{profile_user.pk}")
 
 
+def _profile_thread_reply_context(
+    request: HttpRequest,
+    thread: Thread,
+    *,
+    can_see_hidden_posts: bool,
+    reply_error: str = "",
+    reply_content: str = "",
+) -> dict[str, Any]:
+    posts_queryset = thread.forum_posts.select_related("author").order_by("created_at")
+    if not can_see_hidden_posts:
+        posts_queryset = posts_queryset.filter(is_hidden=False)
+    posts = list(posts_queryset)
+    action_cache: dict[Any, tuple[bool, bool]] = {}
+    for post in posts:
+        post_target = cast(Any, post)
+        post_target.can_like, post_target.can_report = action_flags(
+            request.user, post, action_cache
+        )
+    return {
+        "thread": thread,
+        "thread_posts": posts,
+        "mention_context": MentionRenderContext(
+            request.user, resolve_mention_users([post.content for post in posts])
+        ),
+        "can_manage_threads": {
+            thread.pk: can_manage_profile_thread(request.user, thread, audit=False)
+        },
+        "can_reply_threads": {
+            thread.pk: can_reply_to_thread(request.user, thread, audit=False)
+        },
+        "reply_error": reply_error,
+        "reply_content": reply_content,
+    }
+
+
 PROFILE_THREAD_ACTIONS = {"pin", "unpin", "hide", "unhide", "lock", "unlock"}
 
 
@@ -805,9 +856,12 @@ PROFILE_THREAD_ACTIONS = {"pin", "unpin", "hide", "unhide", "lock", "unlock"}
 def profile_thread_action(
     request: HttpRequest, thread_pk: int, action: str
 ) -> HttpResponse:
+    content_type = ContentType.objects.get_for_model(User)
     with transaction.atomic():
         thread = get_object_or_404(
-            Thread.objects.select_related("author").select_for_update(), pk=thread_pk
+            Thread.objects.select_related("author").select_for_update(),
+            pk=thread_pk,
+            content_type=content_type,
         )
         if not request.user.is_authenticated or not can_manage_profile_thread(
             request.user, thread
@@ -868,6 +922,96 @@ def profile_thread_action(
 
 
 @login_required
+@require_POST
+def profile_thread_reply(request: HttpRequest, thread_pk: int) -> HttpResponse:
+    content_type = ContentType.objects.get_for_model(User)
+    thread = get_object_or_404(
+        Thread.objects.select_related("author"),
+        pk=thread_pk,
+        content_type=content_type,
+    )
+    profile_user = get_object_or_404(User, pk=thread.object_id)
+    is_owner_or_staff = bool(
+        request.user.pk == profile_user.pk
+        or request.user.is_staff
+        or request.user.is_superuser
+    )
+    if not can_view_profile_posts(request.user, profile_user, audit=False):
+        logger.info(
+            "identity.profile_thread.reply_denied",
+            extra={
+                "user_id": request.user.pk,
+                "thread_id": thread.pk,
+                "reason": "profile_posts_hidden",
+            },
+        )
+        raise Http404
+    if thread.is_hidden and not is_owner_or_staff:
+        logger.info(
+            "identity.profile_thread.reply_denied",
+            extra={
+                "user_id": request.user.pk,
+                "thread_id": thread.pk,
+                "reason": "hidden_thread",
+            },
+        )
+        raise Http404
+    if not can_reply_to_thread(request.user, thread):
+        logger.info(
+            "identity.profile_thread.reply_denied",
+            extra={
+                "user_id": request.user.pk,
+                "thread_id": thread.pk,
+                "reason": "reply_not_permitted",
+            },
+        )
+        raise PermissionDenied
+
+    content = request.POST.get("content", "").strip()
+    if is_empty_rich_text(content):
+        logger.info(
+            "identity.profile_thread.reply_invalid",
+            extra={"user_id": request.user.pk, "thread_id": thread.pk},
+        )
+        status = 200 if _is_htmx_request(request) else 400
+        return render(
+            request,
+            "identity/partials/profile_thread.html",
+            _profile_thread_reply_context(
+                request,
+                thread,
+                can_see_hidden_posts=is_owner_or_staff,
+                reply_error="Reply content cannot be empty.",
+                reply_content=content,
+            ),
+            status=status,
+        )
+
+    viewer = cast(User, request.user)
+    post = create_reply(thread, viewer, content)
+    logger.info(
+        "identity.profile_thread.reply",
+        extra={
+            "user_id": request.user.pk,
+            "thread_id": thread.pk,
+            "post_id": post.pk,
+        },
+    )
+    if _is_htmx_request(request):
+        return render(
+            request,
+            "identity/partials/profile_thread.html",
+            _profile_thread_reply_context(
+                request,
+                thread,
+                can_see_hidden_posts=is_owner_or_staff,
+            ),
+        )
+    profile_url = reverse("profile", kwargs={"username": profile_user.username})
+    return redirect(f"{profile_url}#thread-{thread.pk}")
+
+
+@login_required
 def create_profile_thread(request, user_id: int):
     """Give profiles their own forum thread creation flow."""
 
@@ -881,8 +1025,7 @@ def create_profile_thread(request, user_id: int):
         title = request.POST.get("title", "").strip()
         content = request.POST.get("content", "").strip()
 
-        empty_quill = {"<p><br></p>", "<p></p>", ""}
-        content_is_empty = content in empty_quill
+        content_is_empty = is_empty_rich_text(content)
 
         errors = {}
         if not title:
