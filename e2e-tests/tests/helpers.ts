@@ -28,3 +28,7 @@ export async function loginAsViewer(page: Page): Promise<void> {
 export async function loginAsModerator(page: Page): Promise<void> {
   await loginAs(page, MODERATOR_USERNAME);
 }
+
+export async function loginAsAuthor(page: Page): Promise<void> {
+  await loginAs(page, AUTHOR_USERNAME);
+}

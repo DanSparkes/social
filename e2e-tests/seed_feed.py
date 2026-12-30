@@ -111,6 +111,40 @@ def main() -> None:
         user=viewer, content_type=category_ct, object_id=category.pk
     )
 
+    # A profile-space thread on the viewer's own profile so the owner-action
+    # e2e test can exercise pin/lock/hide without depending on other specs.
+    profile_owner_thread, _ = Thread.objects.get_or_create(
+        title="E2E profile owner thread",
+        author=viewer,
+        content_type=ContentType.objects.get_for_model(User),
+        object_id=viewer.pk,
+    )
+    Post.objects.get_or_create(
+        thread=profile_owner_thread,
+        author=viewer,
+        content="E2E profile owner post body",
+    )
+    # Another profile thread with a risky payload to assert safe rendering.
+    xss_thread, _ = Thread.objects.get_or_create(
+        title="E2E profile xss thread",
+        author=viewer,
+        content_type=ContentType.objects.get_for_model(User),
+        object_id=viewer.pk,
+    )
+    Post.objects.get_or_create(
+        thread=xss_thread,
+        author=viewer,
+        content=f"Hello <script>window.__xss=1</script> @{AUTHOR_USERNAME}",
+    )
+    Thread.objects.filter(pk__in=[profile_owner_thread.pk, xss_thread.pk]).update(
+        is_pinned=False,
+        pinned_at=None,
+        is_hidden=False,
+        hidden_at=None,
+        hidden_by=None,
+        is_locked=False,
+    )
+
 
 if __name__ == "__main__":
     main()

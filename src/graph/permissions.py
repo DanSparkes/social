@@ -48,6 +48,7 @@ __all__ = [
     "DENIED_COUNTER_PREFIX",
     "action_flags",
     "can_like",
+    "can_manage_profile_thread",
     "can_mention",
     "can_post_on_profile",
     "can_reply_to_thread",
@@ -487,3 +488,24 @@ def can_mention(viewer: Any, target: Any, *, audit: bool = True) -> bool:
     if not _tier_at_least(viewer, target, required):
         return _deny(action, viewer, target_id, "tier_insufficient", audit=audit)
     return True
+
+
+def can_manage_profile_thread(viewer: Any, thread: Any, *, audit: bool = True) -> bool:
+    """Return whether ``viewer`` may manage ``thread`` in a profile space.
+
+    Only the owning profile user or staff/superusers are allowed. The thread
+    must be a profile-space thread whose parent object resolves to a User.
+    """
+    action = "manage_profile_thread"
+    thread_pk = _pk(thread)
+    owner = _thread_profile_owner(thread)
+    target_id = thread_pk if thread_pk is not None else _pk(owner)
+    if owner is None:
+        return _deny(action, viewer, target_id, "not_profile_thread", audit=audit)
+    if _is_self(viewer, owner):
+        return True
+    if _is_staff(viewer):
+        return _allow_staff(action, viewer, target_id, audit=audit)
+    if not _is_authenticated(viewer):
+        return _deny(action, viewer, target_id, "anonymous", audit=audit)
+    return _deny(action, viewer, target_id, "not_owner", audit=audit)

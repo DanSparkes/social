@@ -22,6 +22,7 @@ from graph.permissions import (
 from graph.services import is_blocked
 from identity.models import User
 
+from .content import MentionRenderContext, resolve_mention_users
 from .integrity import content_type_target_exists
 from .models import ForumCategory, Like, Post, Thread
 from .search import (
@@ -297,7 +298,12 @@ def thread_detail_view(request, slug, thread_pk):
             _annotate_action_flags(request.user, op, action_cache)
         for reply in replies:
             _annotate_action_flags(request.user, reply, action_cache)
+        contents = [op.content] if op is not None else []
+        contents.extend(reply.content for reply in replies)
         return {
+            "mention_context": MentionRenderContext(
+                request.user, resolve_mention_users(contents)
+            ),
             "category": category,
             "thread": thread,
             "op": op,
