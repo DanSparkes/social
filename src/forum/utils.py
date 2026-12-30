@@ -23,6 +23,7 @@ def create_reply(thread: Thread, author: User, content: str) -> Post:
     """Create a reply post and notify the thread author (self-suppressed)."""
     from dashboard.models import Notification
     from dashboard.notifications import notify_best_effort as notify
+    from forum.content import notify_mentions
 
     with transaction.atomic():
         post = Post.objects.create(thread=thread, author=author, content=content)
@@ -32,6 +33,7 @@ def create_reply(thread: Thread, author: User, content: str) -> Post:
             actor=author,
             target=post,
         )
+        notify_mentions(actor=author, content=content, target=post, viewer=author)
     return post
 
 
@@ -65,6 +67,8 @@ def create_thread_for_parent(
     title: str,
     content: str,
 ) -> tuple[Thread, Post]:
+    from forum.content import notify_mentions
+
     with transaction.atomic():
         thread = Thread.objects.create(
             title=title,
@@ -74,6 +78,7 @@ def create_thread_for_parent(
         )
         post = Post.objects.create(thread=thread, author=author, content=content)
         _notify_profile_post(content_type, object_id, author, thread)
+        notify_mentions(actor=author, content=content, target=post, viewer=author)
     return thread, post
 
 

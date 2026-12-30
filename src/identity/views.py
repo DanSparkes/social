@@ -17,8 +17,11 @@ from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
+from forum.content import MentionRenderContext, resolve_mention_users
+from forum.models import Thread
 from forum.utils import (
     create_thread_for_parent,
     get_recent_forums_for_user,
@@ -27,6 +30,7 @@ from forum.utils import (
 )
 from graph.permissions import (
     action_flags,
+    can_manage_profile_thread,
     can_post_on_profile,
     can_view_activity,
     can_view_profile,
@@ -690,18 +694,51 @@ def profile_view(request, username):
 
     can_view_posts = can_view_profile_posts(request.user, profile_user, audit=False)
     action_cache: dict[Any, tuple[bool, bool]] = {}
+    pinned_threads: list[Any] = []
+    threads: list[Any] = []
+    can_manage_threads: dict[int, bool] = {}
+    mention_context = MentionRenderContext(request.user)
     if can_view_posts:
         content_type = ContentType.objects.get_for_model(User)
-        threads = list(
+        all_threads = list(
             prefetch_thread_posts(get_threads_for_parent(content_type, profile_user.pk))
         )
-        for thread in threads:
+        is_owner_or_staff = bool(
+            request.user.is_authenticated
+            and (
+                request.user.pk == profile_user.pk
+                or request.user.is_staff
+                or request.user.is_superuser
+            )
+        )
+        visible_threads = [
+            thread
+            for thread in all_threads
+            if not thread.is_hidden or is_owner_or_staff
+        ]
+        pinned_threads = sorted(
+            [thread for thread in visible_threads if thread.is_pinned],
+            key=lambda thread: (
+                thread.pinned_at or thread.created_at,
+                thread.created_at,
+            ),
+            reverse=True,
+        )
+        threads = [thread for thread in visible_threads if not thread.is_pinned]
+        threads.sort(key=lambda thread: thread.created_at, reverse=True)
+        post_contents: list[str] = []
+        for thread in [*pinned_threads, *threads]:
             for post in thread.forum_posts.all():
                 post.can_like, post.can_report = action_flags(
                     request.user, post, action_cache
                 )
-    else:
-        threads = []
+                post_contents.append(post.content)
+            can_manage_threads[thread.pk] = can_manage_profile_thread(
+                request.user, thread, audit=False
+            )
+        mention_context = MentionRenderContext(
+            request.user, resolve_mention_users(post_contents)
+        )
 
     can_view_activity_flag = can_view_activity(request.user, profile_user, audit=False)
     profile_customization = getattr(profile_user, "profile_customization", None)
@@ -738,7 +775,10 @@ def profile_view(request, username):
             "profile_display_name": profile_display_name,
             "profile_website_url": profile_website_url,
             "profile_section_order": profile_section_order,
+            "pinned_threads": pinned_threads,
             "threads": threads,
+            "can_manage_threads": can_manage_threads,
+            "mention_context": mention_context,
             "active_forums": active_forums,
             "can_view_profile": can_view,
             "can_view_profile_posts": can_view_posts,
@@ -756,6 +796,75 @@ def profile_view(request, username):
 
 def _profile_thread_parent(profile_user: User) -> SimpleNamespace:
     return SimpleNamespace(pk=profile_user.pk, slug=f"profile-{profile_user.pk}")
+
+
+PROFILE_THREAD_ACTIONS = {"pin", "unpin", "hide", "unhide", "lock", "unlock"}
+
+
+@require_POST
+def profile_thread_action(
+    request: HttpRequest, thread_pk: int, action: str
+) -> HttpResponse:
+    with transaction.atomic():
+        thread = get_object_or_404(
+            Thread.objects.select_related("author").select_for_update(), pk=thread_pk
+        )
+        if not request.user.is_authenticated or not can_manage_profile_thread(
+            request.user, thread
+        ):
+            raise Http404
+        if action not in PROFILE_THREAD_ACTIONS:
+            logger.info(
+                "identity.profile_thread.invalid_action",
+                extra={
+                    "user_id": request.user.pk,
+                    "thread_id": thread.pk,
+                    "action": action[:50],
+                },
+            )
+            return HttpResponse(status=400)
+
+        update_fields = ["updated_at"]
+        if action == "pin":
+            thread.is_pinned = True
+            thread.pinned_at = timezone.now()
+            update_fields.extend(["is_pinned", "pinned_at"])
+        elif action == "unpin":
+            thread.is_pinned = False
+            thread.pinned_at = None
+            update_fields.extend(["is_pinned", "pinned_at"])
+        elif action == "hide":
+            thread.is_hidden = True
+            thread.hidden_at = timezone.now()
+            thread.hidden_by = request.user
+            update_fields.extend(["is_hidden", "hidden_at", "hidden_by"])
+        elif action == "unhide":
+            thread.is_hidden = False
+            thread.hidden_at = None
+            thread.hidden_by = None
+            update_fields.extend(["is_hidden", "hidden_at", "hidden_by"])
+        elif action == "lock":
+            thread.is_locked = True
+            update_fields.append("is_locked")
+        elif action == "unlock":
+            thread.is_locked = False
+            update_fields.append("is_locked")
+        thread.save(update_fields=update_fields)
+        logger.info(
+            "identity.profile_thread.action",
+            extra={
+                "user_id": request.user.pk,
+                "thread_id": thread.pk,
+                "action": action,
+            },
+        )
+
+    if _is_htmx_request(request):
+        response = HttpResponse(status=204)
+        response["HX-Refresh"] = "true"
+        return response
+    owner = get_object_or_404(User, pk=thread.object_id)
+    return redirect(reverse("profile", kwargs={"username": owner.username}))
 
 
 @login_required
@@ -815,6 +924,9 @@ def create_profile_thread(request, user_id: int):
                 "category": category_proxy,
                 "include_post_card_oob": True,
                 "post": post,
+                "mention_context": MentionRenderContext(
+                    request.user, resolve_mention_users([post.content])
+                ),
                 "hide_title": True,
                 "default_title": title,
             },

@@ -1071,3 +1071,94 @@ class TestActionFlags:
             False,
             False,
         )
+
+
+@pytest.mark.django_db
+class TestCanManageProfileThread:
+    def test_owner_allowed(self) -> None:
+        owner = _make_user("owner")
+        thread = _make_thread(owner, profile_owner=owner)
+
+        assert (
+            permissions.can_manage_profile_thread(owner, thread) is True
+        )  # nosec B101
+
+    def test_other_user_denied(self) -> None:
+        owner = _make_user("owner")
+        other = _make_user("other")
+        thread = _make_thread(owner, profile_owner=owner)
+
+        assert (
+            permissions.can_manage_profile_thread(other, thread) is False
+        )  # nosec B101
+
+    def test_staff_allowed(self) -> None:
+        owner = _make_user("owner")
+        staff = _make_user("staff", is_staff=True)
+        thread = _make_thread(owner, profile_owner=owner)
+
+        assert (
+            permissions.can_manage_profile_thread(staff, thread) is True
+        )  # nosec B101
+
+    def test_anonymous_denied(self) -> None:
+        owner = _make_user("owner")
+        thread = _make_thread(owner, profile_owner=owner)
+
+        assert (
+            permissions.can_manage_profile_thread(AnonymousUser(), thread) is False
+        )  # nosec B101
+
+    def test_non_profile_thread_denied_even_for_author(self) -> None:
+        author = _make_user("author")
+        category = type("Category", (), {"pk": 1})()
+        thread = SimpleNamespace(
+            pk=10,
+            author=author,
+            parent_object=category,
+            content_type=SimpleNamespace(model="forumcategory"),
+        )
+
+        assert (
+            permissions.can_manage_profile_thread(author, thread) is False
+        )  # nosec B101
+
+    def test_denial_emits_audit_log(self, caplog: pytest.LogCaptureFixture) -> None:
+        owner = _make_user("owner")
+        other = _make_user("other")
+        thread = _make_thread(owner, profile_owner=owner)
+
+        with caplog.at_level(logging.INFO, logger="graph.permissions"):
+            result = permissions.can_manage_profile_thread(other, thread)
+
+        assert result is False  # nosec B101
+        record = _records(caplog)[-1]
+        assert _extra(record, "action") == "manage_profile_thread"
+        assert _extra(record, "actor_id") == other.pk
+        assert _extra(record, "target_id") == thread.pk
+        assert _extra(record, "reason_code") == "not_owner"
+
+    def test_no_audit_when_disabled(self, caplog: pytest.LogCaptureFixture) -> None:
+        owner = _make_user("owner")
+        other = _make_user("other")
+        thread = _make_thread(owner, profile_owner=owner)
+
+        with caplog.at_level(logging.INFO, logger="graph.permissions"):
+            result = permissions.can_manage_profile_thread(other, thread, audit=False)
+
+        assert result is False  # nosec B101
+        assert _records(caplog) == []
+
+    def test_staff_override_audited(self, caplog: pytest.LogCaptureFixture) -> None:
+        owner = _make_user("owner")
+        staff = _make_user("staff", is_staff=True)
+        thread = _make_thread(owner, profile_owner=owner)
+
+        with caplog.at_level(logging.INFO, logger="graph.permissions"):
+            result = permissions.can_manage_profile_thread(staff, thread)
+
+        assert result is True  # nosec B101
+        record = _records(caplog)[-1]
+        assert record.message == "permissions.staff_override"
+        assert _extra(record, "action") == "manage_profile_thread"
+        assert _extra(record, "actor_id") == staff.pk

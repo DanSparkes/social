@@ -1,4 +1,4 @@
-{% load forum_likes %}
+{% load forum_likes forum_content %}
 <div class="window-panel">
   <div class="window-panel-body">
     <div class="flex gap-4">
@@ -13,7 +13,7 @@
           <span class="text-nex-muted text-xs">{{ post.created_at|timesince }} ago</span>
         </div>
         <div class="text-nex-text text-[15px] leading-relaxed max-w-none break-words">
-          {{ post.content|safe }}
+          {% with mention_context|default:request.user as mention_render_arg %}{{ post.content|render_post_content:mention_render_arg }}{% endwith %}
         </div>
         <div class="flex flex-wrap items-center gap-4 mt-5 pt-4 border-t border-nex-border/40">
           {% if post.can_like %}

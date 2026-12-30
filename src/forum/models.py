@@ -27,6 +27,8 @@ class Thread(models.Model):
     )
     is_locked: models.BooleanField = models.BooleanField(default=False)
     is_sticky: models.BooleanField = models.BooleanField(default=False)
+    is_pinned: models.BooleanField = models.BooleanField(default=False, db_index=True)
+    pinned_at: models.DateTimeField = models.DateTimeField(null=True, blank=True)
     is_hidden: models.BooleanField = models.BooleanField(default=False, db_index=True)
     hidden_at: models.DateTimeField = models.DateTimeField(null=True, blank=True)
     hidden_by: models.ForeignKey[User | None, User | None] = models.ForeignKey(

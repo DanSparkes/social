@@ -12,6 +12,7 @@ from django.test import Client
 from django.urls import reverse
 from forum.models import ForumCategory, Post, Thread
 from forum.tests.test_forum import FakeRedis
+from identity.models import UserPrivacySettings
 
 User = get_user_model()
 
@@ -211,6 +212,31 @@ class TestThreadSubscriptionControls:
         assert "Existing reply body" in content
         assert Subscription.objects.count() == 0
         assert Mute.objects.count() == 0
+
+    def test_thread_detail_resolves_mentions_once_for_op_and_replies(
+        self, viewer, category, thread
+    ):
+        from forum.content import _users_by_name
+
+        alice = _make_user("alice")
+        bob = _make_user("bob")
+        UserPrivacySettings.objects.filter(user__in=[alice, bob]).update(
+            who_can_mention_me=UserPrivacySettings.MentionChoice.EVERYONE_AUTHENTICATED
+        )
+        posts = list(thread.forum_posts.order_by("created_at", "pk"))
+        posts[0].content = "hi @alice"
+        posts[0].save(update_fields=["content"])
+        posts[1].content = "hey @bob"
+        posts[1].save(update_fields=["content"])
+
+        with patch("forum.content._users_by_name", wraps=_users_by_name) as resolver:
+            response = _client_for(viewer).get(_thread_url(category, thread))
+
+        assert response.status_code == 200
+        assert resolver.call_count == 1
+        content = response.content.decode()
+        assert '<a class="mention" href="/u/alice/">@alice</a>' in content
+        assert '<a class="mention" href="/u/bob/">@bob</a>' in content
 
     def test_thread_subscribe_and_mute_toggles(self, viewer, category, thread):
         client = _client_for(viewer)
