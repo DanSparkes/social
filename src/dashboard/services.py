@@ -790,6 +790,18 @@ def _notification_actor_name(notification: Notification) -> str | None:
 
 
 def _notification_copy(notification: Notification, actor_name: str | None) -> str:
+    if notification.verb == Notification.Verb.LIKE.value:
+        content_type = (
+            notification.content_type if notification.content_type_id else None
+        )
+        target_label = (
+            "thread"
+            if content_type is not None and content_type.model == "thread"
+            else "post"
+        )
+        if actor_name:
+            return f"{actor_name} liked your {target_label}"
+        return f"Someone liked your {target_label}"
     if actor_name:
         template = _NOTIFICATION_ACTOR_COPY.get(notification.verb)
         if template is not None:

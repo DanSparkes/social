@@ -71,6 +71,22 @@
       pollTimer = window.setInterval(pollNotifications, pollIntervalMs);
     }
 
+    function clearReconnectTimer() {
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    }
+
+    function closeEvents() {
+      clearReconnectTimer();
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      stopPolling();
+    }
+
     function itemUrlFor(id) {
       return itemUrlBase.replace(/\/0(\/|$)/, "/" + String(id) + "$1");
     }
@@ -123,42 +139,70 @@
       }
       setUnreadDot(true);
       insertNotificationRow(payload);
+      if (!document.querySelector("[data-notification-mark-all]")) {
+        refreshNotificationList();
+      }
     }
 
     function connectEvents() {
+      if (document.hidden || eventSource) {
+        return;
+      }
       if (!window.EventSource) {
         startPolling();
         return;
       }
+      var source;
       try {
-        eventSource = new EventSource(eventsUrl);
+        source = new EventSource(eventsUrl);
       } catch (error) {
         startPolling();
         return;
       }
-      eventSource.addEventListener("open", function () {
-        stopPolling();
-        if (reconnectTimer !== null) {
-          window.clearTimeout(reconnectTimer);
-          reconnectTimer = null;
+      eventSource = source;
+      source.addEventListener("open", function () {
+        if (eventSource !== source) {
+          return;
         }
+        stopPolling();
+        clearReconnectTimer();
       });
-      eventSource.addEventListener("notification", handleNotificationEvent);
-      eventSource.addEventListener("error", function () {
+      source.addEventListener("notification", function (event) {
+        if (eventSource !== source) {
+          return;
+        }
+        handleNotificationEvent(event);
+      });
+      source.addEventListener("error", function () {
+        if (eventSource !== source) {
+          return;
+        }
         startPolling();
-        if (
-          eventSource &&
-          eventSource.readyState === EventSource.CLOSED &&
-          reconnectTimer === null
-        ) {
-          reconnectTimer = window.setTimeout(function () {
-            reconnectTimer = null;
-            connectEvents();
-          }, pollIntervalMs);
+        if (source.readyState === EventSource.CLOSED) {
+          eventSource = null;
+          source.close();
+          if (reconnectTimer === null) {
+            reconnectTimer = window.setTimeout(function () {
+              reconnectTimer = null;
+              connectEvents();
+            }, pollIntervalMs);
+          }
         }
       });
     }
 
-    connectEvents();
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        closeEvents();
+        return;
+      }
+      pollNotifications();
+      connectEvents();
+    });
+    window.addEventListener("pagehide", closeEvents);
+
+    if (!document.hidden) {
+      connectEvents();
+    }
   })();
 </script>

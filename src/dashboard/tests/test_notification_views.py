@@ -14,6 +14,7 @@ from dashboard.views import (
     notification_item,
     notification_unread_status,
     notifications_page,
+    open_notification,
 )
 from django.contrib.contenttypes.models import ContentType
 from django.test import Client
@@ -139,6 +140,12 @@ def test_notification_routes_resolve_and_reverse() -> None:
             notification_unread_status,
         ),
         (
+            "open_notification",
+            [5],
+            "/notifications/5/open/",
+            open_notification,
+        ),
+        (
             "notification_item",
             [5],
             "/notifications/5/item/",
@@ -172,6 +179,7 @@ def test_notifications_page_requires_login() -> None:
     [
         ("notification_unread_status", [], "get"),
         ("notification_item", [1], "get"),
+        ("open_notification", [1], "get"),
         ("mark_notification_read", [1], "post"),
         ("mark_all_notifications_read", [], "post"),
     ],
@@ -204,6 +212,11 @@ def test_cross_user_isolation_and_mark_read_404() -> None:
 
     item = client.get(reverse("notification_item", args=[theirs.pk]))
     assert item.status_code == 404
+
+    opened = client.get(reverse("open_notification", args=[theirs.pk]))
+    assert opened.status_code == 404
+    theirs.refresh_from_db()
+    assert theirs.is_read is False
 
     mark_all = client.post(reverse("mark_all_notifications_read"))
     assert mark_all.status_code == 302
@@ -335,6 +348,7 @@ def test_page_actor_null_and_deleted_fall_back_to_neutral_copy() -> None:
     _direct_notification(viewer, Notification.Verb.REPLY, actor=None)
     actor = _make_user("actor")
     deleted = _direct_notification(viewer, Notification.Verb.MENTION, actor=actor)
+    _direct_notification(viewer, Notification.Verb.LIKE, actor=None)
     actor.delete()
     deleted.refresh_from_db()
     assert deleted.actor_id is None
@@ -342,6 +356,7 @@ def test_page_actor_null_and_deleted_fall_back_to_neutral_copy() -> None:
     content = _client_for(viewer).get(reverse("notifications")).content.decode()
     assert "Someone replied to your post" in content
     assert "Someone mentioned you" in content
+    assert "Someone liked your post" in content
 
 
 @pytest.mark.django_db
@@ -359,6 +374,7 @@ def test_page_actor_null_and_deleted_fall_back_to_neutral_copy() -> None:
             "actor accepted your connection request",
         ),
         (Notification.Verb.PROFILE_POST, "actor posted on your profile"),
+        (Notification.Verb.LIKE, "actor liked your post"),
         (Notification.Verb.MODERATION_ACTION, "actor took a moderation action"),
     ],
 )
@@ -368,6 +384,18 @@ def test_verb_copy_uses_accessible_actor(verb: str, expected: str) -> None:
     _direct_notification(viewer, verb, actor=actor)
     content = _client_for(viewer).get(reverse("notifications")).content.decode()
     assert expected in content
+
+
+@pytest.mark.django_db
+def test_like_copy_uses_thread_target_label() -> None:
+    viewer = _make_user("viewer")
+    actor = _make_user("actor")
+    category = _make_category()
+    thread = _make_forum_thread(actor, category, title="Liked thread")
+    _direct_notification(viewer, Notification.Verb.LIKE, actor=actor, target=thread)
+
+    content = _client_for(viewer).get(reverse("notifications")).content.decode()
+    assert "actor liked your thread" in content
 
 
 @pytest.mark.django_db
@@ -382,10 +410,83 @@ def test_accessible_target_links_to_thread() -> None:
 
     response = _client_for(viewer).get(reverse("notifications"))
     row = _row_content(response.content.decode(), notification.pk)
-    expected_url = reverse("thread_detail", args=[category.slug, thread.pk])
+    expected_url = reverse("open_notification", args=[notification.pk])
     assert f'href="{expected_url}"' in row
     assert "actor replied to your post" in row
     assert "Content no longer available." not in row
+
+
+@pytest.mark.django_db
+def test_open_notification_marks_read_and_redirects_to_target() -> None:
+    viewer = _make_user("viewer")
+    actor = _make_user("actor")
+    category = _make_category()
+    thread = _make_forum_thread(actor, category, title="Visible thread")
+    notification = _direct_notification(
+        viewer, Notification.Verb.REPLY, actor=actor, target=thread
+    )
+    client = _client_for(viewer)
+    target_url = reverse("thread_detail", args=[category.slug, thread.pk])
+
+    response = client.get(reverse("open_notification", args=[notification.pk]))
+
+    assert response.status_code == 302
+    assert response["Location"] == target_url
+    notification.refresh_from_db()
+    assert notification.is_read is True
+    assert notification.read_at is not None
+    read_at = notification.read_at
+
+    second = client.get(reverse("open_notification", args=[notification.pk]))
+
+    assert second.status_code == 302
+    assert second["Location"] == target_url
+    notification.refresh_from_db()
+    assert notification.read_at == read_at
+
+
+@pytest.mark.django_db
+def test_open_notification_target_gone_marks_read_and_falls_back() -> None:
+    viewer = _make_user("viewer")
+    actor = _make_user("actor")
+    category = _make_category()
+    thread = _make_forum_thread(actor, category, title="Gone thread")
+    notification = _direct_notification(
+        viewer, Notification.Verb.REPLY, actor=actor, target=thread
+    )
+    thread.delete()
+
+    response = _client_for(viewer).get(
+        reverse("open_notification", args=[notification.pk])
+    )
+
+    assert response.status_code == 302
+    assert response["Location"] == reverse("notifications")
+    notification.refresh_from_db()
+    assert notification.is_read is True
+
+
+@pytest.mark.django_db
+def test_open_notification_post_returns_405_and_leaves_unread() -> None:
+    viewer = _make_user("viewer")
+    actor = _make_user("actor")
+    notification = _direct_notification(viewer, Notification.Verb.MENTION, actor=actor)
+    client = _client_for(viewer)
+
+    response = client.post(reverse("open_notification", args=[notification.pk]))
+
+    assert response.status_code == 405
+    notification.refresh_from_db()
+    assert notification.is_read is False
+
+
+@pytest.mark.django_db
+def test_open_notification_missing_returns_404() -> None:
+    viewer = _make_user("viewer")
+
+    response = _client_for(viewer).get(reverse("open_notification", args=[999999]))
+
+    assert response.status_code == 404
 
 
 @pytest.mark.django_db
@@ -670,6 +771,10 @@ def test_base_template_has_realtime_client_markers() -> None:
     content = response.content.decode()
     assert "EventSource(" in content
     assert 'addEventListener("notification"' in content
+    assert 'document.addEventListener("visibilitychange"' in content
+    assert "document.hidden" in content
+    assert "eventSource.close();" in content
+    assert 'window.addEventListener("pagehide", closeEvents);' in content
     assert "pollIntervalMs = 30000" in content
     assert "setInterval(pollNotifications, pollIntervalMs)" in content
     assert "htmx.ajax" in content
@@ -678,11 +783,24 @@ def test_base_template_has_realtime_client_markers() -> None:
     assert "data-notification-dot" in content
     assert 'var notificationsUrl = "/notifications/";' in content
     assert 'var itemUrlBase = "/notifications/0/item/";' in content
+    assert '<link rel="icon" href="data:image/svg+xml,' in content
+    assert "data-notification-mark-all" in content
+    assert 'if (!document.querySelector("[data-notification-mark-all]")) {' in content
     assert (
         'return itemUrlBase.replace(/\\/0(\\/|$)/, "/" + String(id) + "$1");' in content
     )
     assert "notification-count" not in content
     assert "notification-badge" not in content
+
+
+@pytest.mark.django_db
+def test_unread_notifications_page_has_mark_all_read_form_marker() -> None:
+    viewer = _make_user("viewer")
+    actor = _make_user("actor")
+    _direct_notification(viewer, actor=actor)
+    content = _client_for(viewer).get(reverse("notifications")).content.decode()
+    assert "data-notification-mark-all" in content
+    assert "Mark all as read" in content
 
 
 @pytest.mark.django_db

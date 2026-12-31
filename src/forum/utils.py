@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.db.models import Prefetch
-from forum.models import ForumCategory, Post, Thread
+from forum.models import ForumCategory, Like, Post, Thread
 
 if TYPE_CHECKING:
     from identity.models import User
@@ -121,3 +122,104 @@ def get_recent_forums_for_user(user, limit: int = 5):
             results.append({"category": category, "last_post": last_post})
 
     return results
+
+
+class PostDeletionError(Exception):
+    """Raised when a post cannot be deleted by its author."""
+
+
+class PostNotFound(PostDeletionError):
+    pass
+
+
+class PostDeletionForbidden(PostDeletionError):
+    pass
+
+
+class PostDeletionHidden(PostDeletionError):
+    pass
+
+
+class PostHasReplies(PostDeletionError):
+    pass
+
+
+@dataclass(frozen=True)
+class DeletePostResult:
+    thread_deleted: bool
+    thread_id: int
+    content_type_id: int
+    object_id: int
+
+
+def can_delete_post(
+    viewer: Any,
+    post: Post,
+    *,
+    thread: Thread,
+    is_op: bool,
+    thread_has_replies: bool,
+) -> bool:
+    if not getattr(viewer, "is_authenticated", False):
+        return False
+    if getattr(viewer, "pk", None) != post.author_id:
+        return False
+    if post.is_hidden or thread.is_hidden:
+        return False
+    if is_op and thread_has_replies:
+        return False
+    return True
+
+
+def delete_own_post(*, viewer: User, post_pk: int) -> DeletePostResult:
+    post_content_type = ContentType.objects.get_for_model(Post)
+    thread_content_type = ContentType.objects.get_for_model(Thread)
+    with transaction.atomic():
+        post = Post.objects.filter(pk=post_pk).first()
+        if post is None:
+            raise PostNotFound
+        thread = (
+            Thread.objects.select_for_update()
+            .select_related("content_type")
+            .get(pk=post.thread_id)
+        )
+        post = Post.objects.select_for_update().get(pk=post.pk)
+        if not getattr(viewer, "is_authenticated", False) or post.author_id != getattr(
+            viewer, "pk", None
+        ):
+            raise PostDeletionForbidden
+        if post.is_hidden or thread.is_hidden:
+            raise PostDeletionHidden
+        op_pk = (
+            Post.objects.filter(thread=thread)
+            .order_by("created_at", "pk")
+            .values_list("pk", flat=True)
+            .first()
+        )
+        if op_pk == post.pk:
+            if Post.objects.filter(thread=thread).exclude(pk=post.pk).exists():
+                raise PostHasReplies
+            Like.objects.filter(
+                content_type=post_content_type, object_id=post.pk
+            ).delete()
+            Like.objects.filter(
+                content_type=thread_content_type, object_id=thread.pk
+            ).delete()
+            thread_id = thread.pk
+            content_type_id = thread.content_type_id
+            object_id = thread.object_id
+            thread.delete()
+            return DeletePostResult(
+                thread_deleted=True,
+                thread_id=thread_id,
+                content_type_id=content_type_id,
+                object_id=object_id,
+            )
+        Like.objects.filter(content_type=post_content_type, object_id=post.pk).delete()
+        post.delete()
+        return DeletePostResult(
+            thread_deleted=False,
+            thread_id=thread.pk,
+            content_type_id=thread.content_type_id,
+            object_id=thread.object_id,
+        )

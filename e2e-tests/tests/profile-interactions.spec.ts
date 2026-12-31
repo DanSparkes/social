@@ -172,7 +172,7 @@ test.describe('profile space interactions (ticket 011)', () => {
     await loginAsViewer(page);
     await page.goto(PROFILE_URL);
 
-    await expect(page.getByRole('heading', { name: VIEWER_USERNAME })).toBeVisible();
+    await expect(page.getByRole('heading', { name: VIEWER_USERNAME, exact: true })).toBeVisible();
     await expect(page.getByText('Pinned Posts', { exact: true })).toBeVisible();
     await expect(page.getByText('Recent Posts', { exact: true })).toBeVisible();
 
@@ -282,7 +282,7 @@ test.describe('profile space interactions (ticket 011)', () => {
     await loginAsAuthor(page);
     await page.goto(PROFILE_URL);
 
-    await expect(page.getByRole('heading', { name: VIEWER_USERNAME })).toBeVisible();
+    await expect(page.getByRole('heading', { name: VIEWER_USERNAME, exact: true })).toBeVisible();
     const card = profileThreadCard(page, OWNER_POST_MARKER).first();
     await expect(card).toBeVisible();
     await expect(

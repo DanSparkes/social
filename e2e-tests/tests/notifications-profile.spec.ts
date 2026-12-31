@@ -20,7 +20,7 @@ test('profile page shows the author with connection actions', async ({
   await loginAsViewer(page);
   await page.goto(`/u/${AUTHOR_USERNAME}/`);
   await expect(
-    page.getByRole('heading', { name: AUTHOR_USERNAME }),
+    page.getByRole('heading', { name: AUTHOR_USERNAME, exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Block' })).toBeVisible();

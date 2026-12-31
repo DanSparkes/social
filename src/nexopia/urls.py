@@ -25,6 +25,7 @@ from dashboard.views import (
     notification_item,
     notification_unread_status,
     notifications_page,
+    open_notification,
     subscription_settings,
     toggle_mute,
     toggle_subscription,
@@ -36,6 +37,7 @@ from forum import discovery_views
 from forum.views import (
     create_forum_category,
     create_thread,
+    delete_post,
     forum_detail_view,
     forum_list_view,
     profile_thread_detail_view,
@@ -102,6 +104,11 @@ urlpatterns = [
     path("", home, name="home"),
     path("feed/", feed, name="feed"),
     path("notifications/", notifications_page, name="notifications"),
+    path(
+        "notifications/<int:pk>/open/",
+        open_notification,
+        name="open_notification",
+    ),
     path(
         "notifications/<int:pk>/read/",
         mark_notification_read,
@@ -213,6 +220,7 @@ urlpatterns = [
         thread_detail_view,
         name="thread_detail",
     ),
+    path("posts/<int:post_pk>/delete/", delete_post, name="delete_post"),
     path("search/", discovery_views.search_view, name="search"),
     path(
         "people/",

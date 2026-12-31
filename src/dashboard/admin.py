@@ -77,6 +77,7 @@ class NotificationPreferenceAdmin(admin.ModelAdmin):
         "in_app_connection_accepted",
         "in_app_profile_posts",
         "in_app_moderation_actions",
+        "in_app_likes",
         "updated_at",
     )
     list_filter = (
@@ -86,6 +87,7 @@ class NotificationPreferenceAdmin(admin.ModelAdmin):
         "in_app_connection_accepted",
         "in_app_profile_posts",
         "in_app_moderation_actions",
+        "in_app_likes",
     )
     search_fields = ("user__username",)
     readonly_fields = ("created_at", "updated_at")

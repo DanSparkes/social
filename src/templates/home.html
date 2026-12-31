@@ -13,11 +13,8 @@
 
   {% if not has_subscriptions %}
   <section class="window-panel" aria-labelledby="empty-feed-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">N</span>
-      <span class="window-titlebar-label">feed.exe</span>
-    </div>
     <div class="window-panel-body text-center space-y-5 px-6 py-10">
+      <h2 class="section-title mb-0">Feed</h2>
       <h2 id="empty-feed-heading" class="text-xl font-bold">Your feed starts with subscriptions</h2>
       <p class="text-nex-muted text-sm leading-relaxed max-w-md mx-auto">
         Subscribe to people, forums, or threads and their new activity will show up here in order.
@@ -66,13 +63,9 @@
   {% endif %}
 
   <section id="discover-panel" class="window-panel" aria-labelledby="discover-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">★</span>
-      <span class="window-titlebar-label">discover.exe</span>
-    </div>
     <div class="window-panel-body space-y-4">
       <div>
-        <h2 id="discover-heading" class="text-xl font-bold">Discover</h2>
+        <h2 id="discover-heading" class="section-title mb-1">Discover</h2>
         <p class="mt-1 text-sm text-nex-muted">Find new spaces and people on Nexopia.</p>
       </div>
       <div class="flex flex-wrap gap-3">

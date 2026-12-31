@@ -32,6 +32,7 @@ from typing import Any
 from asgiref.sync import sync_to_async
 from dashboard import notifications, realtime
 from dashboard.models import Notification
+from django.db import connections
 from django.http import HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse
 from identity.models import User
 
@@ -147,6 +148,11 @@ def _sse_response(
     response["Cache-Control"] = "no-cache"
     response["X-Accel-Buffering"] = "no"
     return response
+
+
+async def _close_db_connections() -> None:
+    """Release DB connections opened on the request thread before streaming."""
+    await sync_to_async(connections.close_all, thread_sensitive=True)()
 
 
 def _resolve_authenticated_user(request: HttpRequest) -> User | None:
@@ -403,10 +409,13 @@ async def _notification_event_stream(
         await ready.wait()
 
         if last_event_id is not None:
-            payloads = await sync_to_async(
-                _load_replay_payloads,
-                thread_sensitive=True,
-            )(user, user_id, last_event_id)
+            try:
+                payloads = await sync_to_async(
+                    _load_replay_payloads,
+                    thread_sensitive=True,
+                )(user, user_id, last_event_id)
+            finally:
+                await _close_db_connections()
             for payload in payloads:
                 event_id = payload["id"]
                 if event_id <= last_event_id or event_id in sent_ids:
@@ -499,10 +508,13 @@ async def notification_events(
     request: HttpRequest,
 ) -> HttpResponse | StreamingHttpResponse:
     """Stream authenticated notifications for ``request.user`` as SSE."""
-    user = await sync_to_async(
-        _resolve_authenticated_user,
-        thread_sensitive=True,
-    )(request)
+    try:
+        user = await sync_to_async(
+            _resolve_authenticated_user,
+            thread_sensitive=True,
+        )(request)
+    finally:
+        await _close_db_connections()
     if user is None:
         logger.warning(
             "dashboard.sse.auth_required",

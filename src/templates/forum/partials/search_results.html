@@ -12,7 +12,7 @@
     hx-target="#search-results"
     hx-push-url="true"
     {% if tab.active %}aria-current="page"{% endif %}
-    class="inline-flex items-center justify-center min-h-[36px] px-3.5 py-1.5 border text-sm font-bold rounded no-underline transition-colors {% if tab.active %}border-nex-primary bg-nex-primary text-white{% else %}border-nex-border bg-nex-surface text-nex-text hover:bg-nex-card{% endif %}"
+    class="filter-tab{% if tab.active %} filter-tab--active{% endif %}"
   >{{ tab.label }}</a>
   {% endfor %}
 </nav>
@@ -45,14 +45,12 @@
 <div class="space-y-5">
   {% for gv in group_views %}
   <section class="window-panel" aria-labelledby="search-group-{{ gv.group.key }}">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">{{ gv.group.label|first }}</span>
-      <span class="window-titlebar-label">{{ gv.group.label }}</span>
-      <span class="ml-auto text-xs font-bold text-white/90">{{ gv.group.total_count }} found</span>
-    </div>
     <div class="window-panel-body space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="search-group-{{ gv.group.key }}" class="text-lg font-bold">{{ gv.group.label }}</h2>
+        <div class="flex items-baseline gap-2">
+          <h2 id="search-group-{{ gv.group.key }}" class="section-title mb-0">{{ gv.group.label }}</h2>
+          <span class="text-xs font-bold text-nex-muted">{{ gv.group.total_count }} found</span>
+        </div>
         {% if gv.group.has_more %}
         <a
           href="{{ gv.more_url }}"

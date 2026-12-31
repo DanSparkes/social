@@ -27,6 +27,7 @@ from forum.content import (
 )
 from forum.models import Thread
 from forum.utils import (
+    can_delete_post,
     create_reply,
     create_thread_for_parent,
     get_recent_forums_for_user,
@@ -684,7 +685,7 @@ def profile_view(request, username):
     can_view = can_view_profile(request.user, profile_user)
     if not can_view:
         if request.user.is_authenticated:
-            raise Http404
+            return render(request, "identity/profile_unavailable.html", status=404)
         return redirect_to_login(request.get_full_path())
 
     viewer = request.user
@@ -751,9 +752,18 @@ def profile_view(request, username):
         threads.sort(key=lambda thread: thread.created_at, reverse=True)
         post_contents: list[str] = []
         for thread in [*pinned_threads, *threads]:
-            for post in thread.forum_posts.all():
+            thread_posts = list(thread.forum_posts.all())
+            thread_has_replies = len(thread_posts) > 1
+            for index, post in enumerate(thread_posts):
                 post.can_like, post.can_report = action_flags(
                     request.user, post, action_cache
+                )
+                post.can_delete = can_delete_post(
+                    request.user,
+                    post,
+                    thread=thread,
+                    is_op=index == 0,
+                    thread_has_replies=thread_has_replies,
                 )
                 post_contents.append(post.content)
             can_manage_threads[thread.pk] = can_manage_profile_thread(
@@ -839,10 +849,20 @@ def _profile_thread_reply_context(
         posts_queryset = posts_queryset.filter(is_hidden=False)
     posts = list(posts_queryset)
     action_cache: dict[Any, tuple[bool, bool]] = {}
-    for post in posts:
+    thread_has_replies = (
+        bool(posts) and thread.forum_posts.exclude(pk=posts[0].pk).exists()
+    )
+    for index, post in enumerate(posts):
         post_target = cast(Any, post)
         post_target.can_like, post_target.can_report = action_flags(
             request.user, post, action_cache
+        )
+        post_target.can_delete = can_delete_post(
+            request.user,
+            post,
+            thread=thread,
+            is_op=index == 0,
+            thread_has_replies=thread_has_replies,
         )
     return {
         "profile_user": profile_user,
@@ -1083,6 +1103,13 @@ def create_profile_thread(request, user_id: int):
 
         post_target = cast(Any, post)
         post_target.can_like, post_target.can_report = action_flags(request.user, post)
+        post_target.can_delete = can_delete_post(
+            request.user,
+            post,
+            thread=thread,
+            is_op=True,
+            thread_has_replies=False,
+        )
 
         response = render(
             request,

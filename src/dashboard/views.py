@@ -353,6 +353,23 @@ def notification_item(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @login_required
+@require_GET
+def open_notification(request: HttpRequest, pk: int) -> HttpResponse:
+    viewer = cast(User, request.user)
+    notification = notification_service.mark_read(viewer, pk)
+    if notification is None:
+        raise Http404("Notification not found")
+    item = services.get_notification_item(viewer, pk)
+    if item is None or not item.url:
+        logger.info(
+            "dashboard.notification.open_target_unavailable",
+            extra={"user_id": viewer.pk, "notification_id": pk},
+        )
+        return redirect("notifications")
+    return redirect(item.url)
+
+
+@login_required
 @require_POST
 @csrf_protect
 def mark_notification_read(request: HttpRequest, pk: int) -> HttpResponse:

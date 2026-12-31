@@ -24,6 +24,7 @@ PASSWORD = "e2e-password-123"  # nosec B105
 CATEGORY_SLUG = "e2e-forum"
 THREAD_COUNT = 25  # > DEFAULT_FEED_LIMIT (20) so "Load more" renders
 REPORTABLE_THREAD_TITLE = "E2E thread 25"
+REPORTABLE_OP_CONTENT = "E2E thread 25 opening post"
 REPORTABLE_POST_CONTENT = "E2E reportable post for moderation workflow"
 PROFILE_OWNER_THREAD_TITLE = "E2E profile owner thread"
 PROFILE_OWNER_POST_CONTENT = "E2E profile owner post body"
@@ -127,10 +128,26 @@ def main() -> None:
         content_type=category_ct,
         object_id=category.pk,
     )
-    Post.objects.get_or_create(
+    # Thread detail treats the earliest post as the OP and excludes it from
+    # replies, so seed a separate OP and a reportable reply by the author.
+    op_post, _ = Post.objects.get_or_create(
+        thread=reportable_thread,
+        author=author,
+        content=REPORTABLE_OP_CONTENT,
+    )
+    reply_post, _ = Post.objects.get_or_create(
         thread=reportable_thread,
         author=author,
         content=REPORTABLE_POST_CONTENT,
+    )
+    # auto_now_add wins on create, and a reply seeded by an older run would
+    # otherwise stay earlier than a newly added OP; force the OP ordering.
+    seed_time = timezone.now()
+    Post.objects.filter(pk=op_post.pk).update(
+        created_at=seed_time - timedelta(minutes=2)
+    )
+    Post.objects.filter(pk=reply_post.pk).update(
+        created_at=seed_time - timedelta(minutes=1)
     )
 
     # Create directly, not via toggle_subscription: a toggle would

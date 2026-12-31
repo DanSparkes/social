@@ -814,7 +814,7 @@ class TestProfilePreviewMatchesProfile:
 
         for marker in (
             "window-panel profile-hero profile-hero-banner",
-            "window-titlebar",
+            '<h2 class="section-title">',
             "window-panel-body",
             "btn-secondary",
             "btn-primary",
@@ -978,7 +978,7 @@ class TestProfileSpaceWording:
 
         assert response.status_code == 200
         content = response.content.decode()
-        assert '<span class="window-titlebar-label">Your Space</span>' in content
+        assert '<h2 class="section-title">Your Space</h2>' in content
         assert f"{owner.username}'s Space" not in content
 
     def test_non_owner_sees_profile_user_space_heading(self, owner, viewer):
@@ -989,11 +989,8 @@ class TestProfileSpaceWording:
         assert response.status_code == 200
         content = response.content.decode()
         assert response.context["can_post_on_profile"] is True
-        assert (
-            f'<span class="window-titlebar-label">{owner.username}\'s Space</span>'
-            in content
-        )
-        assert '<span class="window-titlebar-label">Your Space</span>' not in content
+        assert f'<h2 class="section-title">{owner.username}\'s Space</h2>' in content
+        assert '<h2 class="section-title">Your Space</h2>' not in content
         # Navbar link text still points at the viewer's own profile.
         assert ">Your Space</a>" in content
 

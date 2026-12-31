@@ -12,12 +12,8 @@
   </div>
 
   <section class="window-panel" aria-labelledby="relationships-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">@</span>
-      <span class="window-titlebar-label">Your Relationships</span>
-    </div>
     <div class="window-panel-body">
-      <h2 id="relationships-heading" class="font-bold text-lg mb-5">Your Relationships</h2>
+      <h2 id="relationships-heading" class="section-title mb-5">Your Relationships</h2>
       {% regroup relationships|dictsort:"status" by status as status_groups %}
       {% for status_group in status_groups %}
         {% if status_group.grouper == "pending" %}
@@ -34,7 +30,26 @@
                   <span>{% if item.is_initiator %}You requested{% else %}They requested{% endif %}</span>
                 </p>
               </div>
+              {% if item.is_initiator %}
               <span class="px-2.5 py-1 text-xs border border-nex-border bg-nex-card text-nex-muted shrink-0 rounded">Pending</span>
+              {% else %}
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  hx-post="{% url 'graph:relationship_accept' item.other_user.username %}"
+                  hx-swap="none"
+                  hx-on::after-request="if(event.detail.successful) window.location.reload()"
+                  class="btn-secondary text-xs"
+                >Accept</button>
+                <button
+                  type="button"
+                  hx-post="{% url 'graph:relationship_decline' item.other_user.username %}"
+                  hx-swap="none"
+                  hx-on::after-request="if(event.detail.successful) window.location.reload()"
+                  class="btn-secondary text-xs"
+                >Decline</button>
+              </div>
+              {% endif %}
             </li>
             {% endfor %}
           </ul>
@@ -88,25 +103,24 @@
   </section>
 
   <section class="window-panel" aria-labelledby="blocks-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">X</span>
-      <span class="window-titlebar-label">Blocked Accounts</span>
-    </div>
     <div class="window-panel-body">
-      <h2 id="blocks-heading" class="font-bold text-lg mb-5">Blocked Accounts</h2>
+      <h2 id="blocks-heading" class="section-title mb-5">Blocked Accounts ({{ blocks|length }})</h2>
       {% for block in blocks %}
-      <div data-blocked-row class="flex items-center justify-between gap-4 bevel-inset bg-nex-surface px-4 py-3.5 mb-2.5">
-        <span class="font-bold text-nex-text">@{{ block.blocked.username }}</span>
-        <button
-          type="button"
-          hx-post="{% url 'graph:unblock_user' block.blocked.username %}"
-          hx-target="closest [data-blocked-row]"
-          hx-swap="delete"
-          class="btn-secondary text-xs shrink-0"
-        >
-          Unblock
-        </button>
-      </div>
+      <details data-blocked-row class="bevel-inset bg-nex-surface mb-2.5">
+        <summary class="cursor-pointer px-4 py-3.5 font-bold text-nex-text">Blocked account</summary>
+        <div class="flex items-center justify-between gap-4 px-4 pb-3.5">
+          <span class="font-bold text-nex-text">@{{ block.blocked.username }}</span>
+          <button
+            type="button"
+            hx-post="{% url 'graph:unblock_user' block.blocked.username %}"
+            hx-target="closest [data-blocked-row]"
+            hx-swap="delete"
+            class="btn-secondary text-xs shrink-0"
+          >
+            Unblock
+          </button>
+        </div>
+      </details>
       {% empty %}
       <p class="text-nex-muted text-sm">No blocked accounts.</p>
       {% endfor %}

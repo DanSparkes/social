@@ -29,12 +29,8 @@
   {% endif %}
 
   <section class="window-panel" aria-labelledby="report-summary-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">!</span>
-      <span class="window-titlebar-label">Report summary</span>
-    </div>
     <div class="window-panel-body">
-      <h2 id="report-summary-heading" class="font-bold text-lg mb-4">Report details</h2>
+      <h2 id="report-summary-heading" class="section-title mb-4">Report details</h2>
       <dl class="grid gap-3 sm:grid-cols-2 text-sm">
         <div>
           <dt class="text-xs uppercase tracking-wide text-nex-muted">Status</dt>
@@ -78,12 +74,8 @@
   </section>
 
   <section class="window-panel" aria-labelledby="target-content-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">=</span>
-      <span class="window-titlebar-label">Reported content</span>
-    </div>
     <div class="window-panel-body space-y-4">
-      <h2 id="target-content-heading" class="font-bold text-lg">Content context</h2>
+      <h2 id="target-content-heading" class="section-title mb-0">Content context</h2>
       {% if detail.target_exists %}
       <div class="space-y-2">
         <p class="text-xs uppercase tracking-wide text-nex-muted">{{ detail.content_type_label }} · #{{ report.object_id }}</p>
@@ -150,12 +142,8 @@
   </section>
 
   <section class="window-panel" aria-labelledby="safety-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">+</span>
-      <span class="window-titlebar-label">Safety signals</span>
-    </div>
     <div class="window-panel-body space-y-4">
-      <h2 id="safety-heading" class="font-bold text-lg">Safety assessments</h2>
+      <h2 id="safety-heading" class="section-title mb-0">Safety assessments</h2>
       {% if detail.latest_assessment %}
       <div class="bevel-inset bg-nex-surface px-4 py-3.5 space-y-1.5 text-sm">
         <p class="font-bold">{{ detail.latest_assessment.decision|upper }} · {{ detail.latest_assessment.provider }}{% if detail.latest_assessment.is_flagged %} · flagged{% endif %}</p>
@@ -205,13 +193,9 @@
   </section>
 
   <section class="window-panel" aria-labelledby="prior-reports-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">#</span>
-      <span class="window-titlebar-label">Prior reports</span>
-    </div>
     <div class="window-panel-body space-y-6">
       <div>
-        <h2 id="prior-reports-heading" class="font-bold text-lg mb-3">Prior reports on this target</h2>
+        <h2 id="prior-reports-heading" class="section-title mb-3">Prior reports on this target</h2>
         {% if detail.prior_target_reports %}
         <div class="overflow-x-auto">
           <table class="w-full text-left text-sm">
@@ -242,7 +226,7 @@
         {% endif %}
       </div>
       <div>
-        <h2 class="font-bold text-lg mb-3">Prior reports on this author/user</h2>
+        <h2 class="section-title mb-3">Prior reports on this author/user</h2>
         {% if detail.prior_author_reports %}
         <div class="overflow-x-auto">
           <table class="w-full text-left text-sm">
@@ -278,12 +262,8 @@
   </section>
 
   <section class="window-panel" aria-labelledby="prior-actions-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">+</span>
-      <span class="window-titlebar-label">Prior actions</span>
-    </div>
     <div class="window-panel-body">
-      <h2 id="prior-actions-heading" class="font-bold text-lg mb-3">Prior moderation actions on this target/user</h2>
+      <h2 id="prior-actions-heading" class="section-title mb-3">Prior moderation actions on this target/user</h2>
       {% if detail.prior_actions %}
       <div class="overflow-x-auto">
         <table class="w-full text-left text-sm">
@@ -323,12 +303,8 @@
   </section>
 
   <section class="window-panel" aria-labelledby="action-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">&gt;</span>
-      <span class="window-titlebar-label">Take action</span>
-    </div>
     <div class="window-panel-body">
-      <h2 id="action-heading" class="font-bold text-lg mb-4">Moderation action</h2>
+      <h2 id="action-heading" class="section-title mb-4">Moderation action</h2>
       {% if action_error %}
       <div class="mb-4 bevel-inset bg-nex-surface text-[rgb(var(--nex-danger))] px-4 py-3.5 text-sm font-bold leading-relaxed" role="alert">
         {{ action_error }}
