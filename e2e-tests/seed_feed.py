@@ -130,15 +130,24 @@ def main() -> None:
     )
     # Thread detail treats the earliest post as the OP and excludes it from
     # replies, so seed a separate OP and a reportable reply by the author.
-    Post.objects.get_or_create(
+    op_post, _ = Post.objects.get_or_create(
         thread=reportable_thread,
         author=author,
         content=REPORTABLE_OP_CONTENT,
     )
-    Post.objects.get_or_create(
+    reply_post, _ = Post.objects.get_or_create(
         thread=reportable_thread,
         author=author,
         content=REPORTABLE_POST_CONTENT,
+    )
+    # auto_now_add wins on create, and a reply seeded by an older run would
+    # otherwise stay earlier than a newly added OP; force the OP ordering.
+    seed_time = timezone.now()
+    Post.objects.filter(pk=op_post.pk).update(
+        created_at=seed_time - timedelta(minutes=2)
+    )
+    Post.objects.filter(pk=reply_post.pk).update(
+        created_at=seed_time - timedelta(minutes=1)
     )
 
     # Create directly, not via toggle_subscription: a toggle would

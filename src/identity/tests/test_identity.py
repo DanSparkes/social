@@ -68,6 +68,31 @@ class TestProfileView:
         assert response.status_code == 200
         assert other_user.username in str(response.content)
 
+    def test_profile_view_blocked_user_returns_friendly_404(
+        self, authenticated_client, test_user, db
+    ):
+        """Blocked viewers get a friendly 404 instead of the debug URLconf page."""
+        from graph import services
+
+        blocker = User.objects.create_user(
+            username="blocker", email="blocker@example.com", password="password123"
+        )
+        blocker.onboarding_step = User.OnboardingStep.COMPLETED
+        blocker.save()
+        services.block_user(blocker, test_user)
+
+        response = authenticated_client.get(f"/u/{blocker.username}/")
+
+        assert response.status_code == 404
+        assert "identity/profile_unavailable.html" in [
+            template.name for template in response.templates
+        ]
+        content = response.content.decode()
+        assert "Profile unavailable" in content
+        assert "Page not found" not in content
+        assert "URLconf" not in content
+        assert blocker.email not in content
+
     def test_profile_view_nonexistent_user_404(self, authenticated_client):
         """Error handling: 404 for non-existent user."""
         url = "/u/nonexistentuser999/"

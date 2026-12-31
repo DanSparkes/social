@@ -139,6 +139,9 @@
       }
       setUnreadDot(true);
       insertNotificationRow(payload);
+      if (!document.querySelector("[data-notification-mark-all]")) {
+        refreshNotificationList();
+      }
     }
 
     function connectEvents() {

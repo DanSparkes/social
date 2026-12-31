@@ -30,7 +30,26 @@
                   <span>{% if item.is_initiator %}You requested{% else %}They requested{% endif %}</span>
                 </p>
               </div>
+              {% if item.is_initiator %}
               <span class="px-2.5 py-1 text-xs border border-nex-border bg-nex-card text-nex-muted shrink-0 rounded">Pending</span>
+              {% else %}
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  hx-post="{% url 'graph:relationship_accept' item.other_user.username %}"
+                  hx-swap="none"
+                  hx-on::after-request="if(event.detail.successful) window.location.reload()"
+                  class="btn-secondary text-xs"
+                >Accept</button>
+                <button
+                  type="button"
+                  hx-post="{% url 'graph:relationship_decline' item.other_user.username %}"
+                  hx-swap="none"
+                  hx-on::after-request="if(event.detail.successful) window.location.reload()"
+                  class="btn-secondary text-xs"
+                >Decline</button>
+              </div>
+              {% endif %}
             </li>
             {% endfor %}
           </ul>

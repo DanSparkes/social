@@ -783,11 +783,24 @@ def test_base_template_has_realtime_client_markers() -> None:
     assert "data-notification-dot" in content
     assert 'var notificationsUrl = "/notifications/";' in content
     assert 'var itemUrlBase = "/notifications/0/item/";' in content
+    assert '<link rel="icon" href="data:image/svg+xml,' in content
+    assert "data-notification-mark-all" in content
+    assert 'if (!document.querySelector("[data-notification-mark-all]")) {' in content
     assert (
         'return itemUrlBase.replace(/\\/0(\\/|$)/, "/" + String(id) + "$1");' in content
     )
     assert "notification-count" not in content
     assert "notification-badge" not in content
+
+
+@pytest.mark.django_db
+def test_unread_notifications_page_has_mark_all_read_form_marker() -> None:
+    viewer = _make_user("viewer")
+    actor = _make_user("actor")
+    _direct_notification(viewer, actor=actor)
+    content = _client_for(viewer).get(reverse("notifications")).content.decode()
+    assert "data-notification-mark-all" in content
+    assert "Mark all as read" in content
 
 
 @pytest.mark.django_db

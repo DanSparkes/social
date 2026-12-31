@@ -685,7 +685,7 @@ def profile_view(request, username):
     can_view = can_view_profile(request.user, profile_user)
     if not can_view:
         if request.user.is_authenticated:
-            raise Http404
+            return render(request, "identity/profile_unavailable.html", status=404)
         return redirect_to_login(request.get_full_path())
 
     viewer = request.user

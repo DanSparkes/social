@@ -7,6 +7,7 @@
       hx-post="{% url 'mark_all_notifications_read' %}{% if page_obj.number > 1 %}?page={{ page_obj.number }}{% endif %}"
       hx-target="#notification-list-region"
       hx-swap="outerHTML"
+      data-notification-mark-all
       class="m-0"
     >
       {% csrf_token %}

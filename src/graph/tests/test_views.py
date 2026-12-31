@@ -1128,6 +1128,36 @@ class TestRelationshipSettings:
         assert by_username["erin"]["status"] == "active"
         assert by_username["erin"]["is_initiator"] is False
 
+    def test_incoming_pending_rows_have_accept_and_decline_controls(
+        self, alice_client, alice, bob, carol
+    ):
+        services.request_connection(alice, bob)
+        services.request_connection(carol, alice)
+
+        response = alice_client.get(self._url())
+        assert response.status_code == 200
+        content = response.content.decode()
+
+        accept_url = reverse(
+            "graph:relationship_accept", kwargs={"username": carol.username}
+        )
+        decline_url = reverse(
+            "graph:relationship_decline", kwargs={"username": carol.username}
+        )
+        outgoing_accept_url = reverse(
+            "graph:relationship_accept", kwargs={"username": bob.username}
+        )
+        outgoing_decline_url = reverse(
+            "graph:relationship_decline", kwargs={"username": bob.username}
+        )
+
+        assert f'hx-post="{accept_url}"' in content
+        assert f'hx-post="{decline_url}"' in content
+        assert _has_button(content, "Accept")
+        assert _has_button(content, "Decline")
+        assert f'hx-post="{outgoing_accept_url}"' not in content
+        assert f'hx-post="{outgoing_decline_url}"' not in content
+
     def test_grouping_renders_single_headings_for_interleaved_rows(
         self, alice_client, alice, bob, carol
     ):
