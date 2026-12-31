@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING, Any, cast
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.urls import reverse
+from django.utils.html import strip_tags
 from forum.models import ForumCategory, Like, Post, Thread
 
 if TYPE_CHECKING:
@@ -122,6 +124,151 @@ def get_recent_forums_for_user(user, limit: int = 5):
             results.append({"category": category, "last_post": last_post})
 
     return results
+
+
+RECENT_ACTIVITY_LIMIT = 10
+_ACTIVITY_SNIPPET_LENGTH = 140
+
+
+def _activity_snippet(content: str) -> str:
+    from forum.content import render_post_content
+
+    rendered = render_post_content(content, None, users_by_name={})
+    plain = " ".join(strip_tags(str(rendered)).split())
+    return plain[:_ACTIVITY_SNIPPET_LENGTH]
+
+
+def get_recent_activity_for_user(
+    viewer: Any, user: Any, *, limit: int = RECENT_ACTIVITY_LIMIT
+) -> list[dict[str, Any]]:
+    """Return permission-filtered recent activity items for a profile user."""
+    from django.contrib.auth import get_user_model
+    from forum.views import can_view_thread
+
+    user_model = get_user_model()
+    viewer_is_authenticated = bool(
+        getattr(viewer, "is_authenticated", False)
+        and getattr(viewer, "pk", None) is not None
+    )
+    viewer_is_staff = bool(
+        getattr(viewer, "is_staff", False) or getattr(viewer, "is_superuser", False)
+    )
+    viewer_is_owner = bool(
+        viewer_is_authenticated and getattr(viewer, "pk", None) == user.pk
+    )
+    can_see_hidden_posts = viewer_is_staff or viewer_is_owner
+
+    user_ct_id = ContentType.objects.get_for_model(user_model).pk
+    forum_ct_id = ContentType.objects.get_for_model(ForumCategory).pk
+
+    earlier_posts = Post.objects.filter(thread_id=OuterRef("thread_id")).filter(
+        Q(created_at__lt=OuterRef("created_at"))
+        | Q(created_at=OuterRef("created_at"), pk__lt=OuterRef("pk"))
+    )
+    if not can_see_hidden_posts:
+        earlier_posts = earlier_posts.filter(is_hidden=False)
+    earlier_posts = earlier_posts.order_by()
+    posts = (
+        Post.objects.filter(author=user)
+        .select_related("thread", "thread__author", "thread__content_type")
+        .annotate(has_earlier_post=Exists(earlier_posts))
+        .order_by("-created_at", "-pk")
+    )
+    if not can_see_hidden_posts:
+        posts = posts.filter(is_hidden=False)
+
+    activity: list[dict[str, Any]] = []
+    thread_visibility: dict[int, bool] = {}
+    parent_users: dict[int, Any] = {}
+    categories: dict[int, Any] = {}
+
+    for post in posts.iterator():
+        if len(activity) >= limit:
+            break
+        if post.is_hidden and not can_see_hidden_posts:
+            continue
+        thread = post.thread
+        profile_owner: Any = None
+        category: ForumCategory | None = None
+        if thread.content_type_id == user_ct_id:
+            is_forum_thread = False
+            if thread.object_id not in parent_users:
+                parent_users[thread.object_id] = user_model.objects.filter(
+                    pk=thread.object_id
+                ).first()
+            profile_owner = parent_users[thread.object_id]
+        elif thread.content_type_id == forum_ct_id:
+            is_forum_thread = True
+            if thread.object_id not in categories:
+                categories[thread.object_id] = ForumCategory.objects.filter(
+                    pk=thread.object_id
+                ).first()
+            category = categories[thread.object_id]
+        else:
+            continue
+
+        visible = thread_visibility.get(thread.pk)
+        if visible is None:
+            if is_forum_thread:
+                visible = category is not None and can_view_thread(
+                    viewer, thread, parent=category, audit=False
+                )
+            else:
+                visible = profile_owner is not None and can_view_thread(
+                    viewer,
+                    thread,
+                    allow_hidden=can_see_hidden_posts,
+                    parent=profile_owner,
+                    audit=False,
+                )
+            thread_visibility[thread.pk] = visible
+        if not visible:
+            continue
+
+        if is_forum_thread:
+            if category is None:
+                continue
+            context_label = category.name
+            url = reverse(
+                "thread_detail",
+                kwargs={"slug": category.slug, "thread_pk": thread.pk},
+            )
+        else:
+            if profile_owner is None:
+                continue
+            context_label = f"{profile_owner.username}'s space"
+            url = reverse(
+                "profile_thread_detail",
+                kwargs={"username": profile_owner.username, "thread_pk": thread.pk},
+            )
+
+        is_thread_start = not post.has_earlier_post
+        if is_thread_start and is_forum_thread:
+            kind = "thread_start"
+            action_label = "Started a thread"
+        elif is_thread_start:
+            kind = "post"
+            action_label = "Posted"
+        else:
+            kind = "reply"
+            action_label = "Replied"
+
+        activity.append(
+            {
+                "kind": kind,
+                "action_label": action_label,
+                "thread_start": is_thread_start,
+                "context": "forum" if is_forum_thread else "profile",
+                "context_label": context_label,
+                "title": thread.title,
+                "snippet": _activity_snippet(post.content),
+                "url": url,
+                "created_at": post.created_at,
+                "thread": thread,
+                "post": post,
+            }
+        )
+    return activity
 
 
 class PostDeletionError(Exception):

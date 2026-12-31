@@ -3,26 +3,33 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from dashboard.models import Notification
 from django.contrib.contenttypes.models import ContentType
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from django.utils import timezone
 from forum.models import ForumCategory, Post, Thread
 from forum.utils import (
     create_thread_for_parent,
+    get_recent_activity_for_user,
     get_recent_forums_for_user,
     get_threads_for_parent,
     prefetch_thread_posts,
 )
-from identity.models import User
+from graph.models import Block, Relationship, Status, Tier
+from identity.models import User, UserPrivacySettings
 
 
-def _make_user(username: str) -> User:
+def _make_user(username: str, **extra: Any) -> User:
     user = User.objects.create_user(
         username=username,
         email=f"{username}@example.com",
         password="password123",  # nosec B106
+        **extra,
     )
     user.onboarding_step = User.OnboardingStep.COMPLETED
     user.save()
@@ -316,3 +323,212 @@ def test_reply_and_profile_thread_persist_when_notification_fails(
     assert Thread.objects.filter(pk=profile_thread.pk).exists()
     assert Post.objects.filter(pk=opening_post.pk).exists()
     assert Notification.objects.count() == 0
+
+
+@pytest.mark.django_db
+class TestGetRecentActivityForUser:
+    def test_missing_category_is_cached_across_posts(self):
+        user = _make_user("poster")
+        viewer = _make_user("viewer")
+        category = ForumCategory.objects.create(name="Tech", slug="tech")
+        first = _thread(user, category, "First")
+        second = _thread(user, category, "Second")
+        _post(first, user, "first")
+        _post(second, user, "second")
+        category.delete()
+
+        with CaptureQueriesContext(connection) as queries:
+            get_recent_activity_for_user(viewer, user)
+
+        category_queries = [
+            query
+            for query in queries.captured_queries
+            if '"forum_forumcategory"' in query["sql"]
+        ]
+        assert len(category_queries) == 1
+
+    def test_hidden_opening_post_does_not_define_visible_thread_start(self):
+        user = _make_user("poster")
+        viewer = _make_user("viewer")
+        category = ForumCategory.objects.create(name="Tech", slug="tech")
+        thread = _thread(user, category, "Topic")
+        _post(thread, user, "hidden opening", is_hidden=True)
+        _post(thread, user, "visible reply")
+
+        results = get_recent_activity_for_user(viewer, user)
+
+        assert len(results) == 1
+        assert results[0]["kind"] == "thread_start"
+        assert results[0]["thread_start"] is True
+
+    def test_activity_kinds_contexts_and_urls(self):
+        user = _make_user("poster")
+        viewer = _make_user("viewer")
+        category = ForumCategory.objects.create(name="Tech", slug="tech")
+        now = timezone.now()
+
+        forum_thread = _thread(user, category, "Forum topic")
+        _post(
+            forum_thread,
+            user,
+            "<p>Opening forum post</p>",
+            created_at=now - timedelta(minutes=2),
+        )
+        _post(
+            forum_thread,
+            user,
+            "<p>Forum reply</p>",
+            created_at=now - timedelta(minutes=1),
+        )
+        profile_thread = _thread(user, user, "Profile post title")
+        _post(profile_thread, user, "<p>Profile post body</p>", created_at=now)
+
+        results = get_recent_activity_for_user(viewer, user)
+
+        assert [item["kind"] for item in results] == ["post", "reply", "thread_start"]
+        assert [item["action_label"] for item in results] == [
+            "Posted",
+            "Replied",
+            "Started a thread",
+        ]
+        profile_item, reply_item, thread_start_item = results
+
+        assert profile_item["thread_start"] is True
+        assert profile_item["context"] == "profile"
+        assert profile_item["context_label"] == f"{user.username}'s space"
+        assert profile_item["url"] == reverse(
+            "profile_thread_detail",
+            kwargs={"username": user.username, "thread_pk": profile_thread.pk},
+        )
+        assert profile_item["title"] == "Profile post title"
+        assert profile_item["snippet"] == "Profile post body"
+        assert profile_item["thread"] == profile_thread
+
+        assert reply_item["thread_start"] is False
+        assert reply_item["context"] == "forum"
+        assert reply_item["context_label"] == "Tech"
+        assert reply_item["url"] == reverse(
+            "thread_detail",
+            kwargs={"slug": "tech", "thread_pk": forum_thread.pk},
+        )
+        assert reply_item["snippet"] == "Forum reply"
+
+        assert thread_start_item["thread_start"] is True
+        assert thread_start_item["context"] == "forum"
+        assert thread_start_item["title"] == "Forum topic"
+
+    def test_limit_and_recency_order(self):
+        user = _make_user("poster")
+        viewer = _make_user("viewer")
+        category = ForumCategory.objects.create(name="Tech", slug="tech")
+        now = timezone.now()
+        for index in range(3):
+            thread = _thread(user, category, f"Topic {index}")
+            _post(
+                thread,
+                user,
+                f"<p>Body {index}</p>",
+                created_at=now - timedelta(minutes=10 - index),
+            )
+
+        results = get_recent_activity_for_user(viewer, user, limit=2)
+
+        assert [item["title"] for item in results] == ["Topic 2", "Topic 1"]
+
+    def test_hidden_posts_filtered_for_visitors_but_shown_to_owner_and_staff(self):
+        user = _make_user("poster")
+        viewer = _make_user("viewer")
+        staff = _make_user("staff", is_staff=True)
+        category = ForumCategory.objects.create(name="Tech", slug="tech")
+        now = timezone.now()
+        thread = _thread(user, category, "Topic")
+        _post(thread, user, "<p>visible</p>", created_at=now - timedelta(minutes=2))
+        _post(
+            thread,
+            user,
+            "<p>hidden</p>",
+            created_at=now - timedelta(minutes=1),
+            is_hidden=True,
+        )
+
+        viewer_results = get_recent_activity_for_user(viewer, user)
+        owner_results = get_recent_activity_for_user(user, user)
+        staff_results = get_recent_activity_for_user(staff, user)
+
+        assert [item["snippet"] for item in viewer_results] == ["visible"]
+        assert [item["snippet"] for item in owner_results] == ["hidden", "visible"]
+        assert [item["snippet"] for item in staff_results] == ["hidden", "visible"]
+
+    def test_hidden_threads_filtered_by_visibility_rules(self):
+        user = _make_user("poster")
+        viewer = _make_user("viewer")
+        category = ForumCategory.objects.create(name="Tech", slug="tech")
+        now = timezone.now()
+        forum_thread = _thread(user, category, "Hidden forum thread")
+        _post(forum_thread, user, "<p>forum hidden body</p>", created_at=now)
+        Thread.objects.filter(pk=forum_thread.pk).update(is_hidden=True)
+        profile_thread = _thread(user, user, "Hidden profile thread")
+        _post(profile_thread, user, "<p>profile hidden body</p>", created_at=now)
+        Thread.objects.filter(pk=profile_thread.pk).update(is_hidden=True)
+
+        viewer_results = get_recent_activity_for_user(viewer, user)
+        owner_results = get_recent_activity_for_user(user, user)
+
+        assert viewer_results == []
+        assert [item["title"] for item in owner_results] == ["Hidden profile thread"]
+
+    def test_activity_excludes_blocked_thread_authors(self):
+        user = _make_user("poster")
+        viewer = _make_user("viewer")
+        blocked_author = _make_user("blocked")
+        category = ForumCategory.objects.create(name="Tech", slug="tech")
+        now = timezone.now()
+        visible_thread = _thread(user, category, "Visible topic")
+        _post(visible_thread, user, "<p>visible</p>", created_at=now)
+        blocked_thread = _thread(blocked_author, category, "Blocked topic")
+        _post(
+            blocked_thread,
+            blocked_author,
+            "<p>blocked op</p>",
+            created_at=now - timedelta(minutes=2),
+        )
+        _post(
+            blocked_thread,
+            user,
+            "<p>reply in blocked topic</p>",
+            created_at=now - timedelta(minutes=1),
+        )
+
+        before_block = get_recent_activity_for_user(viewer, user)
+        Block.objects.create(blocker=viewer, blocked=blocked_author)
+        after_block = get_recent_activity_for_user(viewer, user)
+
+        assert [item["title"] for item in before_block] == [
+            "Visible topic",
+            "Blocked topic",
+        ]
+        assert [item["title"] for item in after_block] == ["Visible topic"]
+
+    def test_profile_space_threads_require_profile_posts_visibility(self):
+        user = _make_user("poster")
+        viewer = _make_user("viewer")
+        mutual = _make_user("mutual")
+        now = timezone.now()
+        profile_thread = _thread(user, user, "Profile post")
+        _post(profile_thread, user, "<p>profile body</p>", created_at=now)
+        UserPrivacySettings.objects.filter(user=user).update(
+            profile_posts_visibility=UserPrivacySettings.Visibility.MUTUALS
+        )
+        Relationship.objects.create(
+            from_user=user,
+            to_user=mutual,
+            requested_by=user,
+            tier=Tier.MUTUAL,
+            status=Status.ACTIVE,
+            accepted_at=now,
+        )
+
+        assert get_recent_activity_for_user(viewer, user) == []
+        assert [
+            item["title"] for item in get_recent_activity_for_user(mutual, user)
+        ] == ["Profile post"]
