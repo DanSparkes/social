@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import timedelta
 from typing import Any, cast
 
 import redis
@@ -9,10 +10,18 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 from django.db import models, transaction
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed
-from django.shortcuts import get_object_or_404, render
+from django.http import (
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponseNotAllowed,
+)
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.text import slugify
+from django.views.decorators.http import require_POST
 from graph.models import Block
 from graph.permissions import (
     action_flags,
@@ -31,7 +40,15 @@ from .search import (
     normalize_query,
     search_forum_categories,
 )
-from .utils import create_reply
+from .utils import (
+    PostDeletionForbidden,
+    PostDeletionHidden,
+    PostHasReplies,
+    PostNotFound,
+    can_delete_post,
+    create_reply,
+    delete_own_post,
+)
 
 _redis = redis.Redis.from_url(settings.CELERY_BROKER_URL, decode_responses=True)
 logger = logging.getLogger(__name__)
@@ -323,11 +340,28 @@ def _render_thread_detail(
         if not can_see_hidden_posts:
             visible_posts = visible_posts.filter(is_hidden=False)
         reply_count = visible_posts.count() - (1 if op else 0)
+        thread_has_replies = (
+            thread.forum_posts.exclude(pk=op.pk).exists() if op is not None else False
+        )
         _annotate_action_flags(viewer, thread, action_cache)
         if op is not None:
             _annotate_action_flags(viewer, op, action_cache)
+            cast(Any, op).can_delete = can_delete_post(
+                viewer,
+                op,
+                thread=thread,
+                is_op=True,
+                thread_has_replies=thread_has_replies,
+            )
         for reply in replies:
             _annotate_action_flags(viewer, reply, action_cache)
+            cast(Any, reply).can_delete = can_delete_post(
+                viewer,
+                reply,
+                thread=thread,
+                is_op=False,
+                thread_has_replies=thread_has_replies,
+            )
         contents = [op.content] if op is not None else []
         contents.extend(reply.content for reply in replies)
         return {
@@ -441,6 +475,82 @@ def profile_thread_detail_view(
     return _render_thread_detail(request, thread, profile_owner=profile_user)
 
 
+@login_required
+@require_POST
+def delete_post(request: HttpRequest, post_pk: int) -> HttpResponse:
+    viewer = cast(User, request.user)
+    try:
+        result = delete_own_post(viewer=viewer, post_pk=post_pk)
+    except PostNotFound:
+        logger.info(
+            "forum.post.delete_rejected",
+            extra={"user_id": viewer.pk, "post_id": post_pk, "reason": "not_found"},
+        )
+        raise Http404
+    except PostDeletionForbidden:
+        logger.info(
+            "forum.post.delete_rejected",
+            extra={"user_id": viewer.pk, "post_id": post_pk, "reason": "not_author"},
+        )
+        raise Http404
+    except PostDeletionHidden:
+        logger.info(
+            "forum.post.delete_rejected",
+            extra={"user_id": viewer.pk, "post_id": post_pk, "reason": "hidden"},
+        )
+        raise Http404
+    except PostHasReplies:
+        logger.info(
+            "forum.post.delete_rejected",
+            extra={
+                "user_id": viewer.pk,
+                "post_id": post_pk,
+                "reason": "has_replies",
+            },
+        )
+        return HttpResponseBadRequest(
+            "Cannot delete a thread that already has replies."
+        )
+
+    logger.info(
+        "forum.post.deleted",
+        extra={
+            "user_id": viewer.pk,
+            "post_id": post_pk,
+            "thread_id": result.thread_id,
+            "thread_deleted": result.thread_deleted,
+        },
+    )
+
+    if not result.thread_deleted:
+        next_url = request.POST.get("next", "")
+        if next_url and url_has_allowed_host_and_scheme(
+            next_url,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        ):
+            return redirect(next_url)
+
+    if result.content_type_id == ContentType.objects.get_for_model(User).pk:
+        owner = get_object_or_404(User, pk=result.object_id)
+        if result.thread_deleted:
+            return redirect("profile", username=owner.username)
+        return redirect(
+            "profile_thread_detail",
+            username=owner.username,
+            thread_pk=result.thread_id,
+        )
+
+    if result.thread_deleted:
+        category = ForumCategory.objects.filter(pk=result.object_id).first()
+        if category is not None:
+            return redirect("forum_detail", slug=category.slug)
+        return redirect("forums")
+
+    category = get_object_or_404(ForumCategory, pk=result.object_id)
+    return redirect("thread_detail", slug=category.slug, thread_pk=result.thread_id)
+
+
 def _redis_like_key(content_type_id: int, object_id: int) -> str:
     return f"likes:{content_type_id}:{object_id}"
 
@@ -519,6 +629,20 @@ def toggle_like(request, content_type_id: int, object_id: int):
         else:
             _redis.sadd(like_key, user_id_str)
             liked = True
+
+    if liked:
+        target_author = getattr(target, "author", None)
+        if target_author is not None:
+            from dashboard.models import Notification
+            from dashboard.notifications import notify_best_effort
+
+            notify_best_effort(
+                cast(User, target_author),
+                Notification.Verb.LIKE,
+                actor=cast(User, request.user),
+                target=target,
+                dedupe_window=timedelta(days=1),
+            )
 
     like_count = _get_like_count(content_type_id, object_id)
 

@@ -237,6 +237,66 @@ def test_wsgi_request_produces_sync_stream_that_emits_heartbeats(
     asyncio.run(_wait_until_unsubscribed(user.pk))
 
 
+def _count_open_connections() -> int:
+    return sum(
+        1
+        for connection in connections.all(initialized_only=True)
+        if connection.connection is not None
+    )
+
+
+async def _open_db_connection_count() -> int:
+    return await sync_to_async(_count_open_connections, thread_sensitive=True)()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_sse_view_releases_db_connection_opened_during_auth(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    viewer = _make_user("viewer")
+
+    def _resolve_with_db(request: HttpRequest) -> User:
+        del request
+        return User.objects.get(pk=viewer.pk)
+
+    monkeypatch.setattr(sse, "_resolve_authenticated_user", _resolve_with_db)
+
+    async def scenario() -> int:
+        response = await sse.notification_events(_make_request(viewer))
+        assert response.status_code == 200
+        return await _open_db_connection_count()
+
+    assert asyncio.run(scenario()) == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_replay_releases_db_connection_before_streaming(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sse, "SSE_HEARTBEAT_INTERVAL", 0.05)
+    viewer = _make_user("viewer")
+    actor = _make_user("actor")
+    notification = _create_notification(viewer, Notification.Verb.MENTION, actor=actor)
+
+    async def scenario() -> int:
+        response = await sse.notification_events(
+            _make_request(
+                viewer,
+                headers={"Last-Event-ID": str(notification.pk - 1)},
+            )
+        )
+        iterator = aiter(response)
+        try:
+            chunk = await asyncio.wait_for(anext(iterator), timeout=2.0)
+            assert _parse_event_chunk(chunk)[0] == notification.pk
+            return await _open_db_connection_count()
+        finally:
+            await iterator.aclose()
+            await _wait_until_unsubscribed(viewer.pk)
+
+    assert asyncio.run(scenario()) == 0
+
+
 def test_authenticated_non_get_returns_405_json(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

@@ -21,14 +21,10 @@
   </nav>
 
   <div class="window-panel mb-5">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">T</span>
-      <span class="window-titlebar-label">{{ thread.title }}</span>
-    </div>
     <div class="window-panel-body">
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 class="text-2xl font-bold mb-2">{{ thread.title }}</h1>
+          <h1 class="page-title mb-2">{{ thread.title }}</h1>
           <p class="text-sm text-nex-muted">in {% if profile_owner %}<a href="{% url 'profile' profile_owner.username %}">{{ profile_owner.username }}'s space</a>{% else %}<a href="{% url 'forum_detail' category.slug %}">{{ category.name }}</a>{% endif %}</p>
         </div>
         <div class="flex items-center gap-2">
@@ -54,12 +50,8 @@
       @replyError.window="replyErrorMessage = $event.detail?.message ?? ''"
       @replyCreated.window="replyErrorMessage = ''"
     >
-      <div class="window-titlebar">
-        <span class="window-titlebar-icon" aria-hidden="true">✎</span>
-        <span class="window-titlebar-label">Post a reply</span>
-      </div>
       <div class="window-panel-body">
-        <h3 class="font-bold text-lg mb-4">Post a Reply</h3>
+        <h2 class="section-title">Post a reply</h2>
         <form
           hx-post="{{ thread_detail_url }}"
           hx-target="#replies-section"

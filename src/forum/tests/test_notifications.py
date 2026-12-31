@@ -11,7 +11,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.test import Client
 from django.urls import reverse
-from forum.models import ForumCategory, Post, Thread
+from forum.models import ForumCategory, Like, Post, Thread
 from forum.tests.test_forum import FakeRedis
 from forum.utils import create_reply
 from graph.models import Block
@@ -200,4 +200,125 @@ def test_reply_respects_in_app_reply_preference_toggle(category):
 
     assert response.status_code == 200
     assert Post.objects.filter(thread=thread, author=replier).exists()
+    assert Notification.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_liking_post_notifies_post_author(category):
+    author = _make_user("author")
+    liker = _make_user("liker")
+    _thread, post = _make_thread(author, category)
+    content_type = ContentType.objects.get_for_model(Post)
+
+    response = _client_for(liker).post(
+        reverse("toggle_like", args=[content_type.pk, post.pk])
+    )
+
+    assert response.status_code == 200
+    notification = Notification.objects.get()
+    assert notification.recipient_id == author.pk
+    assert notification.actor_id == liker.pk
+    assert notification.verb == Notification.Verb.LIKE
+    assert notification.content_type == content_type
+    assert notification.object_id == post.pk
+    assert notification.data == {}
+
+
+@pytest.mark.django_db
+def test_self_like_creates_no_notification(category):
+    author = _make_user("author")
+    _thread, post = _make_thread(author, category)
+    content_type = ContentType.objects.get_for_model(Post)
+
+    response = _client_for(author).post(
+        reverse("toggle_like", args=[content_type.pk, post.pk])
+    )
+
+    assert response.status_code == 200
+    assert Notification.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_like_respects_in_app_like_preference_toggle(category):
+    author = _make_user("author")
+    liker = _make_user("liker")
+    _thread, post = _make_thread(author, category)
+    content_type = ContentType.objects.get_for_model(Post)
+    preference = notification_service.get_or_create_preference(author)
+    preference.in_app_likes = False
+    preference.save(update_fields=["in_app_likes"])
+
+    response = _client_for(liker).post(
+        reverse("toggle_like", args=[content_type.pk, post.pk])
+    )
+
+    assert response.status_code == 200
+    assert Notification.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_unlike_creates_no_notification(category):
+    author = _make_user("author")
+    liker = _make_user("liker")
+    _thread, post = _make_thread(author, category)
+    content_type = ContentType.objects.get_for_model(Post)
+    Like.objects.create(user=liker, content_type=content_type, object_id=post.pk)
+
+    response = _client_for(liker).post(
+        reverse("toggle_like", args=[content_type.pk, post.pk])
+    )
+
+    assert response.status_code == 200
+    assert Notification.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_relike_within_dedupe_window_does_not_duplicate_notification(category):
+    author = _make_user("author")
+    liker = _make_user("liker")
+    _thread, post = _make_thread(author, category)
+    content_type = ContentType.objects.get_for_model(Post)
+    client = _client_for(liker)
+    url = reverse("toggle_like", args=[content_type.pk, post.pk])
+
+    assert client.post(url).status_code == 200
+    assert Notification.objects.count() == 1
+    assert client.post(url).status_code == 200
+    assert Notification.objects.count() == 1
+    assert client.post(url).status_code == 200
+    assert Notification.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_liking_thread_notifies_thread_author(category):
+    author = _make_user("author")
+    liker = _make_user("liker")
+    thread, _post = _make_thread(author, category)
+    content_type = ContentType.objects.get_for_model(Thread)
+
+    response = _client_for(liker).post(
+        reverse("toggle_like", args=[content_type.pk, thread.pk])
+    )
+
+    assert response.status_code == 200
+    notification = Notification.objects.get()
+    assert notification.recipient_id == author.pk
+    assert notification.verb == Notification.Verb.LIKE
+    assert notification.content_type == content_type
+    assert notification.object_id == thread.pk
+
+
+@pytest.mark.django_db
+def test_blocked_like_creates_no_notification(category):
+    author = _make_user("author")
+    liker = _make_user("liker")
+    _thread, post = _make_thread(author, category)
+    content_type = ContentType.objects.get_for_model(Post)
+    Block.objects.create(blocker=author, blocked=liker)
+
+    response = _client_for(liker).post(
+        reverse("toggle_like", args=[content_type.pk, post.pk])
+    )
+
+    assert response.status_code == 403
     assert Notification.objects.count() == 0

@@ -75,8 +75,9 @@ test('report panels stay closed after a reply swap and toggle independently', as
   await loginAsViewer(page);
   await page.goto(THREAD_URL);
 
+  const replies = page.locator('#replies-section');
   const panelSelector = '[id^="report-panel-"]';
-  const panels = page.locator(panelSelector);
+  const panels = replies.locator(panelSelector);
   await expect(panels.first()).toBeAttached();
 
   const afterSettle = () =>
@@ -102,7 +103,7 @@ test('report panels stay closed after a reply swap and toggle independently', as
     await expect(panel).toBeHidden();
   }
 
-  const reportButton = page.getByRole('button', { name: 'Report' }).first();
+  const reportButton = replies.getByRole('button', { name: 'Report' }).first();
   await reportButton.click();
   await expect(panels.first()).toBeVisible();
   for (const panel of (await panels.all()).slice(1)) {

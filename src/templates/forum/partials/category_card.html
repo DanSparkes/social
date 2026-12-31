@@ -5,11 +5,8 @@
      tabindex="0"
      onkeydown="if(event.key==='Enter' || event.key===' '){ event.preventDefault(); this.click(); }"
      class="window-panel cursor-pointer focus-visible:outline-none h-full">
-    <div class="window-titlebar">
-        <span class="window-titlebar-icon" aria-hidden="true">{{ category.name|first|upper }}</span>
-        <span class="window-titlebar-label">{{ category.name }}</span>
-    </div>
     <div class="window-panel-body">
+        <h2 class="section-title">{{ category.name }}</h2>
         <p class="text-nex-muted text-sm mb-5 leading-relaxed min-h-[4rem]">
             {% if category.description %}{{ category.description|truncatewords:20 }}{% else %}No description yet.{% endif %}
         </p>

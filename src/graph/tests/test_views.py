@@ -1198,6 +1198,39 @@ class TestRelationshipSettings:
         assert _has_button(content, "Unblock")
         assert "private reason" not in content
 
+    def test_blocked_accounts_are_collapsed_with_neutral_summary_and_count(
+        self, alice_client, alice
+    ):
+        dave = _make_user("dave", "dave@example.com")
+        services.block_user(alice, dave, reason="private reason")
+
+        response = alice_client.get(self._url())
+        content = response.content.decode()
+        assert "Blocked Accounts (1)" in content
+
+        details_match = re.search(
+            r"<details\b[^>]*\bdata-blocked-row\b[^>]*>.*?</details>",
+            content,
+            re.S,
+        )
+        assert details_match is not None
+        details_markup = details_match.group(0)
+        open_tag = details_markup.split(">", 1)[0]
+        assert " open" not in open_tag
+
+        summary_match = re.search(
+            r"<summary\b[^>]*>(.*?)</summary>",
+            details_markup,
+            re.S,
+        )
+        assert summary_match is not None
+        summary_markup = summary_match.group(1)
+        assert "Blocked account" in summary_markup
+        assert dave.username not in summary_markup
+        assert f"@{dave.username}" in details_markup
+        assert _has_button(details_markup, "Unblock")
+        assert "private reason" not in details_markup
+
     def test_removed_block_is_hidden_and_reblock_shows_active_block(
         self, alice_client, alice, bob
     ):

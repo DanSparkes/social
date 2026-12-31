@@ -55,6 +55,7 @@ NOTIFICATIONS_FALLBACK_URL = "/notifications/"
 IN_APP_PREFERENCE_FIELDS: dict[str, str] = {
     Notification.Verb.REPLY.value: "in_app_replies",
     Notification.Verb.MENTION.value: "in_app_mentions",
+    Notification.Verb.LIKE.value: "in_app_likes",
     Notification.Verb.CONNECTION_REQUEST.value: "in_app_connection_requests",
     Notification.Verb.CONNECTION_ACCEPTED.value: "in_app_connection_accepted",
     Notification.Verb.PROFILE_POST.value: "in_app_profile_posts",
@@ -64,6 +65,7 @@ IN_APP_PREFERENCE_FIELDS: dict[str, str] = {
 EMAIL_PREFERENCE_FIELDS: dict[str, str] = {
     Notification.Verb.REPLY.value: "email_replies",
     Notification.Verb.MENTION.value: "email_mentions",
+    Notification.Verb.LIKE.value: "email_likes",
     Notification.Verb.CONNECTION_REQUEST.value: "email_connection_requests",
     Notification.Verb.CONNECTION_ACCEPTED.value: "email_connection_accepted",
     Notification.Verb.PROFILE_POST.value: "email_profile_posts",

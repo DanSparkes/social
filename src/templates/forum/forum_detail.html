@@ -14,10 +14,6 @@
   <section>
     <div class="max-w-5xl mx-auto">
       <div class="window-panel mb-5">
-        <div class="window-titlebar">
-          <span class="window-titlebar-icon" aria-hidden="true">{{ category.name|first|upper }}</span>
-          <span class="window-titlebar-label">{{ category.name }}</span>
-        </div>
         <div class="window-panel-body">
           <div class="flex flex-col md:flex-row md:items-start justify-between gap-5">
             <div class="flex items-start gap-4">
@@ -26,7 +22,7 @@
               </div>
               <div>
                 <p class="text-xs text-nex-muted mb-2"><a href="{% url 'forums' %}">Forums</a> / <span>{{ category.name }}</span></p>
-                <h1 class="text-2xl font-bold">{{ category.name }}</h1>
+                <h1 class="page-title mb-1.5">{{ category.name }}</h1>
                 <p class="text-sm text-nex-muted mt-1.5 leading-relaxed">{{ category.description }}</p>
               </div>
             </div>
@@ -50,11 +46,8 @@
       </div>
 
       <div class="window-panel">
-        <div class="window-titlebar">
-          <span class="window-titlebar-icon" aria-hidden="true">≡</span>
-          <span class="window-titlebar-label">Topics</span>
-        </div>
         <div class="window-panel-body">
+          <h2 class="section-title">Topics</h2>
           <div id="thread-list" class="space-y-4">
             {% for thread in threads %}
               {% include "forum/partials/thread_card.html" with thread=thread %}
@@ -77,13 +70,11 @@
     role="dialog" aria-modal="true" aria-label="New topic">
     <div class="absolute inset-0 retro-backdrop-dark" @click="createTopicModalOpen = false" aria-hidden="true"></div>
     <div @click.away="createTopicModalOpen = false" class="window-panel relative w-full max-w-lg">
-      <div class="window-titlebar">
-        <span class="window-titlebar-icon" aria-hidden="true">+</span>
-        <span class="window-titlebar-label">New Topic</span>
-        <button @click="createTopicModalOpen = false" class="ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border rounded text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
+      <div class="flex items-center justify-between gap-3 px-5 pt-5">
+        <h2 class="section-title mb-0">New Topic</h2>
+        <button @click="createTopicModalOpen = false" class="inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border rounded text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
       </div>
       <div class="window-panel-body">
-        <h2 class="text-xl font-bold mb-5">New Topic</h2>
         <div id="form-container" hx-get="{% url 'create_thread' category.slug %}" hx-trigger="load" hx-swap="innerHTML">
           <div class="flex items-center justify-center py-10"><div class="text-sm text-nex-muted">Loading form...</div></div>
         </div>

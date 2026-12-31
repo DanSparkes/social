@@ -15,12 +15,8 @@
   </div>
 
   <section class="window-panel" aria-labelledby="subscriptions-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">+</span>
-      <span class="window-titlebar-label">Subscriptions</span>
-    </div>
     <div class="window-panel-body">
-      <h2 id="subscriptions-heading" class="font-bold text-lg mb-5">Subscriptions</h2>
+      <h2 id="subscriptions-heading" class="section-title mb-5">Subscriptions</h2>
       {% for entry in subscription_entries %}
       <div class="flex items-center justify-between gap-4 bevel-inset bg-nex-surface px-4 py-3.5 mb-2.5">
         <div class="min-w-0">
@@ -46,12 +42,8 @@
   </section>
 
   <section class="window-panel" aria-labelledby="mutes-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">-</span>
-      <span class="window-titlebar-label">Mutes</span>
-    </div>
     <div class="window-panel-body">
-      <h2 id="mutes-heading" class="font-bold text-lg mb-5">Mutes</h2>
+      <h2 id="mutes-heading" class="section-title mb-5">Mutes</h2>
       {% for entry in mute_entries %}
       <div class="flex items-center justify-between gap-4 bevel-inset bg-nex-surface px-4 py-3.5 mb-2.5">
         <div class="min-w-0">

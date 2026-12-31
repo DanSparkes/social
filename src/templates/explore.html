@@ -19,14 +19,10 @@
   {% else %}
   {% for section in sections %}
   <section class="window-panel" aria-labelledby="explore-{{ section.key }}-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">★</span>
-      <span class="window-titlebar-label">{{ section.title }}</span>
-    </div>
     <div class="window-panel-body space-y-4">
       <div class="flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <h2 id="explore-{{ section.key }}-heading" class="text-xl font-bold">{{ section.title }}</h2>
+          <h2 id="explore-{{ section.key }}-heading" class="section-title mb-1">{{ section.title }}</h2>
           <p class="mt-1 text-sm text-nex-muted">{{ section.subtitle }}</p>
         </div>
         <a href="{{ section.more_url }}" class="text-sm font-bold">{{ section.more_label }}</a>

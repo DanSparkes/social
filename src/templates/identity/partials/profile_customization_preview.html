@@ -49,11 +49,8 @@ buttons, links, fonts, layout, and section ordering match the real profile.
 >
   <div class="max-w-5xl mx-auto">
     <div class="window-panel profile-hero profile-hero-{{ preview_theme.layout.hero_style }} mb-3">
-      <div class="window-titlebar">
-        <span class="window-titlebar-icon" aria-hidden="true">@</span>
-        <span class="window-titlebar-label">profile — {{ request.user.username }}</span>
-      </div>
       <div class="window-panel-body">
+        <h2 class="section-title">profile — {{ request.user.username }}</h2>
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="flex min-w-0 flex-1 basis-60 items-start gap-3">
             <div class="avatar-frame w-12 h-12 flex items-center justify-center text-nex-primary font-bold text-xl flex-shrink-0">{{ request.user.username|first|upper }}</div>
@@ -96,11 +93,8 @@ buttons, links, fonts, layout, and section ordering match the real profile.
   <div class="max-w-5xl mx-auto">
     <div class="grid grid-cols-1 gap-3 profile-sections-grid">
       <div class="window-panel profile-section profile-section-posts profile-order-{{ preview_section_order.posts }}">
-        <div class="window-titlebar">
-          <span class="window-titlebar-icon" aria-hidden="true">≡</span>
-          <span class="window-titlebar-label">Posts</span>
-        </div>
         <div class="window-panel-body">
+          <h2 class="section-title">Posts</h2>
           <div class="bevel-inset bg-nex-surface px-4 py-6 text-center">
             <p class="text-sm text-nex-muted">Your latest posts appear here.</p>
           </div>
@@ -108,11 +102,8 @@ buttons, links, fonts, layout, and section ordering match the real profile.
       </div>
       {% if preview_theme.visibility.show_forums %}
       <div class="window-panel profile-section profile-section-forums profile-order-{{ preview_section_order.forums }}">
-        <div class="window-titlebar">
-          <span class="window-titlebar-icon" aria-hidden="true">*</span>
-          <span class="window-titlebar-label">Active Forums</span>
-        </div>
         <div class="window-panel-body">
+          <h2 class="section-title">Active Forums</h2>
           <p class="text-sm text-nex-muted">Your active forums appear here.</p>
         </div>
       </div>

@@ -10,7 +10,7 @@
         <span class="sr-only">Unread</span>
       {% endif %}
       {% if item.url %}
-        <a href="{{ item.url }}" class="notification-copy font-bold text-nex-text break-words">{{ item.copy }}</a>
+        <a href="{% url 'open_notification' item.notification.pk %}" class="notification-copy font-bold text-nex-text break-words">{{ item.copy }}</a>
       {% else %}
         <span class="notification-copy font-bold text-nex-text break-words">{{ item.copy }}</span>
         <p class="text-xs text-nex-muted">Content no longer available.</p>

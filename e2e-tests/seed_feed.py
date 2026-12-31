@@ -24,6 +24,7 @@ PASSWORD = "e2e-password-123"  # nosec B105
 CATEGORY_SLUG = "e2e-forum"
 THREAD_COUNT = 25  # > DEFAULT_FEED_LIMIT (20) so "Load more" renders
 REPORTABLE_THREAD_TITLE = "E2E thread 25"
+REPORTABLE_OP_CONTENT = "E2E thread 25 opening post"
 REPORTABLE_POST_CONTENT = "E2E reportable post for moderation workflow"
 PROFILE_OWNER_THREAD_TITLE = "E2E profile owner thread"
 PROFILE_OWNER_POST_CONTENT = "E2E profile owner post body"
@@ -126,6 +127,13 @@ def main() -> None:
         author=author,
         content_type=category_ct,
         object_id=category.pk,
+    )
+    # Thread detail treats the earliest post as the OP and excludes it from
+    # replies, so seed a separate OP and a reportable reply by the author.
+    Post.objects.get_or_create(
+        thread=reportable_thread,
+        author=author,
+        content=REPORTABLE_OP_CONTENT,
     )
     Post.objects.get_or_create(
         thread=reportable_thread,

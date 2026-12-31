@@ -8,9 +8,49 @@
         </div>
       </div>
       <div class="flex-1 min-w-0">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4 pb-3 border-b border-nex-border/40">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4 pb-3 border-b border-nex-border/40">
           <a href="{% url 'profile' post.author.username %}" class="font-bold text-nex-text text-sm hover:underline">{{ post.author.username }}</a>
           <span class="text-nex-muted text-xs">{{ post.created_at|timesince }} ago</span>
+          {% if is_op and profile_thread and profile_thread.is_pinned %}
+          <span class="inline-flex items-center rounded border border-nex-border bg-nex-surface px-2 py-0.5 text-xs font-bold text-nex-text">Pinned</span>
+          {% endif %}
+          {% if is_op and profile_thread and can_manage_profile_thread %}
+          <div class="ml-auto flex flex-wrap items-center gap-1.5">
+            {% if profile_thread.is_pinned %}
+            <form hx-post="{% url 'profile_thread_action' profile_thread.pk 'unpin' %}" hx-swap="none">
+              {% csrf_token %}
+              <button type="submit" class="thread-action">Unpin</button>
+            </form>
+            {% else %}
+            <form hx-post="{% url 'profile_thread_action' profile_thread.pk 'pin' %}" hx-swap="none">
+              {% csrf_token %}
+              <button type="submit" class="thread-action">Pin</button>
+            </form>
+            {% endif %}
+            {% if profile_thread.is_hidden %}
+            <form hx-post="{% url 'profile_thread_action' profile_thread.pk 'unhide' %}" hx-swap="none">
+              {% csrf_token %}
+              <button type="submit" class="thread-action">Unhide</button>
+            </form>
+            {% else %}
+            <form hx-post="{% url 'profile_thread_action' profile_thread.pk 'hide' %}" hx-swap="none">
+              {% csrf_token %}
+              <button type="submit" class="thread-action">Hide</button>
+            </form>
+            {% endif %}
+            {% if profile_thread.is_locked %}
+            <form hx-post="{% url 'profile_thread_action' profile_thread.pk 'unlock' %}" hx-swap="none">
+              {% csrf_token %}
+              <button type="submit" class="thread-action">Unlock</button>
+            </form>
+            {% else %}
+            <form hx-post="{% url 'profile_thread_action' profile_thread.pk 'lock' %}" hx-swap="none">
+              {% csrf_token %}
+              <button type="submit" class="thread-action">Lock</button>
+            </form>
+            {% endif %}
+          </div>
+          {% endif %}
         </div>
         <div class="text-nex-text text-[15px] leading-relaxed max-w-none break-words">
           {% with mention_context|default:request.user as mention_render_arg %}{{ post.content|render_post_content:mention_render_arg }}{% endwith %}
@@ -38,6 +78,29 @@
               {% include "moderation/report_form.html" with content_type="forum.post" object_id=post.pk %}
             </div>
           </div>
+          {% endif %}
+          {% if post.can_delete %}
+          <div x-data="{ deleteConfirmOpen: false }" class="inline-flex">
+            <button type="button" @click="deleteConfirmOpen = true" class="thread-action">Delete</button>
+            <div x-show="deleteConfirmOpen" x-cloak @keydown.escape.window="deleteConfirmOpen = false" class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-label="{% if is_op %}Delete thread?{% else %}Delete post?{% endif %}">
+              <div class="absolute inset-0 retro-backdrop-dark" @click="deleteConfirmOpen = false" aria-hidden="true"></div>
+              <div @click.away="deleteConfirmOpen = false" class="window-panel relative w-full max-w-md">
+                <div class="window-panel-body">
+                  <h2 class="section-title">{% if is_op %}Delete this thread?{% else %}Delete this post?{% endif %}</h2>
+                  <p class="text-nex-muted text-sm mb-5 leading-relaxed">This cannot be undone.</p>
+                  <form method="post" action="{% url 'delete_post' post.pk %}" class="flex flex-wrap justify-end gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% if profile_thread %}{% url 'profile' profile_user.username %}#thread-{{ profile_thread.pk }}{% else %}{{ request.get_full_path }}{% endif %}">
+                    <button type="button" @click="deleteConfirmOpen = false" class="btn-secondary text-sm">Cancel</button>
+                    <button type="submit" class="btn-primary text-sm">Delete</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+          {% endif %}
+          {% if profile_thread and is_op %}
+          <a href="{% url 'profile_thread_detail' profile_user.username profile_thread.pk %}" class="inline-flex items-center min-h-[44px] px-2 text-sm font-bold text-nex-primary underline">View thread</a>
           {% endif %}
         </div>
       </div>

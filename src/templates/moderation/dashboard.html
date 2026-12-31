@@ -41,12 +41,8 @@
   </div>
 
   <section class="window-panel" aria-labelledby="status-counts-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">#</span>
-      <span class="window-titlebar-label">Status counts</span>
-    </div>
     <div class="window-panel-body">
-      <h2 id="status-counts-heading" class="font-bold text-lg mb-4">Reports by status</h2>
+      <h2 id="status-counts-heading" class="section-title mb-4">Reports by status</h2>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {% for value, label, count in stats.status_rows %}
         <a href="{% url 'moderation_report_queue' %}?status={{ value }}" class="bevel-inset bg-nex-surface px-4 py-3">
@@ -59,12 +55,8 @@
   </section>
 
   <section class="window-panel" aria-labelledby="actions-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">+</span>
-      <span class="window-titlebar-label">Actions by type</span>
-    </div>
     <div class="window-panel-body">
-      <h2 id="actions-heading" class="font-bold text-lg mb-4">Moderation actions by type</h2>
+      <h2 id="actions-heading" class="section-title mb-4">Moderation actions by type</h2>
       <div class="grid gap-2.5 sm:grid-cols-2">
         {% for value, label, count in stats.action_rows %}
         <div class="flex items-center justify-between bevel-inset bg-nex-surface px-4 py-2.5 text-sm">
@@ -78,12 +70,8 @@
   </section>
 
   <section class="window-panel" aria-labelledby="stale-heading">
-    <div class="window-titlebar">
-      <span class="window-titlebar-icon" aria-hidden="true">!</span>
-      <span class="window-titlebar-label">Stale unresolved reports</span>
-    </div>
     <div class="window-panel-body">
-      <h2 id="stale-heading" class="font-bold text-lg mb-4">Open reports older than 48 hours</h2>
+      <h2 id="stale-heading" class="section-title mb-4">Open reports older than 48 hours</h2>
       {% if stats.stale_reports %}
       <div class="overflow-x-auto">
         <table class="w-full text-left text-sm">

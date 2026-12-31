@@ -135,6 +135,7 @@ class Notification(models.Model):
     class Verb(models.TextChoices):
         REPLY = "reply", "Reply"
         MENTION = "mention", "Mention"
+        LIKE = "like", "Like"
         CONNECTION_REQUEST = "connection_request", "Connection request"
         CONNECTION_ACCEPTED = "connection_accepted", "Connection accepted"
         PROFILE_POST = "profile_post", "Profile post"
@@ -209,12 +210,14 @@ class NotificationPreference(models.Model):
     in_app_connection_accepted = models.BooleanField(default=True)
     in_app_profile_posts = models.BooleanField(default=True)
     in_app_moderation_actions = models.BooleanField(default=True)
+    in_app_likes = models.BooleanField(default=True)
     email_replies = models.BooleanField(default=False)
     email_mentions = models.BooleanField(default=False)
     email_connection_requests = models.BooleanField(default=False)
     email_connection_accepted = models.BooleanField(default=False)
     email_profile_posts = models.BooleanField(default=False)
     email_moderation_actions = models.BooleanField(default=False)
+    email_likes = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

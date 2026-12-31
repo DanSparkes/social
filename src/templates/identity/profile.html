@@ -3,12 +3,12 @@
 
 {% block title %}{{ profile_display_name }} — Nexopia{% endblock title %}
 
-{% block body_class %}bg-nex-dark text-nex-text{% endblock body_class %}
+{% block body_class %}bg-nex-dark text-nex-text profile-page{% endblock body_class %}
 
 {% block content %}
 {# djlint:off H021 #}
 <div
-  class="profile-theme profile-layout-{{ profile_theme.profile_layout }} profile-hero-{{ profile_theme.layout.hero_style }} profile-density-{{ profile_theme.layout.density }}"
+  class="profile-theme profile-layout-{{ profile_theme.profile_layout }} profile-hero-{{ profile_theme.layout.hero_style }} profile-density-{{ profile_theme.layout.density }} profile-canvas"
   data-profile-preset="{{ profile_theme.preset }}"
   data-profile-layout="{{ profile_theme.profile_layout }}"
   data-section-order="{{ profile_theme.layout.section_order|join:',' }}"
@@ -18,13 +18,10 @@
   @close-modal.window="createThreadModalOpen = false"
 >
 {# djlint:on #}
-  <div class="max-w-5xl mx-auto">
+  <div class="profile-container mx-auto">
     <div class="window-panel profile-hero profile-hero-{{ profile_theme.layout.hero_style }} mb-6">
-      <div class="window-titlebar">
-        <span class="window-titlebar-icon" aria-hidden="true">@</span>
-        <span class="window-titlebar-label">profile — {{ profile_user.username }}</span>
-      </div>
       <div class="window-panel-body">
+        <h2 class="section-title">profile — {{ profile_user.username }}</h2>
         <div class="flex flex-wrap items-start justify-between gap-5">
           <div class="flex min-w-0 flex-1 basis-64 items-start gap-4">
             <div class="avatar-frame w-16 h-16 flex items-center justify-center text-nex-primary font-bold text-2xl flex-shrink-0">{{ profile_user.username|first|upper }}</div>
@@ -73,10 +70,9 @@
     <div x-show="editModalOpen" x-cloak @keydown.escape.window="editModalOpen = false" class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-label="Edit profile">
       <div class="absolute inset-0 retro-backdrop" @click="editModalOpen = false" aria-hidden="true"></div>
       <div @click.away="editModalOpen = false" class="window-panel relative w-full max-w-md">
-        <div class="window-titlebar">
-          <span class="window-titlebar-icon" aria-hidden="true">✎</span>
-          <span class="window-titlebar-label">Edit Profile</span>
-          <button @click="editModalOpen = false" class="ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border rounded text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
+        <div class="flex items-center justify-between gap-3 px-5 pt-5">
+          <h2 class="section-title mb-0">Edit Profile</h2>
+          <button @click="editModalOpen = false" class="inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border rounded text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
         </div>
         <div class="window-panel-body">
           <p class="text-nex-muted text-sm mb-5 leading-relaxed">Update your bio and profile details.</p>
@@ -89,25 +85,25 @@
     {% endif %}
   </div>
 
-  <div class="max-w-5xl mx-auto">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 profile-sections-grid">
-      <div class="lg:col-span-3 space-y-5">
-        {% if can_post_on_profile or is_own_profile %}
+  <div class="profile-container mx-auto">
+    <div class="flex flex-col gap-5 profile-sections-grid lg:flex-row lg:items-start">
+      {% if can_post_on_profile or is_own_profile %}
+      <div class="min-w-0 break-words space-y-5 lg:w-48 lg:flex-shrink-0">
         <div class="window-panel">
-          <div class="window-titlebar"><span class="window-titlebar-icon" aria-hidden="true">+</span><span class="window-titlebar-label">{% if is_own_profile %}Your Space{% else %}{{ profile_user.username }}'s Space{% endif %}</span></div>
           <div class="window-panel-body space-y-3">
+            <h2 class="section-title">{% if is_own_profile %}Your Space{% else %}{{ profile_user.username }}'s Space{% endif %}</h2>
             {% if can_post_on_profile %}
             <button type="button" @click="createThreadModalOpen = true" class="btn-primary w-full">New Post</button>
             {% endif %}
           </div>
         </div>
-        {% endif %}
       </div>
+      {% endif %}
       {% if can_view_profile_posts %}
-      <div class="lg:col-span-6 space-y-5 profile-section profile-section-posts profile-order-{{ profile_section_order.posts }}" id="thread-feed">
+      <div class="min-w-0 space-y-5 profile-section profile-section-posts profile-order-{{ profile_section_order.posts }} lg:flex-1" id="thread-feed">
         <div class="window-panel">
-          <div class="window-titlebar"><span class="window-titlebar-icon" aria-hidden="true">≡</span><span class="window-titlebar-label">Pinned Posts</span></div>
           <div class="window-panel-body">
+            <h2 class="section-title">Pinned Posts</h2>
             <div id="pinned-thread-list" class="space-y-4">
               {% for thread in pinned_threads %}
                 {% include "identity/partials/profile_thread.html" with thread=thread thread_posts=thread.forum_posts.all %}
@@ -118,8 +114,8 @@
           </div>
         </div>
         <div class="window-panel">
-          <div class="window-titlebar"><span class="window-titlebar-icon" aria-hidden="true">≡</span><span class="window-titlebar-label">Recent Posts</span></div>
           <div class="window-panel-body">
+            <h2 class="section-title">Recent Posts</h2>
             <div id="thread-list" class="space-y-4">
               {% for thread in threads %}
                 {% include "identity/partials/profile_thread.html" with thread=thread thread_posts=thread.forum_posts.all %}
@@ -132,10 +128,10 @@
       </div>
       {% endif %}
       {% if can_view_activity and profile_theme.visibility.show_forums %}
-      <div class="lg:col-span-3 space-y-5 profile-section profile-section-forums profile-order-{{ profile_section_order.forums }}">
+      <div class="min-w-0 space-y-5 profile-section profile-section-forums profile-order-{{ profile_section_order.forums }} lg:w-60 lg:flex-shrink-0">
         <div class="window-panel">
-          <div class="window-titlebar"><span class="window-titlebar-icon" aria-hidden="true">*</span><span class="window-titlebar-label">Active Forums</span></div>
           <div class="window-panel-body">
+            <h2 class="section-title">Active Forums</h2>
             {% if active_forums %}
               <div class="space-y-1.5">
                 {% for active in active_forums %}
@@ -166,10 +162,9 @@
   <div x-show="createThreadModalOpen" x-cloak @keydown.escape.window="createThreadModalOpen = false" class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-label="New post">
     <div class="absolute inset-0 retro-backdrop" @click="createThreadModalOpen = false" aria-hidden="true"></div>
     <div @click.away="createThreadModalOpen = false" class="window-panel relative w-full max-w-lg">
-      <div class="window-titlebar">
-        <span class="window-titlebar-icon" aria-hidden="true">+</span>
-        <span class="window-titlebar-label">New Post</span>
-        <button @click="createThreadModalOpen = false" class="ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border rounded text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
+      <div class="flex items-center justify-between gap-3 px-5 pt-5">
+        <h2 class="section-title mb-0">New Post</h2>
+        <button @click="createThreadModalOpen = false" class="inline-flex items-center justify-center min-w-[44px] min-h-[36px] px-2 bg-nex-surface text-nex-text border border-nex-border rounded text-sm font-bold shadow-hard-sm" aria-label="Close">X</button>
       </div>
       <div class="window-panel-body">
         <div id="form-container" hx-get="{% url 'create_profile_thread' profile_user.id %}" hx-trigger="load" hx-target="#form-container" hx-swap="innerHTML">

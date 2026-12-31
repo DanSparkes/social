@@ -332,12 +332,14 @@ def test_user_gets_default_notification_preferences() -> None:
     assert preference.in_app_connection_accepted is True
     assert preference.in_app_profile_posts is True
     assert preference.in_app_moderation_actions is True
+    assert preference.in_app_likes is True
     assert preference.email_replies is False
     assert preference.email_mentions is False
     assert preference.email_connection_requests is False
     assert preference.email_connection_accepted is False
     assert preference.email_profile_posts is False
     assert preference.email_moderation_actions is False
+    assert preference.email_likes is False
 
 
 @pytest.mark.django_db
