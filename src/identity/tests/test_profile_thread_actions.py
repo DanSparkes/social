@@ -277,6 +277,16 @@ class TestProfileThreadActions:
         thread.refresh_from_db()
         assert thread.is_locked is True
 
+    def test_delete_action_is_not_supported(self) -> None:
+        owner = _make_user("owner")
+        thread = _make_profile_thread(owner)
+
+        response = _client_for(owner).post(_action_url(thread, "delete"))
+
+        assert response.status_code == 400
+        thread.refresh_from_db()
+        assert thread.is_hidden is False
+
 
 @pytest.mark.django_db
 class TestProfileViewThreadContext:

@@ -127,6 +127,31 @@
         </div>
       </div>
       {% endif %}
+      {% if can_view_activity %}
+      <div class="min-w-0 space-y-5 profile-section profile-section-activity profile-order-{{ profile_section_order.activity }} lg:w-60 lg:flex-shrink-0">
+        <div class="window-panel">
+          <div class="window-panel-body">
+            <h2 class="section-title">Recent activity</h2>
+            {% if recent_activity %}
+              <div class="space-y-1.5" id="recent-activity-list">
+                {% for item in recent_activity %}
+                  <a href="{{ item.url }}" class="flex flex-col gap-0.5 p-2.5 rounded hover:bg-nex-surface min-h-[44px] no-underline text-inherit">
+                    <span class="text-xs font-bold text-nex-muted">{{ item.action_label }} in {{ item.context_label }}</span>
+                    <span class="text-sm font-bold text-nex-text break-words">{{ item.title }}</span>
+                    {% if item.snippet %}
+                    <span class="text-xs text-nex-muted break-words">{{ item.snippet }}</span>
+                    {% endif %}
+                    <span class="text-xs text-nex-muted">{{ item.created_at|timesince }} ago</span>
+                  </a>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="text-sm text-nex-muted">No recent activity yet.</p>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% endif %}
       {% if can_view_activity and profile_theme.visibility.show_forums %}
       <div class="min-w-0 space-y-5 profile-section profile-section-forums profile-order-{{ profile_section_order.forums }} lg:w-60 lg:flex-shrink-0">
         <div class="window-panel">

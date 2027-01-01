@@ -30,6 +30,7 @@ from forum.utils import (
     can_delete_post,
     create_reply,
     create_thread_for_parent,
+    get_recent_activity_for_user,
     get_recent_forums_for_user,
     get_threads_for_parent,
     prefetch_thread_posts,
@@ -801,6 +802,11 @@ def profile_view(request, username):
         if can_view_activity_flag and profile_theme["visibility"]["show_forums"]
         else []
     )
+    recent_activity = (
+        get_recent_activity_for_user(request.user, profile_user)
+        if can_view_activity_flag
+        else []
+    )
     return render(
         request,
         "identity/profile.html",
@@ -817,6 +823,7 @@ def profile_view(request, username):
             "can_reply_threads": can_reply_threads,
             "mention_context": mention_context,
             "active_forums": active_forums,
+            "recent_activity": recent_activity,
             "can_view_profile": can_view,
             "can_view_profile_posts": can_view_posts,
             "can_post_on_profile": can_post_on_profile(

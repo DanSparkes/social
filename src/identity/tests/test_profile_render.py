@@ -11,7 +11,7 @@ from django.template.loader import render_to_string
 from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
-from forum.models import Post, Thread
+from forum.models import ForumCategory, Post, Thread
 from forum.tests.test_forum import FakeRedis
 from graph.models import Block
 from identity.models import UserPrivacySettings
@@ -284,6 +284,102 @@ class TestProfileActivityGating:
         assert shown_response.status_code == 200
         assert shown_response.context["can_view_activity"] is True
         assert "Active Forums" in shown_response.content.decode()
+
+
+@pytest.mark.django_db
+class TestRecentActivitySection:
+    def test_recent_activity_visible_when_allowed(self, owner: Any, db: Any) -> None:
+        viewer = _make_user("viewer")
+        _set_privacy(owner, show_activity=True)
+        _make_profile_thread(
+            owner,
+            title="Profile post title",
+            content="<p>Profile activity body</p>",
+        )
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Recent activity" in content
+        assert 'id="recent-activity-list"' in content
+        items = response.context["recent_activity"]
+        assert len(items) == 1
+        assert items[0]["kind"] == "post"
+        assert items[0]["action_label"] == "Posted"
+        assert items[0]["title"] == "Profile post title"
+        assert items[0]["snippet"] == "Profile activity body"
+
+    def test_recent_activity_lists_posts_replies_and_thread_starts(
+        self, owner: Any, db: Any
+    ) -> None:
+        viewer = _make_user("viewer")
+        _set_privacy(owner, show_activity=True)
+        _make_profile_thread(
+            owner, title="Profile post", content="<p>Profile post body</p>"
+        )
+        category = ForumCategory.objects.create(name="Tech", slug="tech")
+        forum_thread = Thread.objects.create(
+            title="Forum thread",
+            author=owner,
+            content_type=ContentType.objects.get_for_model(ForumCategory),
+            object_id=category.pk,
+        )
+        Post.objects.create(
+            thread=forum_thread, author=owner, content="<p>Forum start</p>"
+        )
+        Post.objects.create(
+            thread=forum_thread, author=owner, content="<p>Forum reply</p>"
+        )
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        assert {item["kind"] for item in response.context["recent_activity"]} == {
+            "post",
+            "thread_start",
+            "reply",
+        }
+        content = response.content.decode()
+        assert "Posted in owner&#x27;s space" in content
+        assert "Started a thread in Tech" in content
+        assert "Replied in Tech" in content
+
+    def test_recent_activity_hidden_when_show_activity_disabled(
+        self, owner: Any, db: Any
+    ) -> None:
+        viewer = _make_user("viewer")
+        _set_privacy(owner, show_activity=False)
+        _make_profile_thread(
+            owner,
+            title="Profile post title",
+            content="<p>Profile activity body</p>",
+        )
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "Recent activity" not in content
+        assert 'id="recent-activity-list"' not in content
+        assert response.context["recent_activity"] == []
+
+    def test_recent_activity_hidden_when_permission_denied(
+        self, owner: Any, db: Any
+    ) -> None:
+        viewer = _make_user("viewer")
+        _set_privacy(owner, show_activity=True)
+        _make_profile_thread(
+            owner,
+            title="Profile post title",
+            content="<p>Profile activity body</p>",
+        )
+        Block.objects.create(blocker=owner, blocked=viewer)
+
+        response = _client_for(viewer).get(_profile_url(owner))
+
+        assert response.status_code == 404
+        assert "Recent activity" not in response.content.decode()
 
 
 @pytest.mark.django_db

@@ -336,6 +336,41 @@ class TestCreateProfileThread:
         assert Post.objects.count() == 1
         assert Post.objects.get().content == "<p>Hello from viewer</p>"
 
+    def test_profile_post_creation_thread_detail_and_reply_round_trip(
+        self, owner, viewer
+    ):
+        _relate(viewer, owner, Tier.MUTUAL)
+        viewer_client = _client_for(viewer)
+
+        create_response = self._post(viewer_client, owner)
+        assert create_response.status_code == 200
+        thread = Thread.objects.get()
+        assert Post.objects.get().content == "<p>Hello from viewer</p>"
+
+        detail_url = reverse(
+            "profile_thread_detail",
+            kwargs={"username": owner.username, "thread_pk": thread.pk},
+        )
+        detail_response = viewer_client.get(detail_url)
+        assert detail_response.status_code == 200
+        detail_content = detail_response.content.decode()
+        assert "Hello from viewer" in detail_content
+        assert (
+            f'href="{reverse("profile", kwargs={"username": owner.username})}"'
+            in detail_content
+        )
+
+        reply_response = viewer_client.post(
+            detail_url, {"content": "<p>Reply from thread detail</p>"}
+        )
+        assert reply_response.status_code == 200
+        assert "Reply from thread detail" in reply_response.content.decode()
+        assert Post.objects.filter(
+            thread=thread,
+            author=viewer,
+            content="<p>Reply from thread detail</p>",
+        ).exists()
+
     def test_owner_can_post_in_own_space_even_when_no_one_allowed(self, owner):
         _set_privacy(owner, who_can_post_on_profile=PostChoice.NO_ONE)
 
@@ -464,6 +499,7 @@ class TestCreateProfileThread:
         content = response.content.decode()
         assert "<form" in content
         assert ">Post</button>" in content
+        assert "Post in owner&#x27;s space" in content
         assert "Create Topic" not in content
 
     def test_post_creation_logs_structured_ids_without_pii(self, owner, viewer, caplog):
